@@ -317,6 +317,9 @@ test("Beleg prüfen: Die Wahl der Kategorie schlägt die Privatanteil-Vorgabe vo
     await expect(feldHinweis).toHaveCount(0);
     // Die Meldung beim Verlassen wird angesagt, nicht erst beim Zurückkehren ins Feld
     await expect(karte.getByRole("alert")).toHaveText("Höchstens zwei Nachkommastellen. Betrieblich 18,37 %, privat 81,63 %.");
+    // Auch mit der Meldung am Feld barrierefrei (#2623)
+    const mitMeldung = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
+    expect(mitMeldung.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
     // Beim Korrigieren sagt der Screenreader nichts mitten ins Tippen, erst das nächste Verlassen wieder
     await privat.fill("81,6339x");
     await expect(karte.getByText("Trag den Privatanteil als Wert von 0,01 bis 99,99 ein.")).toBeVisible();
@@ -352,6 +355,45 @@ test("Beleg prüfen: Die Wahl der Kategorie schlägt die Privatanteil-Vorgabe vo
     await warteAufHydrierung(page);
     await expect(privatBetrag).toHaveValue("15,00");
     await expect(privat).toHaveValue("42,87");
+    // Barrierefrei mit der geladenen Privatanteil-Zeile und ihrem Hinweis „Gilt als Betrag“: hell und dunkel, am Desktop und am Handy (#2623)
+    const breiteVorher = page.viewportSize();
+    // Breite und Modus kommen auch nach einem Verstoß zurück: Sonst hängt das Aufräumen unten am Handy in den
+    // Firmendaten fest, und statt des Verstoßes meldet der Test nur die Zeitgrenze
+    try {
+      for (const modus of ["hell", "dunkel"] as const) {
+        if (breiteVorher) await page.setViewportSize(breiteVorher);
+        await page.evaluate((m) => localStorage.setItem("haben-modus", m), modus);
+        await page.reload();
+        await warteAufHydrierung(page);
+        await expect(privat).toHaveValue("42,87");
+        await expect(karte.getByText("Gilt als Betrag, kein ganzer Prozentsatz. Ein Prozentsatz rechnet ihn neu.")).toBeVisible();
+        for (const width of [1280, 375]) {
+          await page.setViewportSize({ width, height: 900 });
+          // Am Handy steht die Zeile im Blatt der Position (#1975)
+          const handy = width < 640;
+          if (handy) {
+            await positionOeffnen(page, 1);
+            await expect(positionBlatt(page).getByText("Gilt als Betrag, kein ganzer Prozentsatz. Ein Prozentsatz rechnet ihn neu.")).toBeVisible();
+          }
+          // Nur die Positionskarte bzw. das Blatt: Ein Verstoß irgendwo sonst auf der Belegseite soll diesen Test nicht mit
+          // derselben Meldung fallen lassen
+          const { violations } = await new AxeBuilder({ page })
+            .include(handy ? ".position-blatt" : ".positionen-karte")
+            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
+            .analyze();
+          expect(
+            violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
+            `Privatanteil-Zeile, ${modus}, ${width} px`,
+          ).toEqual([]);
+          if (handy) await blattFertig(page);
+        }
+      }
+    } finally {
+      if (breiteVorher) await page.setViewportSize(breiteVorher);
+      await page.evaluate(() => localStorage.setItem("haben-modus", "hell"));
+      await page.reload();
+      await warteAufHydrierung(page);
+    }
     // Der Beleg gehört nur diesem Test: die folgenden zählen die offenen Belege
     await belegLoeschen(page);
     await page.waitForURL(/\/belege$/);

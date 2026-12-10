@@ -47,4 +47,9 @@ describe("Hinweis unter den Vorgaben (#1261)", () => {
     expect(hinweis(true)).toContain('inputmode="decimal"');
     expect(hinweis(true)).not.toContain('inputmode="numeric"');
   });
+
+  it("schaltet die Autovervollständigung an den Prozentfeldern ab (#2623)", () => {
+    const markierung = hinweis(true);
+    expect(markierung.match(/autocomplete="off"/g)).toHaveLength(2);
+  });
 });

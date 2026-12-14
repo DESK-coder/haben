@@ -1,4 +1,4 @@
-import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFString, StandardFonts } from "pdf-lib";
+import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, PDFString, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { sampleDocument } from "./samples.ts";
 import { briefpapierUnterlegen, pruefeBriefpapierPdf } from "./briefpapier-pdf.ts";
@@ -72,6 +72,18 @@ describe("PDF-Briefpapier", () => {
     const result = await pruefeBriefpapierPdf(await pdf.save());
     expect(result.geeignet).toBe(false);
     expect(result.gruende.join(" ")).toContain("JavaScript oder eine automatische Aktion");
+    expect(result.gruende.filter((grund) => grund.includes("JavaScript"))).toHaveLength(1);
+  });
+
+  it("prüft gültige PDF-Farbraum-Einträge mit einer Softmask /None weiter", async () => {
+    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
+    const page = pdf.getPages()[0]!;
+    const resources = page.node.Resources()!;
+    const extGState = resources.lookupMaybe(PDFName.of("ExtGState"), PDFDict) ?? pdf.context.obj({});
+    extGState.set(PDFName.of("BriefpapierMaske"), pdf.context.obj({ SMask: PDFName.of("None") }));
+    resources.set(PDFName.of("ExtGState"), extGState);
+
+    expect(await pruefeBriefpapierPdf(await pdf.save())).toEqual({ geeignet: true, gruende: [] });
   });
 
   it("legt die PDF-Seite unter den Beleg und übernimmt druckbare Links", async () => {
@@ -106,6 +118,7 @@ describe("PDF-Briefpapier", () => {
     expect(resources.entries().some(([fontName]) => fontName.toString().startsWith("/Briefpapier1_Font_"))).toBe(true);
     const contents = page.node.Contents();
     if (!(contents instanceof PDFArray)) throw new Error("Die Inhalte liegen nicht in einem PDFArray.");
+    expect(Array.from({ length: contents.size() }, (_, index) => contents.get(index)).every((entry) => entry instanceof PDFRef)).toBe(true);
     const streams = Array.from({ length: contents.size() }, (_, index) => {
       const stream = contents.lookupMaybe(index, PDFRawStream);
       return stream ? new TextDecoder().decode(decodePDFRawStream(stream).decode()) : "";

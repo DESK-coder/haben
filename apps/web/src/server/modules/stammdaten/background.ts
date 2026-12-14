@@ -64,20 +64,20 @@ export async function backgroundPreview(): Promise<Logo | undefined> {
   return saved.format === "pdf" ? { data: await firstPageImage(saved.data), format: "png" } : { data: saved.data, format: saved.format };
 }
 
-export async function inspectBackgroundUpload(upload: Uint8Array): Promise<{ fallbackReason: string | null }> {
+export async function inspectBackgroundUpload(upload: Uint8Array): Promise<{ fallbackReasons: string[] }> {
   pruefeUploadgroesse(upload);
   if (!isPdf(upload)) {
     const format = logoFormat(upload);
     if (!format) throw new BackgroundError("Als Briefpapier gehen PNG, JPEG und PDF.");
-    return { fallbackReason: null };
+    return { fallbackReasons: [] };
   }
   const pruefung = await pruefeBriefpapierPdf(upload);
-  if (pruefung.geeignet) return { fallbackReason: null };
+  if (pruefung.geeignet) return { fallbackReasons: [] };
   // Ein PDF, das sich nicht in das bisherige Bildformat umwandeln lässt, kann nicht bestätigt gespeichert werden.
   const image = await firstPageImage(upload);
   if (image.length > MAX_BACKGROUND_BYTES)
     throw new BackgroundError("Das Briefpapier darf höchstens 2 MB groß sein. Als Bild wird dieses PDF größer; bitte ein kleineres hochladen.");
-  return { fallbackReason: pruefung.gruende.join(" ") };
+  return { fallbackReasons: pruefung.gruende };
 }
 
 export async function saveBackground(actor: string, upload: Uint8Array, fallbackConfirmed = false): Promise<void> {

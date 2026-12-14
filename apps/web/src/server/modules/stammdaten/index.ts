@@ -142,7 +142,16 @@ export {
   type NavMarkSetting,
   type NavMarkStand,
 } from "./nav-mark.ts";
-export { backgroundInfo, loadBackground, MAX_BACKGROUND_BYTES, removeBackground, saveBackground } from "./background.ts";
+export {
+  backgroundInfo,
+  backgroundPreview,
+  inspectBackgroundUpload,
+  loadBackground,
+  MAX_BACKGROUND_BYTES,
+  removeBackground,
+  saveBackground,
+} from "./background.ts";
+export { mitBriefpapier } from "./briefpapier.ts";
 export { customLayoutJob, dataForVersion, layoutRenderer } from "./layout-renderer.ts";
 export { rendererFor } from "./layout-pakete.ts";
 export { typstMeldung } from "./layout-pruefung.ts";

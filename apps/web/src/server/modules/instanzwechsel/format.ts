@@ -45,4 +45,5 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // 23: Anrede am Ansprechpartner (#3129). Eine ältere Datei hat keine; ihre Ansprechpartner bekommen eine leere
 // (contactPersonInputSchema in stammdaten/contact-persons.ts, im Text des Belegs gilt dann „Guten Tag“).
 // 24: bestätigtes Umsatzsteuer-Sondergebiet am Kontakt (#2392). Eine ältere Datei hat keine manuelle Gebietsangabe.
-export const SETTINGS_EXPORT_VERSION = 24;
+// 25: Briefpapier kann als geprüftes PDF vorliegen; ältere Instanzen kennen nur PNG und JPEG.
+export const SETTINGS_EXPORT_VERSION = 25;

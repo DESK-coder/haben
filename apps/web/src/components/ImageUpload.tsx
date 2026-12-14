@@ -31,7 +31,7 @@ export interface ImageUploadTexts {
 }
 
 export interface ImageUploadCheck {
-  fallbackReason: string | null;
+  fallbackReasons: string[];
 }
 
 /** Bild hochladen oder entfernen; wird sofort gespeichert. Der Loader bleibt außen, damit das Feld auch im Belegeditor passt */
@@ -66,7 +66,7 @@ export function ImageUpload({
   const [current, setCurrent] = useLoadedState(sha256);
   const { busy, notice, run, setNotice } = useAction();
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const [pendingFallback, setPendingFallback] = useState<{ base64: string; reason: string } | null>(null);
+  const [pendingFallback, setPendingFallback] = useState<{ base64: string; reasons: string[] } | null>(null);
 
   // Erst melden, dann zeigen: So ist der Loader frisch, sobald das Bild dasteht
   const change = (work: () => Promise<unknown>, text: string) =>
@@ -85,8 +85,8 @@ export function ImageUpload({
     await run(async () => {
       const base64 = await readBase64(file);
       const check = prepareUpload ? await prepareUpload({ data: { base64 } }) : undefined;
-      if (check?.fallbackReason) {
-        setPendingFallback({ base64, reason: check.fallbackReason });
+      if (check && check.fallbackReasons.length > 0) {
+        setPendingFallback({ base64, reasons: check.fallbackReasons });
         return;
       }
       await upload({ data: { base64 } });
@@ -138,9 +138,15 @@ export function ImageUpload({
         }}
         onClose={() => setPendingFallback(null)}
       >
+        <p>Das Briefpapier ist nicht mit dem PDF/A-Format kompatibel. Folgende Fehler sind aufgefallen:</p>
+        <ul>
+          {pendingFallback?.reasons.map((reason) => (
+            <li key={reason}>{reason}</li>
+          ))}
+        </ul>
         <p>
-          {pendingFallback?.reason} Haben kann dieses PDF deshalb nur als Bild einbinden. Dabei gehen auswählbarer Text und Links verloren. Erst nach deiner
-          Bestätigung wird es gespeichert.
+          Haben kann dieses PDF deshalb nur als Bild einbinden. Dabei gehen auswählbarer Text und Links verloren. Erst nach deiner Bestätigung wird es
+          gespeichert.
         </p>
       </ConfirmDialog>
       <NoticeBanner notice={notice} />

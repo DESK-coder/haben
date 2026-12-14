@@ -1,4 +1,4 @@
-import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFString } from "pdf-lib";
+import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFRef, PDFString } from "pdf-lib";
 import type { LetterheadOptions } from "@haben/core";
 import { hatUnsichereBriefpapierAktion } from "./briefpapier-pdf-aktionen.ts";
 
@@ -215,8 +215,10 @@ function hatNichtEingebetteteSchrift(document: PDFDocument, resources: PDFDict, 
   const graphicsStates = lookupDict(resources, "ExtGState");
   for (const [, reference] of graphicsStates?.entries() ?? []) {
     const state = document.context.lookup(reference, PDFDict);
-    const softMask = lookupDict(state, "SMask");
-    const groupRef = softMask?.get(name("G"));
+    const softMaskRef = state.get(name("SMask"));
+    const softMask = softMaskRef ? document.context.lookup(softMaskRef) : undefined;
+    if (!(softMask instanceof PDFDict)) continue;
+    const groupRef = softMask.get(name("G"));
     if (!groupRef) continue;
     const group = document.context.lookup(groupRef);
     const groupResources = ressourcenMitSchrift(group instanceof PDFRawStream || group instanceof PDFDict ? group : undefined);
@@ -229,8 +231,9 @@ function hatNichtEingebetteteSchrift(document: PDFDocument, resources: PDFDict, 
 export async function pruefeBriefpapierPdf(bytes: Uint8Array): Promise<BriefpapierPruefung> {
   try {
     return await pruefeBriefpapierPdfIntern(bytes);
-  } catch {
-    return { geeignet: false, gruende: ["Das PDF ist beschädigt oder kann nicht geprüft werden."] };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message.slice(0, 240) : "Unbekannter Fehler bei der PDF-Prüfung.";
+    return { geeignet: false, gruende: [`Die PDF-Prüfung wurde abgebrochen: ${detail}`] };
   }
 }
 
@@ -243,9 +246,6 @@ async function pruefeBriefpapierPdfIntern(bytes: Uint8Array): Promise<Briefpapie
   const gruende = new Set<string>();
   const catalog = document.catalog;
   if (catalog.has(name("AcroForm"))) gruende.add("Das PDF enthält Formularfelder.");
-  if (catalog.has(name("OpenAction")) || catalog.has(name("AA"))) gruende.add("Das PDF enthält JavaScript oder eine automatische Aktion.");
-  const names = lookupDict(catalog, "Names");
-  if (names?.has(name("JavaScript"))) gruende.add("Das PDF enthält JavaScript.");
 
   // Aktionen können in direkt eingebetteten Wörterbüchern liegen, etwa als Next-Aktion eines Links.
   if (hatUnsichereBriefpapierAktion(document)) gruende.add("Das PDF enthält JavaScript oder eine automatische Aktion.");
@@ -355,8 +355,10 @@ export async function briefpapierUnterlegen(
     );
     const contents = seite.node.Contents();
     if (contents instanceof PDFArray) contents.insert(0, stream);
-    else if (contents) seite.node.set(PDFName.of("Contents"), ziel.context.obj([stream, contents]));
-    else seite.node.set(PDFName.of("Contents"), ziel.context.obj([stream]));
+    else if (contents) {
+      const originalStream = contents instanceof PDFRef ? contents : ziel.context.register(contents);
+      seite.node.set(PDFName.of("Contents"), ziel.context.obj([stream, originalStream]));
+    } else seite.node.set(PDFName.of("Contents"), ziel.context.obj([stream]));
 
     const annots = quelleSeite.node.Annots();
     for (const [, reference] of annots?.asArray().entries() ?? []) {

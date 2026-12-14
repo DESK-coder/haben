@@ -39,4 +39,5 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // nicht; ihre Kontakte bekommen die Adressen und Nummern aus email und telefon (kommunikationAusText in stammdaten/contacts.ts).
 // 20: Tag, ab dem nach dem Kleinunternehmer die Regelbesteuerung gilt (#2772). Eine ältere Datei hat keinen; die Firma
 // bekommt ohne Wechsel keinen (companySchema in stammdaten/company.ts, regelbesteuerungAbNach in packages/core).
-export const SETTINGS_EXPORT_VERSION = 20;
+// 21: Briefpapier kann als geprüftes PDF vorliegen; ältere Instanzen kennen nur PNG und JPEG.
+export const SETTINGS_EXPORT_VERSION = 21;

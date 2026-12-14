@@ -46,7 +46,7 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `reserved_ledger_accounts` | Freigehaltene Debitoren und Kreditoren gelöschter Kontakte aus einem Umzug (Rolle, Nummer, Herkunft, Name) | nur anhängen, Audit |
 | `bank_accounts` | Bankkonten, über die IBAN zugeordnet | Ausschließen nur ohne zugeordneten Umsatz, Verrechnungs- und Sachkonto fest ab dem ersten zugeordneten Umsatz oder Anfangsbestand, Audit |
 | `company_logo` | Aktuelles Firmenlogo (PNG oder JPEG) für Rechnungen, Angebote und Mahnungen | Audit ohne Bilddaten (mit SHA-256) |
-| `letterhead_background` | Aktuelles Briefpapier (PNG oder JPEG, aus einem PDF die erste Seite als Bild) hinter den Belegen | Audit ohne Bilddaten (mit SHA-256) |
+| `letterhead_background` | Aktuelles Briefpapier (PNG oder JPEG oder geprüftes PDF) hinter den Belegen | Audit ohne Bilddaten (mit SHA-256) |
 | `beleg_layouts` | Eigene Belegvorlagen: Name, Art, Typst-Quelltext, SHA-256, Version des Feldvertrags, Pakete und `approved_sha256` (Freigabe der Pakete für genau diesen Quelltext) | Audit mit Quelltext |
 | `custom_fonts` | Eigene Schriften für eigene Layouts: Familie und Schnitt aus der Datei, Dateiname, Datei, SHA-256 (eindeutig), `embedding_restricted` | Audit ohne Schriftdaten (mit SHA-256), kein `TRUNCATE` |
 | `letterhead_profiles` | Gestaltung der Belege als JSON | höchstens ein Standardprofil, Akzentfarbe nur `#RRGGBB`, Audit |

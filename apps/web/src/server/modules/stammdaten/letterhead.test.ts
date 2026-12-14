@@ -1,19 +1,9 @@
 import { LAYOUT_DOCUMENT_TYPES } from "@haben/core";
 import { renderInvoicePdf } from "@haben/dokumente";
-import { execFileSync } from "node:child_process";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sampleDocument } from "../../../../../../packages/dokumente/src/samples.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
-
-const hasPdftoppm = (() => {
-  try {
-    execFileSync("pdftoppm", ["-v"], { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
-})();
 
 describe.skipIf(!testDatabaseUrl)("Briefkopf und Standardprofil (Postgres)", () => {
   let letterhead: typeof import("./letterhead.ts");
@@ -221,11 +211,13 @@ describe.skipIf(!testDatabaseUrl)("Briefkopf und Standardprofil (Postgres)", () 
       expect((await sql`select count(*)::int as n from letterhead_background`)[0]!.n).toBe(1);
     });
 
-    it.skipIf(!hasPdftoppm)("wandelt die erste Seite eines PDF in ein Bild um", async () => {
-      await background.saveBackground(actor, renderInvoicePdf(sampleDocument()));
+    it("speichert ein geeignetes PDF unverändert und gibt es als PDF-Briefpapier zurück", async () => {
+      const pdf = renderInvoicePdf(sampleDocument());
+      await background.saveBackground(actor, pdf);
       const head = await letterhead.loadLetterhead();
-      expect(head.background?.format).toBe("png");
-      expect([...head.background!.data.slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+      expect([...head.backgroundPdf!]).toEqual([...pdf]);
+      expect(head).not.toHaveProperty("background");
+      expect((await background.backgroundInfo())?.format).toBe("pdf");
     });
 
     it("lehnt ein beschädigtes PDF ab", async () => {

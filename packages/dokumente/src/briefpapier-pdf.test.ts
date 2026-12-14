@@ -1,0 +1,141 @@
+import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFString, StandardFonts } from "pdf-lib";
+import { describe, expect, it } from "vitest";
+import { sampleDocument } from "./samples.ts";
+import { briefpapierUnterlegen, pruefeBriefpapierPdf } from "./briefpapier-pdf.ts";
+import { renderInvoicePdf } from "./pdf.ts";
+
+describe("PDF-Briefpapier", () => {
+  it("akzeptiert ein PDF/A-Briefpapier aus Typst", async () => {
+    expect(await pruefeBriefpapierPdf(renderInvoicePdf(sampleDocument()))).toEqual({ geeignet: true, gruende: [] });
+  });
+
+  it("lehnt nicht eingebettete Schriften ab", async () => {
+    const pdf = await PDFDocument.create();
+    pdf.addPage().drawText("Nicht eingebettet", { font: await pdf.embedFont(StandardFonts.Helvetica) });
+    expect((await pruefeBriefpapierPdf(await pdf.save())).gruende.join(" ")).toContain("Schrift ist nicht in das PDF eingebettet");
+  });
+
+  it("lehnt nicht eingebettete Schriften in Form-XObjects ab", async () => {
+    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
+    const page = pdf.getPages()[0]!;
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    const form = pdf.context.stream(new TextEncoder().encode("BT /F1 12 Tf (Nicht eingebettet) Tj ET"), {
+      Type: PDFName.of("XObject"),
+      Subtype: PDFName.of("Form"),
+      FormType: pdf.context.obj(1),
+      BBox: pdf.context.obj([0, 0, 100, 100]),
+      Resources: pdf.context.obj({ Font: pdf.context.obj({ F1: font.ref }) }),
+    });
+    const formRef = pdf.context.register(form);
+    const resources = page.node.Resources()!;
+    const xobjects = resources.lookupMaybe(PDFName.of("XObject"), PDFDict) ?? pdf.context.obj({});
+    xobjects.set(PDFName.of("BriefpapierForm"), formRef);
+    resources.set(PDFName.of("XObject"), xobjects);
+    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("/BriefpapierForm Do"))));
+
+    expect((await pruefeBriefpapierPdf(await pdf.save())).gruende.join(" ")).toContain("Schrift ist nicht in das PDF eingebettet");
+  });
+
+  it("lehnt CMYK-Farben ab", async () => {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage();
+    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("/DeviceCMYK cs 0 0 0 1 scn"))));
+    expect((await pruefeBriefpapierPdf(await pdf.save())).gruende.join(" ")).toContain("CMYK-Farben");
+  });
+
+  it("lehnt Formularfelder ab", async () => {
+    const pdf = await PDFDocument.create();
+    pdf.addPage();
+    pdf.getForm().createTextField("name");
+    expect((await pruefeBriefpapierPdf(await pdf.save())).gruende.join(" ")).toContain("Formularfelder");
+  });
+
+  it("lehnt automatische JavaScript-Aktionen ab", async () => {
+    const pdf = await PDFDocument.create();
+    pdf.addPage();
+    pdf.catalog.set(PDFName.of("OpenAction"), pdf.context.obj({ S: "JavaScript", JS: "app.alert('x')" }));
+    expect((await pruefeBriefpapierPdf(await pdf.save())).gruende.join(" ")).toContain("JavaScript oder eine automatische Aktion");
+  });
+
+  it("lehnt JavaScript in der Aktionskette eines druckbaren Links ab", async () => {
+    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
+    const page = pdf.getPages()[0]!;
+    const annotation = pdf.context.obj({
+      Type: "Annot",
+      Subtype: "Link",
+      Rect: [0, 0, 20, 20],
+      F: 4,
+      A: { S: "URI", URI: PDFString.of("https://example.org"), Next: { S: "JavaScript", JS: PDFString.of("app.alert(1)") } },
+    });
+    page.node.addAnnot(pdf.context.register(annotation));
+
+    const result = await pruefeBriefpapierPdf(await pdf.save());
+    expect(result.geeignet).toBe(false);
+    expect(result.gruende.join(" ")).toContain("JavaScript oder eine automatische Aktion");
+  });
+
+  it("legt die PDF-Seite unter den Beleg und übernimmt druckbare Links", async () => {
+    const hintergrund = await PDFDocument.create();
+    const quellseite = hintergrund.addPage();
+    for (const [uri, rect] of [
+      ["https://example.org", [20, 20, 150, 40]],
+      ["mailto:info@example.org", [20, 50, 180, 70]],
+    ] as const) {
+      const annot = hintergrund.context.obj({
+        Type: "Annot",
+        Subtype: "Link",
+        Rect: rect,
+        Border: [0, 0, 0],
+        F: 4,
+        A: { S: "URI", URI: PDFString.of(uri) },
+      });
+      quellseite.node.addAnnot(hintergrund.context.register(annot));
+    }
+    quellseite.drawText("Briefpapier-Text", { x: 20, y: 30, font: await hintergrund.embedFont(StandardFonts.Helvetica) });
+
+    const result = await briefpapierUnterlegen(renderInvoicePdf(sampleDocument()), await hintergrund.save());
+    const pdf = await PDFDocument.load(result);
+    const page = pdf.getPages()[0]!;
+    const annots = page.node.Annots();
+    expect(annots?.size()).toBe(2);
+    const copied = (annots?.asArray() ?? []).map((reference) => pdf.context.lookup(reference, PDFDict));
+    const uris = copied.map((annotation) => annotation.lookup(PDFName.of("A"), PDFDict).lookup(PDFName.of("URI"), PDFString).decodeText());
+    expect(page.node.Contents()).toBeInstanceOf(PDFArray);
+    expect(uris).toEqual(["https://example.org", "mailto:info@example.org"]);
+    const resources = page.node.Resources()!.lookup(PDFName.of("Font"), PDFDict);
+    expect(resources.entries().some(([fontName]) => fontName.toString().startsWith("/Briefpapier1_Font_"))).toBe(true);
+    const contents = page.node.Contents();
+    if (!(contents instanceof PDFArray)) throw new Error("Die Inhalte liegen nicht in einem PDFArray.");
+    const streams = Array.from({ length: contents.size() }, (_, index) => {
+      const stream = contents.lookupMaybe(index, PDFRawStream);
+      return stream ? new TextDecoder().decode(decodePDFRawStream(stream).decode()) : "";
+    });
+    const briefpapierIndex = streams.findIndex((stream) => stream.includes("/Briefpapier1_Font_0") && stream.includes("BT"));
+    const belegIndex = streams.findIndex((stream) => stream.includes("/Artifact <<"));
+    expect(briefpapierIndex).toBeGreaterThanOrEqual(0);
+    expect(streams[briefpapierIndex]).toContain("<42726965667061706965722D54657874> Tj");
+    expect(belegIndex).toBeGreaterThan(briefpapierIndex);
+  });
+
+  it("legt Briefpapier bei der Wahl alle auf jede Belegseite", async () => {
+    const beleg = await PDFDocument.create();
+    const belegFont = await beleg.embedFont(StandardFonts.Helvetica);
+    beleg.addPage().drawText("Beleg 1", { font: belegFont });
+    beleg.addPage().drawText("Beleg 2", { font: belegFont });
+    const hintergrund = await PDFDocument.create();
+    hintergrund.addPage().drawText("Briefpapier", { font: await hintergrund.embedFont(StandardFonts.Helvetica) });
+
+    const result = await briefpapierUnterlegen(await beleg.save(), await hintergrund.save(), { backgroundPages: "alle" });
+    const pdf = await PDFDocument.load(result);
+    expect(pdf.getPages()).toHaveLength(2);
+    for (const [index, page] of pdf.getPages().entries()) {
+      expect(
+        page.node
+          .Resources()
+          ?.lookup(PDFName.of("Font"), PDFDict)
+          ?.entries()
+          .some(([fontName]) => fontName.toString().startsWith(`/Briefpapier${index + 1}_Font_`)),
+      ).toBe(true);
+    }
+  });
+});

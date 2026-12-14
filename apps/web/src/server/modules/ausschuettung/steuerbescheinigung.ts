@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import type { AusschuettungEmpfaenger } from "../../db/schema.ts";
 import { kapgErklaerungAngaben, type KapgErklaerungAngaben } from "../koerperschaft/index.ts";
-import { loadCompany, loadLetterhead, type Company } from "../stammdaten/index.ts";
+import { loadCompany, loadLetterhead, mitBriefpapier, type Company } from "../stammdaten/index.ts";
 import { AusschuettungError, dividendsOfYear, isReversed } from "./ausschuettung.ts";
 
 /*
@@ -83,7 +83,10 @@ export async function loadSteuerbescheinigungPdf(dividendId: string, nr: number,
   if (!r.ok) throw new AusschuettungError(r.fehlend.join(" "));
   // Die Bescheinigung ist ein Geschäftsbrief der Gesellschaft an den Gesellschafter (§ 35a Abs. 1 GmbHG)
   const legal = legalInfo(company);
-  const pdf = buildSteuerbescheinigungPdf({ ...letterhead, bescheinigung: r.bescheinigung, ...(legal ? { legalInfo: legal } : {}) });
+  const pdf = await mitBriefpapier(
+    buildSteuerbescheinigungPdf({ ...letterhead, bescheinigung: r.bescheinigung, ...(legal ? { legalInfo: legal } : {}) }),
+    letterhead,
+  );
   const name = e.name.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
   return { pdf, filename: `Steuerbescheinigung-${d.zufluss}-${name}.pdf` };
 }

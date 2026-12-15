@@ -21,9 +21,13 @@ function pdfMitUebergrosserSeite(): Uint8Array {
 }
 
 describe("PDF-Briefpapier-Vorschau", () => {
-  it("lehnt eine PDF-Seite ab, deren Bild die sichere Vorschaugrenze überschreitet", async () => {
+  it("skaliert eine sehr große PDF-Seite für die sichere Vorschau", async () => {
     const upload = pdfMitUebergrosserSeite();
 
-    await expect(inspectBackgroundUpload(upload)).rejects.toThrow("nicht sicher als Bild umwandeln");
+    const result = await inspectBackgroundUpload(upload);
+
+    expect(result.fallbackReasons).toContain("Das PDF legt keinen Ausgabe-Farbraum fest.");
+    expect(result.fallbackImage).toBeDefined();
+    expect(Buffer.from(result.fallbackImage!, "base64").byteLength).toBeLessThanOrEqual(2 * 1024 * 1024);
   });
 });

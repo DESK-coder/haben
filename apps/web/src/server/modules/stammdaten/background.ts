@@ -25,7 +25,7 @@ function pdfLeser(): ReturnType<typeof createPdfReader> {
   const workerCommand = env().PDF_WORKER_PATH;
   const leser = createPdfReader({
     timeoutMs: 15_000,
-    maxMemoryBytes: 128 * 1024 * 1024,
+    maxMemoryBytes: 512 * 1024 * 1024,
     maxBytes: MAX_BACKGROUND_BYTES,
     maxPixels: MAX_BACKGROUND_PIXELS,
     maxPages: 1,

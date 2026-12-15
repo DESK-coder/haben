@@ -1,8 +1,38 @@
-import { PDFArray, PDFDict, PDFName, PDFRawStream, type PDFDocument, type PDFObject } from "pdf-lib";
+import { PDFArray, PDFDict, PDFName, PDFRawStream, PDFString, type PDFDocument, type PDFObject } from "pdf-lib";
 
 const name = (value: string) => PDFName.of(value);
+const GEFAEHRLICHE_SCHLUESSEL = ["AA", "OpenAction", "JavaScript", "JS", "Next", "EmbeddedFiles", "EmbeddedFile", "EF", "AF", "XFA", "RichMedia"] as const;
+const AKTIONS_TYPEN = new Set([
+  "/GoTo",
+  "/GoToR",
+  "/GoToE",
+  "/Launch",
+  "/Thread",
+  "/URI",
+  "/Sound",
+  "/Movie",
+  "/Hide",
+  "/Named",
+  "/SubmitForm",
+  "/ResetForm",
+  "/ImportData",
+  "/JavaScript",
+  "/SetOCGState",
+  "/Rendition",
+  "/Trans",
+  "/GoTo3DView",
+]);
 
-/** Sucht Aktionen auch in direkt eingebetteten Wörterbüchern wie `/A /Next`. */
+function sichereUriAktion(object: PDFDict): boolean {
+  const subtype = object.lookupMaybe(name("S"), PDFName);
+  if (subtype?.toString() !== "/URI") return false;
+
+  const uri = object.lookupMaybe(name("URI"), PDFString)?.decodeText();
+  const hatSteuerzeichen = uri?.split("").some((zeichen) => zeichen.charCodeAt(0) <= 0x20 || zeichen.charCodeAt(0) === 0x7f);
+  return typeof uri === "string" && !hatSteuerzeichen && /^(?:https?:\/\/|mailto:)/i.test(uri);
+}
+
+/** Erlaubt nur druckbare Web- und E-Mail-Links; andere Aktionen und aktive Inhalte sind nicht einbettbar. */
 export function hatUnsichereBriefpapierAktion(document: PDFDocument): boolean {
   const pending: PDFObject[] = [document.catalog];
   pending.push(...document.context.enumerateIndirectObjects().map(([, object]) => object));
@@ -25,16 +55,13 @@ export function hatUnsichereBriefpapierAktion(document: PDFDocument): boolean {
     }
     if (!(object instanceof PDFDict)) continue;
 
+    if (GEFAEHRLICHE_SCHLUESSEL.some((key) => object.has(name(key)))) return true;
+
     const action = object.lookupMaybe(name("S"), PDFName);
-    if (
-      object.has(name("AA")) ||
-      object.has(name("OpenAction")) ||
-      object.has(name("JavaScript")) ||
-      object.has(name("JS")) ||
-      action?.toString() === "/JavaScript"
-    ) {
-      return true;
-    }
+    const actionMarker = object.has(name("Type")) && object.lookupMaybe(name("Type"), PDFName)?.toString() === "/Action";
+    const uriAction = action?.toString() === "/URI";
+    if ((actionMarker || uriAction || (action && AKTIONS_TYPEN.has(action.toString()))) && !sichereUriAktion(object)) return true;
+
     pending.push(...object.entries().map(([, value]) => value));
   }
   return false;

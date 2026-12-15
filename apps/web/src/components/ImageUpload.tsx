@@ -32,6 +32,7 @@ export interface ImageUploadTexts {
 
 export interface ImageUploadCheck {
   fallbackReasons: string[];
+  fallbackImage?: string;
 }
 
 /** Bild hochladen oder entfernen; wird sofort gespeichert. Der Loader bleibt außen, damit das Feld auch im Belegeditor passt */
@@ -86,7 +87,7 @@ export function ImageUpload({
       const base64 = await readBase64(file);
       const check = prepareUpload ? await prepareUpload({ data: { base64 } }) : undefined;
       if (check && check.fallbackReasons.length > 0) {
-        setPendingFallback({ base64, reasons: check.fallbackReasons });
+        setPendingFallback({ base64: check.fallbackImage ?? base64, reasons: check.fallbackReasons });
         return;
       }
       await upload({ data: { base64 } });
@@ -134,11 +135,11 @@ export function ImageUpload({
           if (!pendingFallback) return;
           const base64 = pendingFallback.base64;
           setPendingFallback(null);
-          void change(() => upload({ data: { base64, fallbackConfirmed: true } }), texts.saved);
+          void change(() => upload({ data: { base64 } }), texts.saved);
         }}
         onClose={() => setPendingFallback(null)}
       >
-        <p>Das Briefpapier ist nicht mit dem PDF/A-Format kompatibel. Folgende Fehler sind aufgefallen:</p>
+        <p>Dieses PDF lässt sich nicht verlustfrei als Briefpapier einbinden. Folgende Punkte sind aufgefallen:</p>
         <ul>
           {pendingFallback?.reasons.map((reason) => (
             <li key={reason}>{reason}</li>

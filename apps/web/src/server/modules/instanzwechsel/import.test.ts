@@ -831,6 +831,23 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     expect(() => readSettingsZip(viele, { maxEntries: 20, maxUnpackedBytes: 1024 * 1024 })).toThrow(/mehr als 20 Einträge/);
   });
 
+  it("akzeptiert PDF-Briefpapier, aber kein PDF als Firmenlogo", async () => {
+    await testinstanz();
+    const zip = await exportierenUndNeu();
+    const dateien = unzipSync(zip);
+    const { sha256: _sha256, ...inhalt } = einstellungen(zip);
+    const { readSettingsZip } = await import("./lesen.ts");
+
+    const pdfBriefpapier = withChecksum({
+      ...inhalt,
+      background: { format: "pdf", file: "briefpapier.pdf", sha256: createHash("sha256").update(PDF).digest("hex") },
+    });
+    expect(() => readSettingsZip(neuGepackt(dateien, { "briefpapier.pdf": PDF, "einstellungen.json": strToU8(JSON.stringify(pdfBriefpapier)) }))).not.toThrow();
+
+    const pdfLogo = withChecksum({ ...inhalt, logo: { ...inhalt.logo, format: "pdf" } });
+    expect(() => readSettingsZip(neuGepackt(dateien, { "einstellungen.json": strToU8(JSON.stringify(pdfLogo)) }))).toThrow(/logo\.format/);
+  });
+
   it("übernimmt das ZIP auch, wenn Safari es entpackt und der Finder den Ordner wieder gepackt hat", async () => {
     await testinstanz();
     // Zehn Standardanhänge, so viele, wie es geben kann: Mit den Attributen unter __MACOSX/ hat das ZIP fast doppelt so viele Einträge

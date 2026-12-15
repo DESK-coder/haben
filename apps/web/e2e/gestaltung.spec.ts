@@ -31,6 +31,27 @@ async function platzhalter(karte: Locator, spalte: number, gruppe: string, name:
   await karte.getByRole("menuitem", { name: new RegExp(`^\\{${name}\\}`) }).click();
 }
 
+/** Kleines, gültiges PDF mit Formularwörterbuch als Grund für den Bild-Fallback. */
+function pdfMitFormularfeld(): Buffer {
+  const objekte = [
+    "1 0 obj << /Type /Catalog /Pages 2 0 R /AcroForm 4 0 R >> endobj",
+    "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
+    "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >> endobj",
+    "4 0 obj << /Fields [] /NeedAppearances true >> endobj",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = objekte.map((objekt) => {
+    const offset = Buffer.byteLength(pdf);
+    pdf += `${objekt}\n`;
+    return offset;
+  });
+  const xref = Buffer.byteLength(pdf);
+  pdf += `xref\n0 ${offsets.length + 1}\n0000000000 65535 f \n`;
+  pdf += offsets.map((offset) => `${offset.toString().padStart(10, "0")} 00000 n \n`).join("");
+  pdf += `trailer\n<< /Size ${offsets.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Buffer.from(pdf);
+}
+
 async function editor(
   browser: Browser,
   viewport: { width: number; height: number },
@@ -870,6 +891,28 @@ test("Briefpapier: hochladen, auf dem Blatt sehen, entfernen", async ({ browser 
   await karte.getByRole("button", { name: "Entfernen" }).click();
   await page.getByRole("dialog", { name: "Briefpapier entfernen?" }).getByRole("button", { name: "Entfernen" }).click();
   await expect(karte.getByText("Noch kein Briefpapier.")).toBeVisible();
+  await page.context().close();
+});
+
+test("ungeeignetes PDF erst nach Bestätigung nur als Bild speichern", async ({ browser }) => {
+  const page = await editor(browser, BREIT);
+  await page.goto("/einstellungen?bereich=gestaltung");
+  await warteAufHydrierung(page);
+  const karte = page.getByRole("region", { name: "Briefpapier" });
+  const datei = { name: "briefpapier.pdf", mimeType: "application/pdf", buffer: pdfMitFormularfeld() };
+
+  await karte.getByLabel("Datei für das Briefpapier").setInputFiles(datei);
+  const rueckfrage = page.getByRole("dialog", { name: "PDF nur als Bild verwenden?" });
+  await expect(rueckfrage.getByText("Dieses PDF lässt sich nicht verlustfrei als Briefpapier einbinden.")).toBeVisible();
+  await expect(rueckfrage.getByText("Das PDF enthält Formularfelder.")).toBeVisible();
+  await expect(rueckfrage.getByRole("button", { name: "Als Bild speichern" })).toBeVisible();
+  await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(karte.getByText("Noch kein Briefpapier.")).toBeVisible();
+
+  await karte.getByLabel("Datei für das Briefpapier").setInputFiles(datei);
+  await page.getByRole("dialog", { name: "PDF nur als Bild verwenden?" }).getByRole("button", { name: "Als Bild speichern" }).click();
+  await expect(karte.getByRole("img", { name: "Aktuelles Briefpapier" })).toBeVisible();
+  await expect(karte.getByRole("status").last()).toContainText("Gespeichert");
   await page.context().close();
 });
 

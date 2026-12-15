@@ -1,22 +1,40 @@
 import { embedsInPdf, logoFormat, pruefeBriefpapierPdf, type Logo } from "@haben/dokumente";
+import { createPdfReader, PdfError } from "@speicherstadt/pdf";
 import { eq } from "drizzle-orm";
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { promisify } from "node:util";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
+import { env } from "../../env.ts";
 
 /** Briefpapier hinter den Belegen; die Datei ist deshalb enger begrenzt als ein Anhang */
 
 export class BackgroundError extends UserError {}
 
-const run = promisify(execFile);
-
 export const MAX_BACKGROUND_BYTES = 2 * 1024 * 1024;
+const MAX_BACKGROUND_PIXELS = 4_000_000;
+const MAX_BACKGROUND_IMAGE_BYTES = 2 * 1024 * 1024;
+
+/** Das Lesen fremder PDFs bleibt im begrenzten MuPDF-Prozess, wie bei der Belegvorschau. */
+const READER = Symbol.for("haben.briefpapier-pdf-reader");
+const prozessweit = globalThis as { [READER]?: ReturnType<typeof createPdfReader> };
+
+function pdfLeser(): ReturnType<typeof createPdfReader> {
+  const vorhanden = prozessweit[READER];
+  if (vorhanden) return vorhanden;
+  const workerCommand = env().PDF_WORKER_PATH;
+  const leser = createPdfReader({
+    timeoutMs: 15_000,
+    maxMemoryBytes: 128 * 1024 * 1024,
+    maxBytes: MAX_BACKGROUND_BYTES,
+    maxPixels: MAX_BACKGROUND_PIXELS,
+    maxPages: 1,
+    maxWaiting: 4,
+    ...(workerCommand ? { workerCommand: [process.execPath, workerCommand] } : {}),
+  });
+  prozessweit[READER] = leser;
+  return leser;
+}
 
 export type BackgroundFile = { data: Uint8Array; format: "png" | "jpg" | "pdf" };
 
@@ -34,27 +52,25 @@ export async function backgroundInfo(): Promise<{ format: "png" | "jpg" | "pdf";
 
 const isPdf = (data: Uint8Array): boolean => data[0] === 0x25 && data[1] === 0x50 && data[2] === 0x44 && data[3] === 0x46;
 
-/**
- * Erste Seite als Bild für die Vorschau oder den bestätigten Rückfall. pdftoppm läuft als eigener Prozess, damit ein
- * beschädigtes PDF den Server nicht trifft.
- */
+/** Erste Seite für Vorschau oder bestätigten Rückfall. Der Leser begrenzt Zeit, Speicher und Bildgröße. */
 async function firstPageImage(pdf: Uint8Array): Promise<Uint8Array> {
-  const dir = await mkdtemp(join(tmpdir(), "haben-briefpapier-"));
+  const key = createHash("sha256").update(pdf).digest("hex");
   try {
-    const input = join(dir, "briefpapier.pdf");
-    await writeFile(input, pdf);
-    await run("pdftoppm", ["-png", "-r", "200", "-singlefile", "-f", "1", "-l", "1", input, join(dir, "seite")], { timeout: 30_000 }).catch(
-      (error: { code?: unknown }) => {
-        throw new BackgroundError(
-          error.code === "ENOENT"
-            ? "PDFs lassen sich hier nicht umwandeln, weil pdftoppm fehlt. Bitte als PNG oder JPEG hochladen."
-            : "Das PDF lässt sich nicht lesen. Bitte als PNG oder JPEG hochladen.",
-        );
-      },
-    );
-    return new Uint8Array(await readFile(join(dir, "seite.png")));
-  } finally {
-    await rm(dir, { recursive: true, force: true });
+    const bild = await pdfLeser().pageImage({ key, load: () => pdf }, 1, 1600);
+    if (bild.bytes.byteLength > MAX_BACKGROUND_IMAGE_BYTES) {
+      throw new BackgroundError("Das Briefpapier darf höchstens 2 MB groß sein. Als Bild wird dieses PDF größer; bitte ein kleineres hochladen.");
+    }
+    return bild.bytes;
+  } catch (error) {
+    if (error instanceof BackgroundError) throw error;
+    if (error instanceof PdfError) {
+      throw new BackgroundError(
+        error.code === "timeout" || error.code === "memory" || error.code === "too-large"
+          ? "Das PDF lässt sich nicht sicher als Bild umwandeln. Bitte als PNG oder JPEG hochladen."
+          : "Das PDF lässt sich nicht lesen. Bitte als PNG oder JPEG hochladen.",
+      );
+    }
+    throw new BackgroundError("Das PDF lässt sich nicht lesen. Bitte als PNG oder JPEG hochladen.");
   }
 }
 
@@ -64,7 +80,7 @@ export async function backgroundPreview(): Promise<Logo | undefined> {
   return saved.format === "pdf" ? { data: await firstPageImage(saved.data), format: "png" } : { data: saved.data, format: saved.format };
 }
 
-export async function inspectBackgroundUpload(upload: Uint8Array): Promise<{ fallbackReasons: string[] }> {
+export async function inspectBackgroundUpload(upload: Uint8Array): Promise<{ fallbackReasons: string[]; fallbackImage?: string }> {
   pruefeUploadgroesse(upload);
   if (!isPdf(upload)) {
     const format = logoFormat(upload);
@@ -77,7 +93,7 @@ export async function inspectBackgroundUpload(upload: Uint8Array): Promise<{ fal
   const image = await firstPageImage(upload);
   if (image.length > MAX_BACKGROUND_BYTES)
     throw new BackgroundError("Das Briefpapier darf höchstens 2 MB groß sein. Als Bild wird dieses PDF größer; bitte ein kleineres hochladen.");
-  return { fallbackReasons: pruefung.gruende };
+  return { fallbackReasons: pruefung.gruende, fallbackImage: Buffer.from(image).toString("base64") };
 }
 
 export async function saveBackground(actor: string, upload: Uint8Array, fallbackConfirmed = false): Promise<void> {

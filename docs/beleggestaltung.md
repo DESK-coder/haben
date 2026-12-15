@@ -50,9 +50,9 @@ Pflichtangaben und Summen lassen sich hier nicht ausblenden; zur Fußzeile auf d
 
 Unter **Einstellungen › Beleggestaltung › Briefpapier** legst du Briefpapier hinter den Beleg, etwa deinen gedruckten Briefbogen.
 
-- Es geht PNG, JPEG oder PDF bis 2 MB, am besten im Format A4 hochkant. Bei PNG und JPEG wird ein abweichendes Seitenverhältnis wie bisher beschnitten; PDF-Seiten werden proportional eingepasst.
+- Es geht PNG, JPEG oder PDF bis 2 MB, am besten im Format A4 hochkant. Bei PNG und JPEG wird ein abweichendes Seitenverhältnis beschnitten; die erste PDF-Seite wird proportional eingepasst.
 - PNG und JPEG bleiben Bilder. Ein geeignetes PDF legt Haben ohne Rasterung unter den Beleg; kopierbarer Text, Vektoren, Schriften sowie druckbare Web- und E-Mail-Links bleiben erhalten. Geprüft werden eingebettete Schriften, RGB-Ausgabefarbraum, das Fehlen von Formularen und JavaScript und ausschließlich druckbare Link-Annotationen.
-- Besteht ein PDF diese Prüfung nicht, nennt Haben den Grund und fragt, ob es nur als Bild eingebunden werden soll. Dabei gehen auswählbarer Text und Links verloren. Gespeichert wird es als Bild erst nach Bestätigung. Vorhandenes Briefpapier bleibt wie zuvor als Bild erhalten; es wird nicht umgewandelt.
+- Besteht ein PDF diese Prüfung nicht, nennt Haben den Grund und fragt, ob es nur als Bild eingebunden werden soll. Dabei gehen auswählbarer Text und Links verloren. Gespeichert wird es als Bild erst nach Bestätigung. Vorhandenes Briefpapier bleibt als Bild erhalten; es wird nicht umgewandelt.
 - **Erste Seite** (ab Werk) oder **Alle Seiten** legt fest, wo es erscheint. Die Vorschau zeigt es genauso, auf jeder Seite des Belegs.
 - Logo und Falzmarken liegen über dem Briefpapier. Hat dein Briefbogen schon ein Logo, entferne das hochgeladene.
 - Trägt dein Briefbogen auch den Fuß, schalte **Fußzeile steht auf dem Briefpapier** ein. Haben fragt nach, denn dann druckt es nur noch die Seitenzahl: Steuernummer oder USt-IdNr. muss auf dem Briefpapier stehen (§ 14 Abs. 4 Nr. 2 UStG), bei Reverse Charge und innergemeinschaftlicher Lieferung die USt-IdNr. (§ 14a UStG), bei GmbH und UG auch die Angaben nach § 35a GmbHG. Prüfen kann Haben das im Bild nicht. Entfernst du das Briefpapier (nach einer Rückfrage), druckt Haben die Fußzeile wieder.

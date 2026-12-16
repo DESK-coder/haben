@@ -1,5 +1,5 @@
 import { inflateSync } from "node:zlib";
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFString } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFString, type PDFObject, type PDFRef } from "pdf-lib";
 import { hatUnsichereBriefpapierAktion } from "./briefpapier-pdf-aktionen.ts";
 
 export interface BriefpapierPruefung {
@@ -223,34 +223,7 @@ async function pruefeBriefpapierPdfIntern(bytes: Uint8Array): Promise<Briefpapie
     if (channels !== 3) gruende.add("Das PDF verwendet keinen passenden RGB-Ausgabe-Farbraum.");
   }
 
-  // let: Alle Streams des PDFs teilen ein Budget, das nach jeder Dekompression sinkt.
-  let verbleibendesStreamLimit = MAX_STREAM_PRUEFUNG;
-  for (const [, object] of objekte) {
-    const streamContent =
-      object instanceof PDFRawStream
-        ? (() => {
-            // ICCBased-Farbräume tragen die Kanalzahl im Profilstream; N=4 ist CMYK,
-            // auch wenn der Seiteninhalt selbst keinen /DeviceCMYK-Operator enthält.
-            if (object.dict.lookupMaybe(name("N"), PDFNumber)?.asNumber() === 4) {
-              gruende.add("Das PDF enthält CMYK-Farben, die nicht zum RGB-Ausgabe-Farbraum passen.");
-            }
-            const gepruefterStream = streamFuerPruefung(object, verbleibendesStreamLimit);
-            if (!gepruefterStream) {
-              if (object.dict.lookupMaybe(name("Subtype"), PDFName)?.toString() !== "/Image") {
-                gruende.add("Das PDF enthält einen Stream, der nicht sicher geprüft werden kann.");
-              }
-              return "";
-            }
-            verbleibendesStreamLimit -= gepruefterStream.verbraucht;
-            return new TextDecoder().decode(gepruefterStream.bytes);
-          })()
-        : "";
-    const content = object.toString() + streamContent;
-    if (content.includes("/DeviceCMYK") || content.includes("/CalCMYK") || (object instanceof PDFRawStream && hatCmykOperator(streamContent))) {
-      gruende.add("Das PDF enthält CMYK-Farben, die nicht zum RGB-Ausgabe-Farbraum passen.");
-      break;
-    }
-  }
+  pruefeStreams(objekte, gruende);
 
   for (const page of document.getPages()) {
     const resources = page.node.Resources();
@@ -283,4 +256,35 @@ async function pruefeBriefpapierPdfIntern(bytes: Uint8Array): Promise<Briefpapie
   }
 
   return { geeignet: gruende.size === 0, gruende: [...gruende] };
+}
+
+function pruefeStreams(objekte: Array<[PDFRef, PDFObject]>, gruende: Set<string>): void {
+  // let: Alle Streams des PDFs teilen ein Budget, das nach jeder Dekompression sinkt.
+  let verbleibendesStreamLimit = MAX_STREAM_PRUEFUNG;
+  for (const [, object] of objekte) {
+    const streamContent =
+      object instanceof PDFRawStream
+        ? (() => {
+            // ICCBased-Farbräume tragen die Kanalzahl im Profilstream; N=4 ist CMYK,
+            // auch wenn der Seiteninhalt selbst keinen /DeviceCMYK-Operator enthält.
+            if (object.dict.lookupMaybe(name("N"), PDFNumber)?.asNumber() === 4) {
+              gruende.add("Das PDF enthält CMYK-Farben, die nicht zum RGB-Ausgabe-Farbraum passen.");
+            }
+            const gepruefterStream = streamFuerPruefung(object, verbleibendesStreamLimit);
+            if (!gepruefterStream) {
+              if (object.dict.lookupMaybe(name("Subtype"), PDFName)?.toString() !== "/Image") {
+                gruende.add("Das PDF enthält einen Stream, der nicht sicher geprüft werden kann.");
+              }
+              return "";
+            }
+            verbleibendesStreamLimit -= gepruefterStream.verbraucht;
+            return new TextDecoder().decode(gepruefterStream.bytes);
+          })()
+        : "";
+    const content = object.toString() + streamContent;
+    if (content.includes("/DeviceCMYK") || content.includes("/CalCMYK") || (object instanceof PDFRawStream && hatCmykOperator(streamContent))) {
+      gruende.add("Das PDF enthält CMYK-Farben, die nicht zum RGB-Ausgabe-Farbraum passen.");
+      break;
+    }
+  }
 }

@@ -1,4 +1,5 @@
 import { PDFArray, PDFDict, type PDFDocument, PDFName, PDFNumber, PDFRawStream } from "pdf-lib";
+import { standardEncodingGlyphNames } from "./briefpapier-pdf-standard-encoding.ts";
 
 const name = (value: string) => PDFName.of(value);
 const glyphNames = [
@@ -338,6 +339,10 @@ function nameForCode(document: PDFDocument, font: PDFDict, code: number): string
     if (code === 39) return "quotesingle";
     if (code === 96) return "grave";
     if (code >= 128 && code <= 255) return macRomanGlyphNames[code - 128];
+  }
+  if (base === "/StandardEncoding") {
+    const glyphName = standardEncodingGlyphNames.get(code);
+    if (glyphName) return glyphName;
   }
   if (code < 32 || code > 126) return undefined;
   return glyphNames[code - 32];

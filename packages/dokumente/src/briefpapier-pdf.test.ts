@@ -94,6 +94,92 @@ describe("PDF-Briefpapier", () => {
     expect((await pruefeBriefpapierPdf(await pdf.save())).geeignet).toBe(false);
   });
 
+  it("behält die Type-3-Schrift über Inhaltsstreams hinweg", async () => {
+    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
+    const page = pdf.getPages()[0]!;
+    const font = pdf.context.register(
+      pdf.context.obj({
+        Type: "Font",
+        Subtype: "Type3",
+        FontBBox: [0, 0, 600, 700],
+        FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
+        CharProcs: {},
+        Encoding: { Type: "Encoding", Differences: [65, "A"] },
+        FirstChar: 65,
+        LastChar: 65,
+        Widths: [600],
+        Resources: {},
+      }),
+    );
+    const resources = page.node.Resources()!;
+    const fonts = resources.lookupMaybe(PDFName.of("Font"), PDFDict) ?? pdf.context.obj({});
+    fonts.set(PDFName.of("Type3Split"), font);
+    resources.set(PDFName.of("Font"), fonts);
+    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3Split 12 Tf 100 700 Td"))));
+    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("(A) Tj ET"))));
+
+    expect((await pruefeBriefpapierPdf(await pdf.save())).geeignet).toBe(false);
+  });
+
+  it("akzeptiert WinAnsi-Type-3-Glyphen außerhalb des ASCII-Bereichs", async () => {
+    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
+    const page = pdf.getPages()[0]!;
+    const charProc = pdf.context.register(pdf.context.stream(new TextEncoder().encode("600 0 d0 0 0 600 700 re f")));
+    const font = pdf.context.register(
+      pdf.context.obj({
+        Type: "Font",
+        Subtype: "Type3",
+        FontBBox: [0, 0, 600, 700],
+        FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
+        CharProcs: { eacute: charProc },
+        Encoding: "WinAnsiEncoding",
+        FirstChar: 233,
+        LastChar: 233,
+        Widths: [600],
+        Resources: {},
+      }),
+    );
+    const resources = page.node.Resources()!;
+    const fonts = resources.lookupMaybe(PDFName.of("Font"), PDFDict) ?? pdf.context.obj({});
+    fonts.set(PDFName.of("Type3WinAnsi"), font);
+    resources.set(PDFName.of("Font"), fonts);
+    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3WinAnsi 12 Tf 100 700 Td (\\351) Tj ET"))));
+
+    expect(await pruefeBriefpapierPdf(await pdf.save())).toEqual({ geeignet: true, gruende: [] });
+  });
+
+  it("stellt die Type-3-Schrift mit dem Grafikzustand q/Q wieder her", async () => {
+    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
+    const page = pdf.getPages()[0]!;
+    const encoding = { Type: "Encoding", Differences: [66, "B"] };
+    const makeFont = (charProcs: Record<string, PDFRef>) =>
+      pdf.context.register(
+        pdf.context.obj({
+          Type: "Font",
+          Subtype: "Type3",
+          FontBBox: [0, 0, 600, 700],
+          FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
+          CharProcs: charProcs,
+          Encoding: encoding,
+          FirstChar: 66,
+          LastChar: 66,
+          Widths: [600],
+          Resources: {},
+        }),
+      );
+    const charProc = pdf.context.register(pdf.context.stream(new TextEncoder().encode("600 0 d0 0 0 600 700 re f")));
+    const fonts = pdf.context.obj({ MissingB: makeFont({}), HasB: makeFont({ B: charProc }) });
+    const resources = page.node.Resources()!;
+    resources.set(PDFName.of("Font"), fonts);
+    page.node.addContentStream(
+      pdf.context.register(
+        pdf.context.stream(new TextEncoder().encode("BT /MissingB 12 Tf ET q BT /HasB 12 Tf ET Q BT 100 700 Td (B) Tj ET")),
+      ),
+    );
+
+    expect((await pruefeBriefpapierPdf(await pdf.save())).geeignet).toBe(false);
+  });
+
   it("lehnt nicht eingebettete Schriften in Form-XObjects ab", async () => {
     const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
     const page = pdf.getPages()[0]!;

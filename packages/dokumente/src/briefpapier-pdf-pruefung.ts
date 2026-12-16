@@ -143,8 +143,10 @@ function hatNichtEingebetteteSchrift(document: PDFDocument, resources: PDFDict, 
     const type3 = font.lookupMaybe(name("Subtype"), PDFName)?.toString() === "/Type3";
     const descendant = font.lookupMaybe(name("DescendantFonts"), PDFArray)?.lookupMaybe(0, PDFDict);
     const descriptor = lookupDict(font, "FontDescriptor") ?? lookupDict(descendant, "FontDescriptor");
-    // ISO 19005-1:2005, 6.3.4, Anmerkung 2: Type-3-Glyphenprogramme stecken in CharProcs.
-    if (!type3 && (!descriptor || !["FontFile", "FontFile2", "FontFile3"].some((key) => descriptor.has(name(key))))) return true;
+    // PDF Reference, Tabelle 5.9: CharProcs ist erforderlich; ISO 19005-1:2005, 6.3.4, Anmerkung 2: Type-3-Glyphenprogramme stecken darin.
+    if (type3 ? !lookupDict(font, "CharProcs") : !descriptor || !["FontFile", "FontFile2", "FontFile3"].some((key) => descriptor.has(name(key)))) {
+      return true;
+    }
     const fontResources = lookupDict(font, "Resources");
     if (fontResources && hatNichtEingebetteteSchrift(document, fontResources, besucht)) return true;
   }

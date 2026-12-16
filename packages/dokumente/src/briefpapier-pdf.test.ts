@@ -172,9 +172,7 @@ describe("PDF-Briefpapier", () => {
     const resources = page.node.Resources()!;
     resources.set(PDFName.of("Font"), fonts);
     page.node.addContentStream(
-      pdf.context.register(
-        pdf.context.stream(new TextEncoder().encode("BT /MissingB 12 Tf ET q BT /HasB 12 Tf ET Q BT 100 700 Td (B) Tj ET")),
-      ),
+      pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /MissingB 12 Tf ET q BT /HasB 12 Tf ET Q BT 100 700 Td (B) Tj ET"))),
     );
 
     expect((await pruefeBriefpapierPdf(await pdf.save())).geeignet).toBe(false);

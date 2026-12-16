@@ -149,6 +149,33 @@ describe("PDF-Briefpapier", () => {
     expect(await pruefeBriefpapierPdf(await pdf.save())).toEqual({ geeignet: true, gruende: [] });
   });
 
+  it("akzeptiert StandardEncoding-Type-3-Glyphen außerhalb des ASCII-Bereichs", async () => {
+    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
+    const page = pdf.getPages()[0]!;
+    const charProc = pdf.context.register(pdf.context.stream(new TextEncoder().encode("600 0 d0 0 0 600 700 re f")));
+    const font = pdf.context.register(
+      pdf.context.obj({
+        Type: "Font",
+        Subtype: "Type3",
+        FontBBox: [0, 0, 600, 700],
+        FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
+        CharProcs: { exclamdown: charProc },
+        Encoding: "StandardEncoding",
+        FirstChar: 161,
+        LastChar: 161,
+        Widths: [600],
+        Resources: {},
+      }),
+    );
+    const resources = page.node.Resources()!;
+    const fonts = resources.lookupMaybe(PDFName.of("Font"), PDFDict) ?? pdf.context.obj({});
+    fonts.set(PDFName.of("Type3StandardEncoding"), font);
+    resources.set(PDFName.of("Font"), fonts);
+    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3StandardEncoding 12 Tf <A1> Tj ET"))));
+
+    expect(await pruefeBriefpapierPdf(await pdf.save())).toEqual({ geeignet: true, gruende: [] });
+  });
+
   it("begrenzt die Anzahl von Inhaltsoperanden", () => {
     expect(parseContent("() ".repeat(1_001), () => false).ungueltig).toBe(true);
   });

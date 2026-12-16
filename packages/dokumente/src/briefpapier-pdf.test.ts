@@ -153,6 +153,10 @@ describe("PDF-Briefpapier", () => {
     expect(parseContent("() ".repeat(1_001), () => false).ungueltig).toBe(true);
   });
 
+  it("begrenzt auch die Textoperanden innerhalb eines TJ-Arrays", () => {
+    expect(parseContent(`[${"()".repeat(1_001)}] TJ`, () => false).ungueltig).toBe(true);
+  });
+
   it("akzeptiert MacRoman-Type-3-Glyphen außerhalb des ASCII-Bereichs", async () => {
     const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
     const page = pdf.getPages()[0]!;

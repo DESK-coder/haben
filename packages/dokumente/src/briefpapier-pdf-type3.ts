@@ -318,7 +318,11 @@ function nameForCode(document: PDFDocument, font: PDFDict, code: number): string
   if (!encodingValue) return undefined;
   const encoding = document.context.lookup(encodingValue);
   const dictionary = encoding instanceof PDFDict ? encoding : undefined;
-  const base = (dictionary?.lookupMaybe(name("BaseEncoding"), PDFName) ?? (encoding instanceof PDFName ? encoding : name("StandardEncoding"))).toString();
+  const baseEncodingValue = dictionary?.get(name("BaseEncoding"));
+  const baseEncoding = baseEncodingValue ? document.context.lookupMaybe(baseEncodingValue, PDFName) : undefined;
+  const implicitStandardEncoding = Boolean(dictionary && !baseEncodingValue);
+  const base = implicitStandardEncoding ? "/StandardEncoding" : ((baseEncoding ?? (encoding instanceof PDFName ? encoding : undefined))?.toString() ?? "");
+  if (!implicitStandardEncoding && !["/WinAnsiEncoding", "/MacRomanEncoding", "/MacExpertEncoding"].includes(base)) return undefined;
   const differencesValue = dictionary?.get(name("Differences"));
   const differences = differencesValue ? document.context.lookup(differencesValue, PDFArray) : undefined;
   // let: next verfolgt den Code aus dem Differences-Array für den nächsten Glyphnamen.

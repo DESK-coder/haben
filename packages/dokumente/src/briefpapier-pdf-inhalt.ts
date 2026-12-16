@@ -1,4 +1,8 @@
 type ContentOperand = { kind: "name"; value: string } | { kind: "number"; value: string } | { kind: "string" | "array"; bytes: number[] } | { kind: "other" };
+const MAX_TYPE3_CONTENT_BYTES = 1_000_000;
+const MAX_CONTENT_OPERANDS = 1_000;
+const MAX_CONTENT_ARRAY_DEPTH = 100;
+const MAX_GRAPHICS_STATE_DEPTH = 100;
 
 function literalBytes(content: string, start: number, collect: boolean): { bytes: number[]; next: number } {
   const bytes: number[] = [];
@@ -70,8 +74,9 @@ function skipInlineImage(content: string, start: number): number {
 
 function addTextOperand(operands: ContentOperand[], arrays: ContentOperand[], bytes: number[]): void {
   const array = arrays.at(-1);
-  if (array && "bytes" in array) array.bytes.push(...bytes);
-  else operands.push({ kind: "string", bytes });
+  if (array && "bytes" in array) {
+    for (const byte of bytes) array.bytes.push(byte);
+  } else operands.push({ kind: "string", bytes });
 }
 
 function pruefeTextoperator(
@@ -100,12 +105,55 @@ function verschiebeOperand(token: string, operands: ContentOperand[], arrays: Co
   }
 }
 
-export function parseContent(content: string, inspectText?: (font: string, bytes: number[]) => boolean): { cmyk: boolean; missingGlyph: boolean } {
-  const operands: ContentOperand[] = [];
-  const arrays: ContentOperand[] = [];
-  let font: string | undefined;
-  let cmyk = false;
-  let missingGlyph = false;
+type ParseZustand = {
+  operands: ContentOperand[];
+  arrays: ContentOperand[];
+  schriftStack: (string | undefined)[];
+  font: string | undefined;
+  cmyk: boolean;
+  missingGlyph: boolean;
+  ungueltig: boolean;
+};
+
+function verarbeiteOperator(token: string, zustand: ParseZustand, inspectText: ((font: string, bytes: number[]) => boolean) | undefined): void {
+  if (token === "q") {
+    if (zustand.schriftStack.length >= MAX_GRAPHICS_STATE_DEPTH) zustand.ungueltig = true;
+    else zustand.schriftStack.push(zustand.font);
+    zustand.operands.length = 0;
+    zustand.arrays.length = 0;
+    return;
+  }
+  if (token === "Q") {
+    if (zustand.schriftStack.length === 0) zustand.ungueltig = true;
+    else zustand.font = zustand.schriftStack.pop();
+    zustand.operands.length = 0;
+    zustand.arrays.length = 0;
+    return;
+  }
+  if ((token === "k" || token === "K") && zustand.operands.slice(-4).length === 4 && zustand.operands.slice(-4).every((operand) => operand.kind === "number")) {
+    zustand.cmyk = true;
+  }
+  const textOperator = pruefeTextoperator(token, zustand.operands, zustand.font, inspectText);
+  zustand.font = textOperator.schrift;
+  zustand.missingGlyph ||= textOperator.fehlenderGlyph;
+  if (zustand.operands.length >= MAX_CONTENT_OPERANDS) zustand.ungueltig = true;
+  verschiebeOperand(token, zustand.operands, zustand.arrays);
+}
+
+export function parseContent(
+  content: string,
+  inspectText?: (font: string, bytes: number[]) => boolean,
+): { cmyk: boolean; missingGlyph: boolean; ungueltig: boolean } {
+  if (inspectText && content.length > MAX_TYPE3_CONTENT_BYTES) return { cmyk: false, missingGlyph: false, ungueltig: true };
+  const zustand: ParseZustand = {
+    operands: [],
+    arrays: [],
+    schriftStack: [],
+    font: undefined,
+    cmyk: false,
+    missingGlyph: false,
+    ungueltig: false,
+  };
   let index = 0;
   while (index < content.length) {
     const current = content[index]!;
@@ -119,34 +167,42 @@ export function parseContent(content: string, inspectText?: (font: string, bytes
     }
     if (current === "(") {
       const parsed = literalBytes(content, index, inspectText !== undefined);
-      addTextOperand(operands, arrays, parsed.bytes);
+      addTextOperand(zustand.operands, zustand.arrays, parsed.bytes);
       index = Math.max(index + 1, parsed.next);
       continue;
     }
     if (current === "<" && content[index + 1] !== "<") {
       const parsed = hexBytes(content, index, inspectText !== undefined);
-      addTextOperand(operands, arrays, parsed.bytes);
+      addTextOperand(zustand.operands, zustand.arrays, parsed.bytes);
       index = Math.max(index + 1, parsed.next);
       continue;
     }
     if (current === "/") {
       const start = ++index;
       while (index < content.length && !/[\s\0()[\]<>/%]/.test(content[index]!)) index++;
-      operands.push({
+      if (zustand.operands.length >= MAX_CONTENT_OPERANDS) {
+        zustand.ungueltig = true;
+        break;
+      }
+      zustand.operands.push({
         kind: "name",
         value: content.slice(start, index).replace(/#([\da-f]{2})/gi, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16))),
       });
       continue;
     }
     if (current === "[") {
+      if (zustand.arrays.length >= MAX_CONTENT_ARRAY_DEPTH || zustand.operands.length >= MAX_CONTENT_OPERANDS) {
+        zustand.ungueltig = true;
+        break;
+      }
       const array: ContentOperand = { kind: "array", bytes: [] };
-      operands.push(array);
-      arrays.push(array);
+      zustand.operands.push(array);
+      zustand.arrays.push(array);
       index++;
       continue;
     }
     if (current === "]") {
-      arrays.pop();
+      zustand.arrays.pop();
       index++;
       continue;
     }
@@ -168,17 +224,15 @@ export function parseContent(content: string, inspectText?: (font: string, bytes
     const token = content.slice(start, index);
     if (token === "BI") {
       index = skipInlineImage(content, index);
-      operands.length = 0;
-      arrays.length = 0;
+      zustand.operands.length = 0;
+      zustand.arrays.length = 0;
       continue;
     }
-    if ((token === "k" || token === "K") && operands.slice(-4).length === 4 && operands.slice(-4).every((operand) => operand.kind === "number")) cmyk = true;
-    const textOperator = pruefeTextoperator(token, operands, font, inspectText);
-    font = textOperator.schrift;
-    missingGlyph ||= textOperator.fehlenderGlyph;
-    verschiebeOperand(token, operands, arrays);
+    verarbeiteOperator(token, zustand, inspectText);
+    if (zustand.ungueltig) break;
   }
-  return { cmyk, missingGlyph };
+  if (zustand.schriftStack.length > 0 || zustand.arrays.length > 0) zustand.ungueltig = true;
+  return { cmyk: zustand.cmyk, missingGlyph: zustand.missingGlyph, ungueltig: zustand.ungueltig };
 }
 
 /** Erkennt CMYK-Farboperatoren, nicht aber Treffer in Kommentaren, Strings oder Inline-Bilddaten. */

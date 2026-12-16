@@ -179,6 +179,137 @@ const winAnsiGlyphNames: readonly (string | undefined)[] = [
   "thorn",
   "ydieresis",
 ];
+// PDF Reference 1.3, Appendix D, Tabelle D.1: MacRomanEncoding, Bytes 128–255.
+const macRomanGlyphNames = [
+  "Adieresis",
+  "Aring",
+  "Ccedilla",
+  "Eacute",
+  "Ntilde",
+  "Odieresis",
+  "Udieresis",
+  "aacute",
+  "agrave",
+  "acircumflex",
+  "adieresis",
+  "atilde",
+  "aring",
+  "ccedilla",
+  "eacute",
+  "egrave",
+  "ecircumflex",
+  "edieresis",
+  "iacute",
+  "igrave",
+  "icircumflex",
+  "idieresis",
+  "ntilde",
+  "oacute",
+  "ograve",
+  "ocircumflex",
+  "odieresis",
+  "otilde",
+  "uacute",
+  "ugrave",
+  "ucircumflex",
+  "udieresis",
+  "dagger",
+  "degree",
+  "cent",
+  "sterling",
+  "section",
+  "bullet",
+  "paragraph",
+  "germandbls",
+  "registered",
+  "copyright",
+  "trademark",
+  "acute",
+  "dieresis",
+  "notequal",
+  "AE",
+  "Oslash",
+  "infinity",
+  "plusminus",
+  "lessequal",
+  "greaterequal",
+  "yen",
+  "mu",
+  "partialdiff",
+  "summation",
+  "product",
+  "pi",
+  "integral",
+  "ordfeminine",
+  "ordmasculine",
+  "Omega",
+  "ae",
+  "oslash",
+  "questiondown",
+  "exclamdown",
+  "logicalnot",
+  "radical",
+  "florin",
+  "approxequal",
+  "Delta",
+  "guillemotleft",
+  "guillemotright",
+  "ellipsis",
+  "space",
+  "Agrave",
+  "Atilde",
+  "Otilde",
+  "OE",
+  "oe",
+  "endash",
+  "emdash",
+  "quotedblleft",
+  "quotedblright",
+  "quoteleft",
+  "quoteright",
+  "divide",
+  "lozenge",
+  "ydieresis",
+  "Ydieresis",
+  "fraction",
+  "currency",
+  "guilsinglleft",
+  "guilsinglright",
+  "fi",
+  "fl",
+  "daggerdbl",
+  "periodcentered",
+  "quotesinglbase",
+  "quotedblbase",
+  "perthousand",
+  "Acircumflex",
+  "Ecircumflex",
+  "Aacute",
+  "Edieresis",
+  "Egrave",
+  "Iacute",
+  "Icircumflex",
+  "Idieresis",
+  "Igrave",
+  "Oacute",
+  "Ocircumflex",
+  "apple",
+  "Ograve",
+  "Uacute",
+  "Ucircumflex",
+  "Ugrave",
+  "dotlessi",
+  "circumflex",
+  "tilde",
+  "macron",
+  "breve",
+  "dotaccent",
+  "ring",
+  "cedilla",
+  "hungarumlaut",
+  "ogonek",
+  "caron",
+] as const;
 
 function nameForCode(document: PDFDocument, font: PDFDict, code: number): string | undefined {
   const encodingValue = font.get(name("Encoding"));
@@ -188,6 +319,7 @@ function nameForCode(document: PDFDocument, font: PDFDict, code: number): string
   const base = (dictionary?.lookupMaybe(name("BaseEncoding"), PDFName) ?? (encoding instanceof PDFName ? encoding : name("StandardEncoding"))).toString();
   const differencesValue = dictionary?.get(name("Differences"));
   const differences = differencesValue ? document.context.lookup(differencesValue, PDFArray) : undefined;
+  // let: next verfolgt den Code aus dem Differences-Array für den nächsten Glyphnamen.
   let next = -1;
   for (const reference of differences?.asArray() ?? []) {
     const value = document.context.lookup(reference);
@@ -202,6 +334,11 @@ function nameForCode(document: PDFDocument, font: PDFDict, code: number): string
     if (code === 96) return "grave";
     if (code >= 128 && code <= 255) return winAnsiGlyphNames[code - 128];
   }
+  if (base === "/MacRomanEncoding") {
+    if (code === 39) return "quotesingle";
+    if (code === 96) return "grave";
+    if (code >= 128 && code <= 255) return macRomanGlyphNames[code - 128];
+  }
   if (code < 32 || code > 126) return undefined;
   return glyphNames[code - 32];
 }
@@ -210,6 +347,7 @@ function nameForCode(document: PDFDocument, font: PDFDict, code: number): string
 export function hatFehlendenType3CharProc(document: PDFDocument, resources: PDFDict, fontResource: string, bytes: number[]): boolean {
   const fontRef = resources.lookupMaybe(name("Font"), PDFDict)?.get(name(fontResource));
   const font = fontRef ? document.context.lookup(fontRef, PDFDict) : undefined;
+  if (!font) return true;
   if (font?.lookupMaybe(name("Subtype"), PDFName)?.toString() !== "/Type3") return false;
   const charProcs = font.lookupMaybe(name("CharProcs"), PDFDict);
   if (!charProcs) return true;

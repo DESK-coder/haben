@@ -141,11 +141,8 @@ async function pruefeBriefpapierPdfIntern(bytes: Uint8Array): Promise<Briefpapie
   const gepruefteStreams = pruefeStreams(objekte, gruende);
 
   for (const page of document.getPages()) {
-    const resources = page.node.Resources();
-    if (
-      resources &&
-      (hatNichtEingebetteteSchrift(document, resources) || hatFehlendenType3CharProc(document, page.node.Contents(), resources, gepruefteStreams))
-    ) {
+    const resources = page.node.Resources() ?? document.context.obj({});
+    if (hatNichtEingebetteteSchrift(document, resources) || hatFehlendenType3CharProc(document, page.node.Contents(), resources, gepruefteStreams)) {
       gruende.add("Mindestens eine Schrift ist nicht in das PDF eingebettet.");
     }
 
@@ -180,6 +177,7 @@ async function pruefeBriefpapierPdfIntern(bytes: Uint8Array): Promise<Briefpapie
 
 function bytesAlsInhalt(bytes: Uint8Array): string {
   const teile: string[] = [];
+  // let: index verarbeitet begrenzte Streambytes in Blöcken ohne Argumentlimit zu überschreiten.
   for (let index = 0; index < bytes.length; index += 8_192) teile.push(String.fromCharCode(...bytes.subarray(index, index + 8_192)));
   return teile.join("");
 }
@@ -231,15 +229,18 @@ function hatFehlendenType3CharProc(
 ): boolean {
   const streams = streamsAusObjekt(document, contents).filter((stream) => !besucht.has(stream));
   for (const stream of streams) besucht.add(stream);
-  if (enthaeltType3Font(document, resources)) {
-    const inhalt = streams
-      .map((stream) => streamBytes.get(stream))
-      .filter((bytes): bytes is Uint8Array => bytes !== undefined)
-      .map(bytesAlsInhalt)
-      .join("\n");
-    const pruefung = parseContent(inhalt, (font, chars) => type3HatFehlendenCharProc(document, resources, font, chars));
-    if (pruefung.missingGlyph || pruefung.ungueltig) return true;
-  }
+  const inhalt = streams
+    .map((stream) => streamBytes.get(stream))
+    .filter((bytes): bytes is Uint8Array => bytes !== undefined)
+    .map(bytesAlsInhalt)
+    .join("\n");
+  const hatType3 = enthaeltType3Font(document, resources);
+  const pruefung = parseContent(
+    inhalt,
+    hatType3 ? (font, chars) => type3HatFehlendenCharProc(document, resources, font, chars) : undefined,
+    (font) => !lookupDict(resources, "Font")?.has(name(font)),
+  );
+  if (pruefung.missingGlyph || pruefung.missingFont || pruefung.ungueltig) return true;
   return untergeordneteInhaltsstreams(document, resources).some(({ stream, resources: childResources }) =>
     hatFehlendenType3CharProc(document, stream, childResources, streamBytes, besucht),
   );

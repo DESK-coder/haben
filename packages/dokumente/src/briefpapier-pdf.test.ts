@@ -161,7 +161,7 @@ describe("PDF-Briefpapier", () => {
         FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
         CharProcs: { A: charProc, exclamdown: charProc },
         // PDF Reference 1.7 §§5.5.5, 5.7.1: ohne BaseEncoding gilt für nonsymbolische Fonts StandardEncoding.
-        FontDescriptor: { Type: "FontDescriptor", FontName: "Fixture", Flags: 32, ItalicAngle: 0 },
+        FontDescriptor: pdf.context.register(pdf.context.obj({ Type: "FontDescriptor", FontName: "Fixture", Flags: 32, ItalicAngle: 0 })),
         Encoding: { Type: "Encoding", Differences: [65, "A"] },
         FirstChar: 161,
         LastChar: 161,

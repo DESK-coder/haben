@@ -68,6 +68,34 @@ describe("PDF-Briefpapier", () => {
     expect((await pruefeBriefpapierPdf(await pdf.save())).geeignet).toBe(false);
   });
 
+  it("lehnt verwendete Type-3-Glyphen ohne CharProc-Stream ab", async () => {
+    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
+    const page = pdf.getPages()[0]!;
+    const font = pdf.context.register(
+      pdf.context.obj({
+        Type: "Font",
+        Subtype: "Type3",
+        FontBBox: [0, 0, 600, 700],
+        FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
+        CharProcs: {},
+        Encoding: { Type: "Encoding", Differences: [65, "A"] },
+        FirstChar: 65,
+        LastChar: 65,
+        Widths: [600],
+        Resources: {},
+      }),
+    );
+    const resources = page.node.Resources()!;
+    const fonts = resources.lookupMaybe(PDFName.of("Font"), PDFDict) ?? pdf.context.obj({});
+    fonts.set(PDFName.of("Type3MissingGlyph"), font);
+    resources.set(PDFName.of("Font"), fonts);
+    page.node.addContentStream(
+      pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3MissingGlyph 12 Tf 100 700 Td (A) Tj ET"))),
+    );
+
+    expect((await pruefeBriefpapierPdf(await pdf.save())).geeignet).toBe(false);
+  });
+
   it("lehnt nicht eingebettete Schriften in Form-XObjects ab", async () => {
     const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
     const page = pdf.getPages()[0]!;

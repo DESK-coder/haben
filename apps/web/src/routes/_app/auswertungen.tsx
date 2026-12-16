@@ -2,7 +2,7 @@ import { currentYear, formatEuro, SPHAEREN_GRUPPEN, vorjahresStand } from "@habe
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { formatDate } from "../../lib/format.ts";
-import { getKostenstellenBericht, getReports, getSphaerenBericht } from "../../server/functions/reports.ts";
+import { getBetriebeBericht, getKostenstellenBericht, getReports, getSphaerenBericht } from "../../server/functions/reports.ts";
 import styles from "../../styles/auswertungen.css?url";
 import { JahrAuswahl, Zeitraumwahl } from "../../components/Zeitraumwahl.tsx";
 import { Gesamtumsatz } from "../../components/Gesamtumsatz.tsx";
@@ -13,6 +13,7 @@ import { AdvanceOpenTables, OpenTable } from "./-auswertungen-offen.tsx";
 import { ergebnisSatz } from "./-auswertungen-satz.ts";
 import { EuerCard, MonatsTabelle, MonthlyChart } from "./-auswertungen-teile.tsx";
 import { KostenstellenAnsicht } from "./-auswertungen-kostenstellen.tsx";
+import { BetriebeAnsicht } from "./-auswertungen-betriebe.tsx";
 import { SphaerenAnsicht } from "./-auswertungen-sphaeren.tsx";
 
 export const Route = createFileRoute("/_app/auswertungen")({
@@ -27,6 +28,9 @@ export const Route = createFileRoute("/_app/auswertungen")({
     // Sphärenbericht einer steuerbegünstigten GmbH oder UG (#497)
     sphaeren: z.optional(z.literal("ja")),
     gruppe: z.optional(z.enum(SPHAEREN_GRUPPEN)),
+    // Bericht je Betrieb eines Einzelunternehmers (#484); `betrieb` ist die Gruppe: Betrieb (id), „ohneBetrieb“ oder „ohneKost1“
+    betriebe: z.optional(z.literal("ja")),
+    betrieb: z.optional(z.string().check(z.maxLength(40))),
     seite: z.optional(z.int().check(z.minimum(1), z.maximum(100_000))),
   }),
   loaderDeps: ({ search }) => search,
@@ -34,23 +38,28 @@ export const Route = createFileRoute("/_app/auswertungen")({
     const year = deps.jahr ?? currentYear();
     if (deps.kostenstellen) {
       const data = await getKostenstellenBericht({ data: { year, monat: deps.monat, kost: deps.kost, seite: deps.seite ?? 1 } });
-      return { kostenstellen: data, sphaeren: null, bericht: null };
+      return { kostenstellen: data, sphaeren: null, betriebe: null, bericht: null };
     }
     if (deps.sphaeren) {
       const data = await getSphaerenBericht({ data: { year, monat: deps.monat, gruppe: deps.gruppe, seite: deps.seite ?? 1 } });
-      if (data) return { kostenstellen: null, sphaeren: data, bericht: null };
+      if (data) return { kostenstellen: null, sphaeren: data, betriebe: null, bericht: null };
     }
-    return { kostenstellen: null, sphaeren: null, bericht: await getReports({ data: { year, stichtag: deps.stichtag } }) };
+    if (deps.betriebe) {
+      const data = await getBetriebeBericht({ data: { year, monat: deps.monat, gruppe: deps.betrieb, seite: deps.seite ?? 1 } });
+      if (data) return { kostenstellen: null, sphaeren: null, betriebe: data, bericht: null };
+    }
+    return { kostenstellen: null, sphaeren: null, betriebe: null, bericht: await getReports({ data: { year, stichtag: deps.stichtag } }) };
   },
   head: () => ({ meta: [{ title: "Auswertungen · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
   component: ReportsPage,
 });
 
 function ReportsPage() {
-  const { bericht, kostenstellen, sphaeren } = Route.useLoaderData();
-  const { jahr, monat, kost, gruppe, seite } = Route.useSearch();
+  const { bericht, kostenstellen, sphaeren, betriebe } = Route.useLoaderData();
+  const { jahr, monat, kost, gruppe, betrieb, seite } = Route.useSearch();
   if (kostenstellen) return <KostenstellenAnsicht data={kostenstellen} jahr={jahr ?? currentYear()} monat={monat} kost={kost} seite={seite ?? 1} />;
   if (sphaeren) return <SphaerenAnsicht data={sphaeren} jahr={jahr ?? currentYear()} monat={monat} gruppe={gruppe} seite={seite ?? 1} />;
+  if (betriebe) return <BetriebeAnsicht data={betriebe} jahr={jahr ?? currentYear()} monat={monat} betrieb={betrieb} seite={seite ?? 1} />;
   return bericht && <BerichtSeite bericht={bericht} />;
 }
 
@@ -102,6 +111,11 @@ function BerichtSeite({ bericht }: { bericht: Awaited<ReturnType<typeof getRepor
             {bericht.sphaeren && (
               <Link className="btn" to="/auswertungen" search={{ jahr: year, sphaeren: "ja" }}>
                 Sphären
+              </Link>
+            )}
+            {bericht.betriebe && (
+              <Link className="btn" to="/auswertungen" search={{ jahr: year, betriebe: "ja" }}>
+                Betriebe
               </Link>
             )}
             <Link className="btn" to="/auswertungen/kunden" search={{ jahr: year }}>

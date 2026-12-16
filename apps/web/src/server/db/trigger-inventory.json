@@ -792,6 +792,27 @@
       "function": "public.haben_reject_truncate()"
     },
     {
+      "table": "public.betriebe",
+      "name": "betriebe_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER betriebe_audit AFTER INSERT OR UPDATE ON public.betriebe FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.betriebe",
+      "name": "betriebe_fest",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER betriebe_fest BEFORE DELETE ON public.betriebe FOR EACH ROW EXECUTE FUNCTION public.haben_betriebe_fest()",
+      "function": "public.haben_betriebe_fest()"
+    },
+    {
+      "table": "public.betriebe",
+      "name": "betriebe_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER betriebe_no_truncate BEFORE TRUNCATE ON public.betriebe FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
       "table": "public.cash_entries",
       "name": "cash_entries_append_only",
       "enabled": "O",
@@ -4454,6 +4475,14 @@
       "definitionHash": "ea37e4985a386347d2f45f0b7819db938f5b2fed889e252a2f4b036081d160da"
     },
     {
+      "name": "public.haben_betriebe_fest()",
+      "config": ["search_path=public, pg_temp"],
+      "language": "plpgsql",
+      "securityDefiner": false,
+      "sourceHash": "411c2b6b56d43c79cdcfd465843f96e2cb4b82ce7a2502471427f67b2b78dc65",
+      "definitionHash": "c3236f0a118c63f766598dede6df5ff382c93b506ee5eb29c10c44626f6446cf"
+    },
+    {
       "name": "public.haben_cash_entry_invoice()",
       "config": ["search_path=public, pg_temp"],
       "language": "plpgsql",
@@ -4770,8 +4799,8 @@
       "config": ["search_path=public, pg_temp"],
       "language": "plpgsql",
       "securityDefiner": false,
-      "sourceHash": "3f25f7744feb76425a3ff7ac46b389e6529435d7b497bd4bab4791b7fe3e43ca",
-      "definitionHash": "c35fb8600342990cda05f73870215ecf127cfa54d68dbab145737c90df956d48"
+      "sourceHash": "94294ef36b5476e0307384d38cb02cdc41884ddb950a81e398a2625f9162c2d0",
+      "definitionHash": "70590d6311f5791177802d4bed07803d6c6f0df24789799fbbb95efc4ae02e9c"
     },
     {
       "name": "public.haben_counter_monotonic()",

@@ -7,7 +7,7 @@ describe.skipIf(!testDatabaseUrl)("SV-Meldeportal nach Wechsel von B zu C vor de
     await (await setupTestDb()).end();
     const sql = await migrationsDb();
     try {
-      await migrieren(sql, "0507_lohn_stufe_c_bestand");
+      await migrieren(sql, "0507_lohn_stufe_c_bestand", { vorgriff: true });
       await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, kontenrahmen, versteuerung, rechtsform)
         values (1, 'Nordlicht', 'Testweg 3', '28217', 'Bremen', 'test@example.com', '60/145/12345', 'HB', 'SKR04', 'soll', 'gmbh')`;
       const lohn = await import("../modules/lohn/index.ts");

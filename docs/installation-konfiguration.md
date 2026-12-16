@@ -32,7 +32,11 @@ Neue Installationen verwenden die beiden Verbindungen aus den Vorlagen. [`create
 
 ## Umgebungsvariablen
 
-Die App prüft ihre Variablen; ein Fehler steht im Log von `haben-app`.
+Die App prüft ihre Variablen beim Start und meldet Fehler im Log von `haben-app`.
+
+Für die automatisierte Einrichtung findest du im [GitHub-Release](https://github.com/Speicherstadt/haben/releases) die Datei `manifest.json`. Unter `env` beschreibt ein JSON Schema die öffentlichen Variablen, die der Server beim Start prüft. `ebene` unterscheidet gemeinsame Vorgaben (`betreiber`), Angaben je `instanz` und automatisch erzeugte Werte (`auto`). Werte mit `geheim: true` verschlüsselt speichern und nie anzeigen. Die Schalter `HABEN_SCHEDULER`, `HABEN_UPDATE_CHECK` und `HABEN_EVATR` sowie reine Einstellungen für Migrationen, Containerstart und Backup liegen außerhalb des Schemas.
+
+Lass optionale Variablen ohne eigene Vorgabe weg. So bleiben im Container die Pfade für `DOCUMENTS_DIR` und `ERIC_DIR` auf den eingebundenen Volumes erhalten. Die `default`-Werte im Manifest gelten für den Server ohne Vorgaben des Images.
 
 | Variable | Pflicht | Bedeutung | Beispiel |
 | --- | --- | --- | --- |

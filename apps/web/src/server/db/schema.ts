@@ -36,6 +36,7 @@ import {
   INVOICE_PAYMENT_METHODS,
   PAYMENT_METHODS,
   PRICE_MODES,
+  EINKUNFTSART_KEYS,
   RECHTSFORM_KEYS,
   SPHAEREN_AUSWAHL,
   TAX_TREATMENT_KEYS,
@@ -200,7 +201,7 @@ export const company = pgTable(
     /** Nur steuerfreie Umsätze, die den Vorsteuerabzug ausschließen (§ 15 Abs. 2 Satz 1 Nr. 1 UStG), etwa nach § 4 Nr. 14 oder 21 UStG: Vorgabe für Belege */
     ohneVorsteuerabzug: boolean("ohne_vorsteuerabzug").notNull().default(false),
     /** Für die Anlage EÜR: Einkunftsart und Art des Betriebs */
-    einkunftsart: text("einkunftsart", { enum: ["gewerbe", "selbstaendig"] }),
+    einkunftsart: text("einkunftsart", { enum: EINKUNFTSART_KEYS }),
     taetigkeit: text("taetigkeit").notNull().default(""),
     /** Nummernformate mit Platzhaltern {JJJJ}, {JJ}, {MM}, {N…} (packages/core/src/number-format.ts) */
     invoiceNumberFormat: text("invoice_number_format").notNull().default("{JJJJ}-{NNN}"),
@@ -255,6 +256,8 @@ export const company = pgTable(
     tageskurs: boolean("tageskurs").notNull().default(false),
     /** GmbH und UG: Sphären einer steuerbegünstigten Körperschaft an KOST1 erfassen und auswerten (#497); wirkt nur bei Kapitalgesellschaften (sphaerenAktiv) */
     sphaeren: boolean("sphaeren").notNull().default(false),
+    /** Einzelunternehmen und e.K.: mehrere Betriebe an KOST1 erfassen und auswerten (#484); wirkt nur dort (betriebeAktiv) */
+    mehrereBetriebe: boolean("mehrere_betriebe").notNull().default(false),
     /** Datenschutzhinweise der Finanzverwaltung vor der ersten Nutzung von ERiC bestätigt (ERiC-Lizenz § 5) */
     elsterDatenschutzAt: timestamp("elster_datenschutz_at", { withTimezone: true }),
     /** Nur bewusstes Speichern der Firmendaten; Verwaltungsupdates bestätigen keinen Steuerstatus. */
@@ -1513,6 +1516,32 @@ export const ownAccounts = pgTable(
   ],
 );
 
+/**
+ * Betriebe eines Einzelunternehmers (#484), Stufe 1: Name und Einkunftsart. Alle Betriebe stehen hier, auch der erste, der beim
+ * Einschalten aus den Firmendaten entsteht. Einer ist der Fallback für Buchungszeilen ohne KOST1 (`isFallback`, höchstens
+ * einer durch den Teilindex; ein Wechsel wäre ein Update zweier Zeilen in einer Transaktion). Aufgabe eines Betriebs, Steuerdaten
+ * und Beginn kommen als weitere Spalten. Nicht löschbar, wie Kostenstellen.
+ */
+export const betriebe = pgTable(
+  "betriebe",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    /** null nur, weil company.einkunftsart es auch sein kann; neue Betriebe tragen sie immer */
+    einkunftsart: text("einkunftsart", { enum: EINKUNFTSART_KEYS }),
+    isFallback: boolean("is_fallback").notNull().default(false),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("betriebe_name", sql`length(btrim(${t.name})) between 1 and 80`),
+    check("betriebe_einkunftsart", sql`${t.einkunftsart} is null or ${t.einkunftsart} in ('gewerbe', 'selbstaendig')`),
+    uniqueIndex("betriebe_name_key").on(sql`lower(btrim(${t.name}))`),
+    uniqueIndex("betriebe_is_fallback_key").on(t.isFallback).where(sql`${t.isFallback}`),
+  ],
+);
+
 /** Eigene Kostenstellen. Die Kennung ist je DATEV-Dimension eindeutig und bleibt für gebuchte Zeilen stabil. */
 export const costCenters = pgTable(
   "cost_centers",
@@ -1523,6 +1552,8 @@ export const costCenters = pgTable(
     name: text("name").notNull(),
     /** Sphäre einer steuerbegünstigten Körperschaft (#497), nur an KOST1 und fest ab dem Anlegen; null = keine Zuordnung */
     sphaere: text("sphaere", { enum: SPHAEREN_AUSWAHL }),
+    /** Betrieb eines Einzelunternehmers (#484), nur an KOST1 und fest ab dem Anlegen; null = keine Zuordnung */
+    betriebId: uuid("betrieb_id").references(() => betriebe.id, { onDelete: "restrict" }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1545,6 +1576,7 @@ export const costCenters = pgTable(
         when ${t.code} = '9' then 'sammelposten'
         else ${t.sphaere} end)`,
     ),
+    check("cost_centers_betrieb", sql`${t.betriebId} is null or (${t.dimension} = 'kost1' and ${t.sphaere} is null)`),
     uniqueIndex("cost_centers_dimension_code_key").on(t.dimension, t.code),
   ],
 );

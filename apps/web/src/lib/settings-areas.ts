@@ -19,7 +19,13 @@ export const SETTINGS_AREAS = [
     hint: "Menüpunkte, Einrichtung, Suche",
     keywords: "ausblenden einblenden Schnellsuche Archiv durchsuchen Umzugsarchiv",
   },
-  { id: "konten", gruppe: "erweitert", label: "Eigene Konten", hint: "Eigene Sachkonten und Kostenstellen" },
+  {
+    id: "konten",
+    gruppe: "erweitert",
+    label: "Eigene Konten",
+    hint: "Eigene Sachkonten, Kostenstellen und Betriebe",
+    keywords: "Betrieb",
+  },
   { id: "waehrung", gruppe: "erweitert", label: "Fremdwährung", hint: "Umrechnungskurse zur Umsatzsteuer", keywords: "USt-Umrechnungskurse BMF Tageskurs" },
   {
     id: "ki",

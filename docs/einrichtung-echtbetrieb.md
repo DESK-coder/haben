@@ -15,7 +15,7 @@ Rechnungen, Buchungen und Bankumsätze aus dem Testen lassen sich nicht löschen
 - Absender, Antwortadresse und Vorlagen der E-Mails, [Erinnerungen an Fristen](fristen.md#erinnerungen-per-e-mail), Textbausteine, eigene Konten, eigene Seiten und die Angaben zur Verfahrensdokumentation
 - [Weitere Zahlungskonten](rechnungen-zahlung.md#zahlungskonto), Einheiten, Artikel und Kontakte mit Ansprechpartnern und bevorzugtem Zahlungskonto
 
-Nicht darin sind Zugangsdaten und Schlüssel (ELSTER-Zertifikat, E-Mail, Kontoabruf, Zahlungsdienstleister, KI, API-Tokens), Zugänge und Passkeys, die Zählerstände der Nummern, Bankkonten, Personal, Darlehen, Mandate, wiederkehrende Vorgänge und alles Gebuchte. Das ZIP enthält Steuernummer, Steuer-ID und Bankverbindung. Bewahre es so sicher auf wie ein Backup; herunterladen kann es nur der Inhaber.
+Nicht darin sind Kostenstellen mit ihren Sphären und Betrieben (die Schalter dafür bleiben aus), Zugangsdaten und Schlüssel (ELSTER-Zertifikat, E-Mail, Kontoabruf, Zahlungsdienstleister, KI, API-Tokens), Zugänge und Passkeys, die Zählerstände der Nummern, Bankkonten, Personal, Darlehen, Mandate, wiederkehrende Vorgänge und alles Gebuchte. Das ZIP enthält Steuernummer, Steuer-ID und Bankverbindung. Bewahre es so sicher auf wie ein Backup; herunterladen kann es nur der Inhaber.
 
 Nimm für beide Instanzen dieselbe Version von Haben: Aktualisiere die Testinstanz vor dem Export auf die Version, die du neu installierst. Eine neuere Version kann Werte speichern, die eine ältere beim Übernehmen nicht annimmt; ein ZIP mit neuerem Format lehnt sie ab. Die Rückfrage beim Übernehmen nennt die Version, mit der exportiert wurde.
 

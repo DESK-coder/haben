@@ -2833,7 +2833,7 @@ fieldset.optionsfelder > legend { margin-bottom: 4px; }
 /* Die anderen Ansichten einer Seite (`.ansichten`, Auswertungen: BWA, Kostenstellen, Liquidität) stehen verbunden wie der
    Stand-Schalter, aber als eigene Gruppe (DESIGN.md › Seitenkopf). Am Handy löst sich die Gruppe auf, die Knöpfe füllen die Zeile */
 @media (max-width: 720px) {
-  .page-head .actions > .ansichten { display: flex; flex: 1 1 auto; gap: 8px; }
+  .page-head .actions > .ansichten { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 8px; }
   .page-head .actions > .ansichten .btn { flex: 1 1 auto; margin-left: 0; border-radius: 8px; justify-content: center; }
 }
 .color-swatches { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }

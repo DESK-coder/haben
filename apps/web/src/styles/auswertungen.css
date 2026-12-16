@@ -103,6 +103,9 @@
 
 /* Ziel eines Links auf eine Buchung (BWA → Kontenblatt, #1635) */
 .report-table tr[aria-current] > td { background: var(--accent-soft); }
+/* Gewählte Gruppe im Bericht je Sphäre und Betrieb: Name halbfett, mit erzwungenen Farben eine Kontur nach innen (DESIGN.md › Grundsätze) */
+.kost1-tabelle tr[aria-current] > td:first-child > a { font-weight: 600; }
+@media (forced-colors: active) { .kost1-tabelle tr[aria-current] > td:first-child { outline: 2px solid Highlight; outline-offset: -2px; } }
 
 /* Vorschau des CSV-Imports: Status in der letzten Spalte, 12px mehr Abstand zur Spalte davor (DESIGN.md, Status) */
 .csv-preview .csv-status { padding-left: 20px; white-space: nowrap; }

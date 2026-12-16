@@ -36,7 +36,7 @@ describe.skipIf(!testDatabaseUrl)("Migration: Lohn Stufe C im Bestand (Postgres)
   beforeAll(async () => {
     await (await setupTestDb()).end();
     sql = await migrationsDb();
-    await migrieren(sql, "0507_lohn_stufe_c_bestand");
+    await migrieren(sql, "0507_lohn_stufe_c_bestand", { vorgriff: true });
     lohn = await import("../modules/lohn/index.ts");
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, kontenrahmen, versteuerung, rechtsform)
        values (1, 'Nordlicht', 'Testweg 3', '28217', 'Bremen', 'test@example.com', '60/145/12345', 'HB', 'SKR04', 'soll', 'gmbh')`;

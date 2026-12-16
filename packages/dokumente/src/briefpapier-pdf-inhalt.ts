@@ -1,4 +1,9 @@
-type ContentOperand = { kind: "name"; value: string } | { kind: "number"; value: string } | { kind: "string" | "array"; bytes: number[] } | { kind: "other" };
+type ContentOperand =
+  | { kind: "name"; value: string }
+  | { kind: "number"; value: string }
+  | { kind: "string"; bytes: number[] }
+  | { kind: "array"; bytes: number[]; entries: number }
+  | { kind: "other" };
 const MAX_TYPE3_CONTENT_BYTES = 1_000_000;
 const MAX_CONTENT_OPERANDS = 1_000;
 const MAX_CONTENT_ARRAY_DEPTH = 100;
@@ -6,7 +11,9 @@ const MAX_GRAPHICS_STATE_DEPTH = 100;
 
 function literalBytes(content: string, start: number, collect: boolean): { bytes: number[]; next: number } {
   const bytes: number[] = [];
+  // let: depth zählt geschachtelte Klammern des PDF-Textstrings.
   let depth = 1;
+  // let: index liest Escape-Sequenzen und Zeichen vorwärts.
   let index = start + 1;
   while (index < content.length && depth > 0) {
     const char = content[index++]!;
@@ -44,6 +51,7 @@ function literalBytes(content: string, start: number, collect: boolean): { bytes
 
 function hexBytes(content: string, start: number, collect: boolean): { bytes: number[]; next: number } {
   const digits: string[] = [];
+  // let: index sucht die schließende Klammer des Hex-Textstrings.
   let index = start + 1;
   while (index < content.length && content[index] !== ">") {
     if (collect && !/\s|\0/.test(content[index]!)) digits.push(content[index]!);
@@ -60,6 +68,7 @@ function skipInlineImage(content: string, start: number): number {
   const marker = id.exec(content);
   if (!marker) return content.length;
   const dataStart = id.lastIndex;
+  // let: end sucht den nächsten gültigen EI-Delimiter im Inline-Bild.
   let end = content.indexOf("EI", dataStart);
   while (end >= 0) {
     const whitespaceBefore = [0, 9, 10, 12, 13, 32].includes(content.charCodeAt(end - 1));
@@ -72,11 +81,18 @@ function skipInlineImage(content: string, start: number): number {
   return content.length;
 }
 
-function addTextOperand(operands: ContentOperand[], arrays: ContentOperand[], bytes: number[]): void {
+function addTextOperand(state: ParseZustand, bytes: number[]): void {
+  const { operands, arrays } = state;
   const array = arrays.at(-1);
-  if (array && "bytes" in array) {
+  if (array?.kind === "array") {
+    array.entries++;
+    if (array.entries > MAX_CONTENT_OPERANDS) {
+      state.ungueltig = true;
+      return;
+    }
     for (const byte of bytes) array.bytes.push(byte);
-  } else operands.push({ kind: "string", bytes });
+  } else if (operands.length >= MAX_CONTENT_OPERANDS) state.ungueltig = true;
+  else operands.push({ kind: "string", bytes });
 }
 
 function pruefeTextoperator(
@@ -110,12 +126,31 @@ type ParseZustand = {
   arrays: ContentOperand[];
   schriftStack: (string | undefined)[];
   font: string | undefined;
+  missingFont: boolean;
   cmyk: boolean;
   missingGlyph: boolean;
   ungueltig: boolean;
 };
 
-function verarbeiteOperator(token: string, zustand: ParseZustand, inspectText: ((font: string, bytes: number[]) => boolean) | undefined): void {
+function neuerParseZustand(): ParseZustand {
+  return {
+    operands: [],
+    arrays: [],
+    schriftStack: [],
+    font: undefined,
+    missingFont: false,
+    cmyk: false,
+    missingGlyph: false,
+    ungueltig: false,
+  };
+}
+
+function verarbeiteOperator(
+  token: string,
+  zustand: ParseZustand,
+  inspectText: ((font: string, bytes: number[]) => boolean) | undefined,
+  inspectFont: ((font: string) => boolean) | undefined,
+): void {
   if (token === "q") {
     if (zustand.schriftStack.length >= MAX_GRAPHICS_STATE_DEPTH) zustand.ungueltig = true;
     else zustand.schriftStack.push(zustand.font);
@@ -135,104 +170,85 @@ function verarbeiteOperator(token: string, zustand: ParseZustand, inspectText: (
   }
   const textOperator = pruefeTextoperator(token, zustand.operands, zustand.font, inspectText);
   zustand.font = textOperator.schrift;
+  if (token === "Tf" && textOperator.schrift && inspectFont?.(textOperator.schrift)) zustand.missingFont = true;
   zustand.missingGlyph ||= textOperator.fehlenderGlyph;
   if (zustand.operands.length >= MAX_CONTENT_OPERANDS) zustand.ungueltig = true;
   verschiebeOperand(token, zustand.operands, zustand.arrays);
 }
 
+function parseContentToken(
+  content: string,
+  startIndex: number,
+  zustand: ParseZustand,
+  inspectText: ((font: string, bytes: number[]) => boolean) | undefined,
+  inspectFont: ((font: string) => boolean) | undefined,
+): number {
+  // let: index rückt beim Lesen eines Tokens vorwärts.
+  let index = startIndex;
+  const current = content[index]!;
+  if (/\s|\0/.test(current)) return index + 1;
+  if (current === "%") {
+    while (index < content.length && content[index] !== "\n" && content[index] !== "\r") index++;
+    return index;
+  }
+  if (current === "(" || (current === "<" && content[index + 1] !== "<")) {
+    const parsed = current === "(" ? literalBytes(content, index, inspectText !== undefined) : hexBytes(content, index, inspectText !== undefined);
+    addTextOperand(zustand, parsed.bytes);
+    return Math.max(index + 1, parsed.next);
+  }
+  if (current === "/") {
+    const start = ++index;
+    while (index < content.length && !/[\s\0()[\]<>/%]/.test(content[index]!)) index++;
+    if (zustand.operands.length >= MAX_CONTENT_OPERANDS) {
+      zustand.ungueltig = true;
+      return index;
+    }
+    const value = content.slice(start, index).replace(/#([\da-f]{2})/gi, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
+    zustand.operands.push({ kind: "name", value });
+    return index;
+  }
+  if (current === "[") {
+    if (zustand.arrays.length >= MAX_CONTENT_ARRAY_DEPTH || zustand.operands.length >= MAX_CONTENT_OPERANDS) {
+      zustand.ungueltig = true;
+      return index + 1;
+    }
+    const array: ContentOperand = { kind: "array", bytes: [], entries: 0 };
+    zustand.operands.push(array);
+    zustand.arrays.push(array);
+    return index + 1;
+  }
+  if (current === "]") {
+    zustand.arrays.pop();
+    return index + 1;
+  }
+  if ((current === "<" && content[index + 1] === "<") || (current === ">" && content[index + 1] === ">")) return index + 2;
+  if ("{}<>".includes(current)) return index + 1;
+
+  const start = index;
+  while (index < content.length && !/[\s\0()[\]<>/%]/.test(content[index]!)) index++;
+  if (index === start) return index + 1;
+  const token = content.slice(start, index);
+  if (token === "BI") {
+    zustand.operands.length = 0;
+    zustand.arrays.length = 0;
+    return skipInlineImage(content, index);
+  }
+  verarbeiteOperator(token, zustand, inspectText, inspectFont);
+  return index;
+}
+
 export function parseContent(
   content: string,
   inspectText?: (font: string, bytes: number[]) => boolean,
-): { cmyk: boolean; missingGlyph: boolean; ungueltig: boolean } {
-  if (inspectText && content.length > MAX_TYPE3_CONTENT_BYTES) return { cmyk: false, missingGlyph: false, ungueltig: true };
-  const zustand: ParseZustand = {
-    operands: [],
-    arrays: [],
-    schriftStack: [],
-    font: undefined,
-    cmyk: false,
-    missingGlyph: false,
-    ungueltig: false,
-  };
+  inspectFont?: (font: string) => boolean,
+): { cmyk: boolean; missingGlyph: boolean; missingFont: boolean; ungueltig: boolean } {
+  if (inspectText && content.length > MAX_TYPE3_CONTENT_BYTES) return { cmyk: false, missingGlyph: false, missingFont: false, ungueltig: true };
+  const zustand = neuerParseZustand();
+  // let: index bewegt den Cursor vorwärts durch den PDF-Inhaltsstream.
   let index = 0;
-  while (index < content.length) {
-    const current = content[index]!;
-    if (/\s|\0/.test(current)) {
-      index++;
-      continue;
-    }
-    if (current === "%") {
-      while (index < content.length && content[index] !== "\n" && content[index] !== "\r") index++;
-      continue;
-    }
-    if (current === "(") {
-      const parsed = literalBytes(content, index, inspectText !== undefined);
-      addTextOperand(zustand.operands, zustand.arrays, parsed.bytes);
-      index = Math.max(index + 1, parsed.next);
-      continue;
-    }
-    if (current === "<" && content[index + 1] !== "<") {
-      const parsed = hexBytes(content, index, inspectText !== undefined);
-      addTextOperand(zustand.operands, zustand.arrays, parsed.bytes);
-      index = Math.max(index + 1, parsed.next);
-      continue;
-    }
-    if (current === "/") {
-      const start = ++index;
-      while (index < content.length && !/[\s\0()[\]<>/%]/.test(content[index]!)) index++;
-      if (zustand.operands.length >= MAX_CONTENT_OPERANDS) {
-        zustand.ungueltig = true;
-        break;
-      }
-      zustand.operands.push({
-        kind: "name",
-        value: content.slice(start, index).replace(/#([\da-f]{2})/gi, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16))),
-      });
-      continue;
-    }
-    if (current === "[") {
-      if (zustand.arrays.length >= MAX_CONTENT_ARRAY_DEPTH || zustand.operands.length >= MAX_CONTENT_OPERANDS) {
-        zustand.ungueltig = true;
-        break;
-      }
-      const array: ContentOperand = { kind: "array", bytes: [] };
-      zustand.operands.push(array);
-      zustand.arrays.push(array);
-      index++;
-      continue;
-    }
-    if (current === "]") {
-      zustand.arrays.pop();
-      index++;
-      continue;
-    }
-    if ((current === "<" && content[index + 1] === "<") || (current === ">" && content[index + 1] === ">")) {
-      index += 2;
-      continue;
-    }
-    if ("{}<>".includes(current)) {
-      index++;
-      continue;
-    }
-
-    const start = index;
-    while (index < content.length && !/[\s\0()[\]<>/%]/.test(content[index]!)) index++;
-    if (index === start) {
-      index++;
-      continue;
-    }
-    const token = content.slice(start, index);
-    if (token === "BI") {
-      index = skipInlineImage(content, index);
-      zustand.operands.length = 0;
-      zustand.arrays.length = 0;
-      continue;
-    }
-    verarbeiteOperator(token, zustand, inspectText);
-    if (zustand.ungueltig) break;
-  }
+  while (index < content.length && !zustand.ungueltig) index = parseContentToken(content, index, zustand, inspectText, inspectFont);
   if (zustand.schriftStack.length > 0 || zustand.arrays.length > 0) zustand.ungueltig = true;
-  return { cmyk: zustand.cmyk, missingGlyph: zustand.missingGlyph, ungueltig: zustand.ungueltig };
+  return { cmyk: zustand.cmyk, missingGlyph: zustand.missingGlyph, missingFont: zustand.missingFont, ungueltig: zustand.ungueltig };
 }
 
 /** Erkennt CMYK-Farboperatoren, nicht aber Treffer in Kommentaren, Strings oder Inline-Bilddaten. */

@@ -2,6 +2,7 @@ import { bilanzsumme, beschlussErgebnis, type Gesellschafterbeschluss, type Absc
 import { buildGesellschafterbeschlussPdf } from "@haben/dokumente";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { ABSCHLUSS_NICHT_BESTAETIGT } from "../../../lib/jahresabschluss.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
@@ -78,7 +79,7 @@ async function gepruefterAbschluss(year: number, heute: string, tx: Tx) {
   if (!abschluss.kapitalgesellschaft || abschluss.rechtsform !== "gmbh")
     throw new BeschlussError("Diese Beschlussvorlage ist für eine Einpersonen-GmbH vorgesehen.");
   if (!abschluss.status) throw new BeschlussError("Schließe das Jahr in Haben nach der fachlichen Prüfung zuerst ab.");
-  if (!abschluss.status.intact) throw new BeschlussError("Die Buchungen weichen vom abgeschlossenen Jahresstand ab.");
+  if (!abschluss.status.intact) throw new BeschlussError(ABSCHLUSS_NICHT_BESTAETIGT);
   const fehler = abschluss.issues.filter((i) => i.tone === "fehler");
   if (fehler.length) throw new BeschlussError(fehler.map((i) => i.text).join(" "));
   const [geschlossen] = await tx.select().from(schema.yearClosings).where(eq(schema.yearClosings.year, year));

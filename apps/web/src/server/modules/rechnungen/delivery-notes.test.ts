@@ -131,6 +131,20 @@ describe.skipIf(!testDatabaseUrl)("Lieferscheine (Postgres)", () => {
     ]);
   });
 
+  it("Speichern vor dem Festschreiben überschreibt nicht, was ein zweiter Tab gespeichert hat", async () => {
+    const { confirmation } = await ausAngebot();
+    const { id } = await notes.createDeliveryNoteDraft(actor, confirmation.id, "2026-10-05");
+    const entwurf = (quantity: number) => ({ issueDate: "2026-10-06", deliveryDate: "2026-10-06", note: "", lines: [{ position: 1, quantity }] });
+    const tabA = await notes.updateDeliveryNoteDraft(actor, id, entwurf(1_000));
+    const tabB = await notes.updateDeliveryNoteDraft(actor, id, entwurf(5_000));
+    await expect(notes.updateDeliveryNoteDraft(actor, id, entwurf(1_000), tabA.version)).rejects.toThrow(/zwischenzeitlich geändert/);
+    await expect(notes.finalizeDeliveryNote(actor, id, tabA.version)).rejects.toThrow(/zwischenzeitlich geändert/);
+    const { version } = await notes.updateDeliveryNoteDraft(actor, id, entwurf(4_000), tabB.version);
+    await notes.finalizeDeliveryNote(actor, id, version);
+    const [row] = await sql`select document from delivery_notes where id = ${id}`;
+    expect(row!.document.lines).toMatchObject([{ position: 1, quantity: 4_000 }]);
+  });
+
   it("Festschreiben: eigene Nummer je Jahr, PDF gespeichert, unveränderlich; nur festgeschriebene zählen als geliefert", async () => {
     const { confirmation } = await ausAngebot();
     const first = await notes.createDeliveryNoteDraft(actor, confirmation.id, "2026-10-05");

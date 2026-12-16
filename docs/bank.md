@@ -15,15 +15,15 @@ Die Zuordnung beginnt mit dem passenden Rechnungsvorschlag, sonst mit der Auswah
 
 ## Konten und Verbindungen
 
-Oben stehen alle Konten als Karten mit Name, Saldo, offenen Umsätzen und woher der letzte Stand kommt („FinTS · heute 06:00“). Ein Zahlungsdienstleister ohne [Anfangsbestand](bank-zahlungsdienstleister.md) zeigt „Summe seit …“, ein Bankkonto ohne Salden im Auszug erst mit [Anfangsbestand](bank-von-hand.md#anfangsbestand) einen Saldo. Bei einem Problem zeigt die Karte den Status. Über der Liste steht, was du tun kannst. Ist Google Play oder der App Store verbunden, kommst du bei einem fehlgeschlagenen oder veralteten Abruf mit **Zur Store-Verbindung** direkt zu den Einstellungen.
+Oben stehen alle Konten als Karten mit Name, Saldo, offenen Umsätzen und woher der letzte Stand kommt („FinTS · heute 06:00“). Ein Zahlungsdienstleister ohne [Anfangsbestand](bank-zahlungsdienstleister.md) zeigt „Summe seit …“, ein Bankkonto ohne Salden im Auszug erst mit [Anfangsbestand](bank-von-hand.md#anfangsbestand) einen Saldo. Bei einem Problem zeigt die Karte den Status. Über der Liste steht, was du tun kannst. Ist Google Play, der App Store, Etsy oder Amazon verbunden, kommst du bei einem fehlgeschlagenen oder veralteten Abruf mit **Zur Store-Verbindung** bzw. **Zur Verbindung** direkt zu den Einstellungen.
 
 | Status | Wann |
 | --- | --- |
-| Fehlgeschlagen | Der letzte Abruf über FinTS, Enable Banking, Stripe, PayPal, Google Play oder den App Store ist fehlgeschlagen. |
+| Fehlgeschlagen | Der letzte Abruf über FinTS, Enable Banking, Stripe, PayPal, Google Play, den App Store, Etsy oder Amazon ist fehlgeschlagen. |
 | Abgelaufen, Läuft ab | Die Zustimmung bei der Bank ist abgelaufen oder läuft in den nächsten 14 Tagen ab, ab 7 Tagen vorher hervorgehoben. |
 | Freigabe nötig | Die Bank wartet bei FinTS auf eine TAN oder Freigabe in der App. |
 | Konflikt | Der Abruf hat [Konflikte](#konflikt-klären), die auf deine Entscheidung warten. |
-| Veraltet | Seit mehr als sieben Tagen gab es weder einen Import noch einen erfolgreichen Abruf. Bei [Google Play und dem App Store](bank-zahlungsdienstleister.md#google-play-und-app-store) zählt auch ein erfolgreicher Abruf ohne neuen Monatsbericht. |
+| Veraltet | Seit mehr als sieben Tagen gab es weder einen Import noch einen erfolgreichen Abruf. Bei [Google Play und dem App Store](bank-zahlungsdienstleister.md#google-play-und-app-store) zählt auch ein erfolgreicher Abruf ohne neuen Monatsbericht. Bei [Etsy](bank-zahlungsdienstleister.md#etsy-zahlungsverlauf-über-die-api) und [Amazon](bank-zahlungsdienstleister.md#amazon-abrechnungen-über-die-sp-api) gilt dasselbe, aber erst nach dem gewählten Abrufrhythmus plus sieben Tage. |
 
 ### Verbindungen
 
@@ -36,7 +36,7 @@ Banken und Zahlungsdienstleister stehen in Tabellen mit Konto, Abruf, offenen Um
 
 ## Automatischer Abruf
 
-Unter **Verbindungen** öffnet **Konten hinzufügen** ein Menü: **Bank hinzufügen**, **Zahlungsdienstleister hinzufügen** ([geführte Einrichtung](bank-zahlungsdienstleister.md), für jeden Anbieter, mit API oder Exportdatei) und **Konto ohne Abruf anlegen** (ein Bankkonto mit IBAN). **Datei importieren** findest du am ausgewählten Konto ohne automatischen Abruf und auch bei verbundenem App Store oder Google Play. **Bank hinzufügen** fragt **Wie verbinden?**:
+Unter **Verbindungen** öffnet **Konten hinzufügen** ein Menü: **Bank hinzufügen**, **Zahlungsdienstleister hinzufügen** ([geführte Einrichtung](bank-zahlungsdienstleister.md), für jeden Anbieter, mit API oder Exportdatei) und **Konto ohne Abruf anlegen** (ein Bankkonto mit IBAN). **Datei importieren** findest du am ausgewählten Konto ohne automatischen Abruf und auch bei verbundenem App Store, Google Play, Etsy oder Amazon. **Bank hinzufügen** fragt **Wie verbinden?**:
 
 - **Online-Banking über Enable Banking (PSD2):** für die meisten Banken in Europa; braucht den Zugang zu Enable Banking unter **Einstellungen › Bank** ([Anbindungen](installation-anbindungen.md#kontoabruf-enable-banking)).
 - **FinTS (PIN/TAN):** vor allem für Sparkassen, Volks- und Raiffeisenbanken; im offiziellen Image ohne Einrichtung, siehe [FinTS und Vivid](#fints-und-vivid).
@@ -155,7 +155,7 @@ Der Zweck sagt Haben, wofür ein Konto dient, etwa ein Steuerkonto, auf das du d
 | Zweck | Wirkung |
 | --- | --- |
 | Geschäftskonto (Standard) | sein Kontostand steht in der Übersicht |
-| Steuerkonto | Vorbelegung für [Bankverbindung ändern](finanzamt.md#bankverbindung-ändern); Lastschriften und Erstattungen der Umsatzsteuer bekommen „Umsatzsteuer an das Finanzamt“ als Vorschlag; die Übersicht zeigt den Stand neben der noch offenen Zahllast und warnt, wenn er nicht reicht |
+| Steuerkonto | Vorbelegung für [Bankverbindung ändern](finanzamt.md#bankverbindung-ändern); Lastschriften und Erstattungen der Umsatzsteuer bekommen „Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)“ als Vorschlag; die Übersicht zeigt den Stand neben der noch offenen Zahllast und warnt, wenn er nicht reicht |
 | Rücklagen- oder Sparkonto | Überträge zu und von eigenen Konten bekommen „Geldtransit“ als Vorschlag |
 | Privatkonto | Geschäftsvorfälle dort bucht Haben gegen Entnahme bzw. Einlage ([Privates Konto](#privates-konto-geschäftsvorfälle-gegen-entnahme-und-einlage)); Überweisungen deiner anderen Konten dorthin oder von dort bekommen „Privat“ als Vorschlag. Umsätze importierst du nur, wenn du sie buchen willst, denn ungebuchte stehen unter „offen“, bis du sie [kennzeichnest](#privates-konto-umsätze-ohne-buchungsart). |
 
@@ -205,7 +205,7 @@ Gelöscht wird nichts, und der Schritt steht im [Änderungsprotokoll](buchhaltun
 
 ## Umsätze von Hand eintragen
 
-Ohne Abruf und ohne Datei trägst du die Umsätze vom Kontoauszug selbst ein, mit Fundstelle und Storno statt Änderung: [Umsätze von Hand eintragen](bank-von-hand.md).
+Ohne Abruf und ohne Datei trägst du die Umsätze vom Kontoauszug selbst ein, auch bei einem Zahlungsdienstleister, mit Fundstelle und Storno statt Änderung: [Umsätze von Hand eintragen](bank-von-hand.md).
 
 ## Was beim Import passiert
 
@@ -312,7 +312,7 @@ Jede gesendete oder [vermerkte](umsatzsteuer.md#abgabe-außerhalb-von-haben-verm
 - **Finanzamt als Gegenpartei**;
 - **Teilbetrag des offenen Betrags**.
 
-Gebucht wird wie „Umsatzsteuer an das Finanzamt“ (SKR03 1780, SKR04 3820), mit dem Bezug auf die Voranmeldung. In der EÜR zählt die Zahlung am Buchungstag, außer um den Jahreswechsel ([Vorauszahlung um den Jahreswechsel](auswertungen.md#umsatzsteuer-vorauszahlung-um-den-jahreswechsel)). Auf einem Konto mit dem Zweck **privat** bucht Haben gegen Entnahme bzw. Einlage ([Privates Konto](#privates-konto-geschäftsvorfälle-gegen-entnahme-und-einlage)).
+Gebucht wird wie „Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)“ (SKR03 1780, SKR04 3820), mit dem Bezug auf die Voranmeldung. In der EÜR zählt die Zahlung am Buchungstag, außer um den Jahreswechsel ([Vorauszahlung um den Jahreswechsel](auswertungen.md#umsatzsteuer-vorauszahlung-um-den-jahreswechsel)). Auf einem Konto mit dem Zweck **privat** bucht Haben gegen Entnahme bzw. Einlage ([Privates Konto](#privates-konto-geschäftsvorfälle-gegen-entnahme-und-einlage)).
 
 ### Dauerbelege: noch zu prüfen
 
@@ -432,7 +432,7 @@ Hebst du die Zuordnung auf, hebt Haben Ausbuchung bzw. Aufteilung mit auf.
 Gibt es keinen passenden offenen Posten, schlägt Haben anhand der Kontozwecke eine Buchung ohne Rechnung vor, mit Begründung unter **Vorschlag ohne Rechnung**. Der Umsatz steht dann in der Liste auf „Vorschlag“.
 
 - **Gegenkonto ist ein eigenes Konto** (Gegen-IBAN gehört zu einem deiner Konten): Geldtransit; ist das Gegenkonto ein Privatkonto, Privat (auf dem Privatkonto selbst gibt es keinen Vorschlag).
-- **Steuerkonto, Gegenpartei ist das Finanzamt** (Finanzamt, Finanzkasse, Landeshauptkasse, Bundeskasse und ähnliche) **und der Verwendungszweck nennt die Umsatzsteuer** („USt“, „Umsatzsteuer“, „Voranmeldung“): Umsatzsteuer an das Finanzamt; nennt er die Sondervorauszahlung („Sondervorauszahlung“, „SVZ“, „1/11“), stattdessen Sondervorauszahlung (Dauerfristverlängerung). Nennt er eine andere Steuer oder gar keine, gibt es keinen Vorschlag: Auf dem Steuerkonto liegt oft auch die Rücklage für die private Einkommensteuer. Auf anderen Konten schlägt Haben die Umsatzsteuer nie vor.
+- **Steuerkonto, Gegenpartei ist das Finanzamt** (Finanzamt, Finanzkasse, Landeshauptkasse, Bundeskasse und ähnliche) **und der Verwendungszweck nennt die Umsatzsteuer** („USt“, „Umsatzsteuer“, „Voranmeldung“): Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung); nennt er die Sondervorauszahlung („Sondervorauszahlung“, „SVZ“, „1/11“), stattdessen Sondervorauszahlung bei Dauerfristverlängerung (Zahlung oder Erstattung). Nennt er eine andere Steuer oder gar keine, gibt es keinen Vorschlag: Auf dem Steuerkonto liegt oft auch die Rücklage für die private Einkommensteuer. Auf anderen Konten schlägt Haben die Umsatzsteuer nie vor.
 
 Findet Haben auf dem anderen Konto die Gegenbuchung (umgekehrter Betrag, höchstens fünf Tage auseinander, noch offen), bucht **Beide Seiten als Geldtransit buchen** beide Umsätze über das Geldtransitkonto (1360 bzw. 1460), wo sie sich aufheben.
 
@@ -456,7 +456,8 @@ Für Umsätze ohne Rechnung oder Beleg klickst du **Direkt buchen**, wählst unt
 - **Privat (Entnahme oder Einlage)**, in der GbR mit Auswahl des Gesellschafters; in GmbH und UG stattdessen **Gesellschafter (Verrechnungskonto)**.
 - **Spende (privat, Sonderausgabe)**, nur im Einzelunternehmen, siehe unten.
 - **Geldtransit (eigenes Konto)**.
-- **Umsatzsteuer an das Finanzamt** und **Sondervorauszahlung (Dauerfristverlängerung)** ([Umsatzsteuer](umsatzsteuer.md#buchen)): besser ordnest du die [Voranmeldung](#voranmeldung-zahllast-und-erstattung) als offenen Posten zu.
+- **Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung):** bucht ohne Bezug auf eine Voranmeldung; besser ordnest du die [Voranmeldung](#voranmeldung-zahllast-und-erstattung) als offenen Posten zu.
+- **Sondervorauszahlung bei Dauerfristverlängerung (Zahlung oder Erstattung)** ([Umsatzsteuer](umsatzsteuer.md#buchen)).
 - **Kontoführung und Bankgebühren**.
 - **Mahngebühren und Verzugszinsen (vom Kunden)** aus deinen [Mahnungen](rechnungen-zahlung.md#mahnwesen).
 - **Mahngebühren an Lieferanten (gezahlt)** und **Verzugszinsen an Lieferanten (gezahlt)**, siehe unten.
@@ -467,7 +468,7 @@ Für Umsätze ohne Rechnung oder Beleg klickst du **Direkt buchen**, wählst unt
 - **Überzahlung eines Kunden** und **Rückzahlung einer Überzahlung**: [Überzahlung eines Kunden](#überzahlung-eines-kunden).
 - **Darlehen:** Auszahlung, Tilgung, Zinsen oder Gebühren, siehe [Darlehen](bank-steuern-darlehen.md#darlehen).
 - **Kapitalertragsteuer an das Finanzamt (Ausschüttung)**, nur GmbH und UG.
-- **Lohn/Gehalt an Mitarbeiter**, **Lohnsteuer an das Finanzamt**, **SV-Beiträge an Krankenkasse oder Minijob-Zentrale**: bezahlen eine festgeschriebene [Lohnabrechnung](lohn.md#buchung). Eine Lastschrift des Finanzamts über genau den Gesamtbetrag einer übermittelten [Lohnsteuer-Anmeldung](lohn.md#lohnsteuer-anmeldung) schlägt Haben als „Lohnsteuer an das Finanzamt“ vor.
+- **Lohn/Gehalt an Mitarbeiter**, **Lohnsteuer-Anmeldung (Zahlung oder Erstattung)**, **SV-Beiträge an Krankenkasse oder Minijob-Zentrale**: bezahlen eine festgeschriebene [Lohnabrechnung](lohn.md#buchung). Eine Lastschrift des Finanzamts über genau den Gesamtbetrag einer übermittelten [Lohnsteuer-Anmeldung](lohn.md#lohnsteuer-anmeldung) schlägt Haben als „Lohnsteuer-Anmeldung (Zahlung oder Erstattung)“ vor.
 
 Eine **Spende** vom Geschäftskonto ist im Einzelunternehmen eine Entnahme, abziehbar privat als Sonderausgabe (§ 10b EStG). Haben bucht sie auf „Zuwendungen, Spenden“ (SKR03 1840, SKR04 2250); die Summe trägst du mit der Zuwendungsbestätigung in Mein ELSTER als Sonderausgabe ein. In GmbH und UG gibt es die Auswahl nicht: Dort ist eine Spende Aufwand mit eigenem Abzug (§ 9 Abs. 1 Nr. 2 KStG).
 
@@ -540,11 +541,15 @@ Für Buchungsjahre bis 2024 steht statt 8192 bzw. 4184 das Konto 8195 bzw. 4185 
     - Ohne Rechnung kennt Haben nur den Tag der Zahlung; daran wird die Steuer fällig, bei Ist und bei Soll, auch für eine Anzahlung (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG).
     - Liegt die Leistung bei Soll in einem früheren Monat als die Zahlung, gehört der Umsatz in den Monat der Leistung; dann schreibe besser eine Rechnung.
     - Reverse Charge, innergemeinschaftliche Lieferungen und Ausfuhren erfasst du über eine [Rechnung](rechnungen.md). Für steuerpflichtige Arbeiten an einem Grundstück gilt auch für Privatkunden eine Rechnungspflicht. Als Kleinunternehmer gibt es keinen Steuersatz (§ 19 UStG). [§ 14 Abs. 2 UStG](https://www.gesetze-im-internet.de/ustg_1980/__14.html)
-- **Steuerfreie Erlöse nach § 4 UStG:** Wähle die Kategorie für einen Zahlungseingang, der eine bereits erbrachte steuerfreie Leistung im Inland vollständig bezahlt. Gib **Befreiungsvorschrift** und **Leistungsdatum** ein und bestätige den vollständigen Betrag. Bei einer Aufteilung muss der erfasste Anteil die Leistung vollständig bezahlen. Bei § 4 Nr. 8 Buchstabe a–h, Nr. 9 Buchstabe a und Nr. 10 gibst du zusätzlich an, ob es ein Hilfsumsatz ist. Bewahre externe Belege auffindbar zur Zahlung auf. An- und Teilzahlungen erfasst du über die [Rechnung](rechnungen.md). [§ 19 Abs. 2 UStG](https://www.gesetze-im-internet.de/ustg_1980/__19.html) · [Amtliche Anleitung zur Voranmeldung, Zeile 23](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-vordruckmuster-USt-voranmeldung-2026.pdf?__blob=publicationFile&v=7#page=10)
+- **Steuerfreie Erlöse nach § 4 UStG:** Wähle die Kategorie für einen Zahlungseingang, der eine bereits erbrachte steuerfreie Leistung im Inland vollständig bezahlt. Gib **Befreiungsvorschrift** und **Leistungsdatum** ein und bestätige den vollständigen Betrag. Bei einer Aufteilung muss der erfasste Anteil die Leistung vollständig bezahlen. Bei § 4 Nr. 8 Buchstabe a–h, Nr. 9 Buchstabe a und Nr. 10 gibst du zusätzlich an, ob es ein Hilfsumsatz ist. An- und Teilzahlungen erfasst du über die [Rechnung](rechnungen.md). [§ 19 Abs. 2 UStG](https://www.gesetze-im-internet.de/ustg_1980/__19.html) · [Amtliche Anleitung zur Voranmeldung, Zeile 23](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-vordruckmuster-USt-voranmeldung-2026.pdf?__blob=publicationFile&v=7#page=10)
 - **Nicht steuerbare Einnahme:** für betrieblichen Schadenersatz und vergleichbare Entschädigungen ohne Leistungsaustausch, auch als Kleinunternehmer; prüfe das anhand der Abrechnung. Sie zählt weder in der Voranmeldung noch im Gesamtumsatz nach § 19 UStG. [UStAE 1.3 Abs. 1](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/Umsatzsteuer-Anwendungserlass-aktuell.pdf?__blob=publicationFile&v=57#page=31) · [BMF-Schreiben zur Anlage EÜR 2026](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2026-09-01-anlage-EUER-2026.pdf?__blob=publicationFile&v=4#page=15)
 - **Karten-Cashback:** für eine eigenständige betriebliche Gutschrift des Kartenanbieters ohne Leistungsaustausch. Sie erhöht den Gewinn und bleibt außerhalb der Voranmeldung und des Gesamtumsatzes nach § 19 UStG ([§ 1 Abs. 1 Nr. 1 UStG](https://www.gesetze-im-internet.de/ustg_1980/__1.html), [§ 19 Abs. 2 UStG](https://www.gesetze-im-internet.de/ustg_1980/__19.html)). Für eine Erstattung von Kartenentgelten oder einen Preisnachlass des Lieferanten gilt die zugehörige Ausgabe als Ausgangspunkt.
 - **Ausgaben:** brutto als Aufwand, ohne Vorsteuer: Die Vorsteuer darfst du nur mit einer Rechnung abziehen (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG). Hast du eine, buche sie als [Beleg](belege.md). Nicht direkt buchen lassen sich Anlagegüter und geringwertige Wirtschaftsgüter (Anlagenverzeichnis), die Einfuhrumsatzsteuer (Bescheid des Zolls), Bewirtung (Bewirtungsbeleg, § 4 Abs. 5 Satz 1 Nr. 2 Satz 2 EStG) und Geschenke (Empfänger, § 4 Abs. 7 EStG).
 - Bei regulären direkt gebuchten Erlösen bucht eine Zahlung in Gegenrichtung, etwa die Erstattung an einen Privatkunden, die Seiten umgekehrt. Sie mindert im Monat der Erstattung die Erlöse und gegebenenfalls die Umsatzsteuer.
+
+Bei steuerfreien Erlösen zählt für die Umsatzsteuer das Leistungsdatum. Ist die Voranmeldung oder Jahreserklärung schon abgegeben, weist Haben auf eine mögliche Berichtigung hin. Liegt die Leistung in einem abgeschlossenen Wirtschaftsjahr, sperrt Haben die Buchung auch bei späterer Zahlung.
+
+**Externen Beleg anhängen** — Öffne den gebuchten Umsatz und wähle unter **Zugeordnet** beim steuerfreien Teil **Beleg hochladen (PDF)**. Die Datei (bis 20 MB) bleibt auch nach einer Aufhebung an der ursprünglichen Zuordnung. Sie löst keine weitere Buchung aus.
 
 Kategorie, Steuersatz und eigenes Aufwandskonto stehen an der Zuordnung, gesperrt und versiegelt. Bei steuerfreien Erlösen bewahrt die Zuordnung auch Befreiungsvorschrift, Leistungsdatum und gegebenenfalls die Angabe zum Hilfsumsatz. Bei einer Aufhebung übernimmt die Gegenzeile diese Angaben. Direkt auf Erlöse gebuchte Umsätze erscheinen in den Quellen der [Voranmeldung](umsatzsteuer.md#quellen-aufklappen) als „Direktbuchung“.
 

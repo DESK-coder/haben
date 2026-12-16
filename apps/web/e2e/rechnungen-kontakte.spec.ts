@@ -1181,7 +1181,7 @@ test("REST-API: Token mit Rechten anlegen, Rechnungsentwurf mit Bestellnummer un
   await warteAufSeite(page);
   // Nicht buchen: wieder löschen, damit die übrigen Seiten und Bilder dieselben Daten zeigen wie ohne diesen Test
   await belegLoeschen(page);
-  await page.waitForURL(/\/belege$/);
+  await page.waitForURL(/\/belege(\?.*)?$/);
   expect((await page.request.get(`/api/v1/belege/${document.id}`, { headers: auth })).status()).toBe(404);
 
   // Jeder Aufruf steht im Protokoll, ohne Inhalte

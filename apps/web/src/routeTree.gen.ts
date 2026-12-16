@@ -95,6 +95,7 @@ import { Route as ApiAuftragsbestaetigungIdRouteImport } from './routes/api/auft
 import { Route as ApiAuswertungenJahrRouteImport } from './routes/api/auswertungen/$jahr'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiBankCallbackRouteImport } from './routes/api/bank/callback'
+import { Route as ApiBankbelegIdRouteImport } from './routes/api/bankbeleg/$id'
 import { Route as ApiBelegIdRouteImport } from './routes/api/beleg/$id'
 import { Route as ApiBelegeTeilenRouteImport } from './routes/api/belege/teilen'
 import { Route as ApiDatevJahrRouteImport } from './routes/api/datev/$jahr'
@@ -148,6 +149,7 @@ import { Route as ApiDokumentArtIdRouteImport } from './routes/api/dokument/$art
 import { Route as ApiEntwurfAngebotIdRouteImport } from './routes/api/entwurf/angebot.$id'
 import { Route as ApiEntwurfRechnungIdRouteImport } from './routes/api/entwurf/rechnung.$id'
 import { Route as ApiEntwurfStundennachweisIdRouteImport } from './routes/api/entwurf/stundennachweis.$id'
+import { Route as ApiJahreserklaerungArbeitszimmerJahrRouteImport } from './routes/api/jahreserklaerung/arbeitszimmer.$jahr'
 import { Route as ApiLohnAbrechnungIdRouteImport } from './routes/api/lohn/abrechnung.$id'
 import { Route as ApiRechnungIdDateiRouteImport } from './routes/api/rechnung/$id.$datei'
 import { Route as ApiSteuerbescheinigungIdNrRouteImport } from './routes/api/steuerbescheinigung/$id.$nr'
@@ -595,6 +597,11 @@ const ApiBankCallbackRoute = ApiBankCallbackRouteImport.update({
   path: '/api/bank/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBankbelegIdRoute = ApiBankbelegIdRouteImport.update({
+  id: '/api/bankbeleg/$id',
+  path: '/api/bankbeleg/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiBelegIdRoute = ApiBelegIdRouteImport.update({
   id: '/api/beleg/$id',
   path: '/api/beleg/$id',
@@ -877,6 +884,12 @@ const ApiEntwurfStundennachweisIdRoute =
     path: '/api/entwurf/stundennachweis/$id',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiJahreserklaerungArbeitszimmerJahrRoute =
+  ApiJahreserklaerungArbeitszimmerJahrRouteImport.update({
+    id: '/api/jahreserklaerung/arbeitszimmer/$jahr',
+    path: '/api/jahreserklaerung/arbeitszimmer/$jahr',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiLohnAbrechnungIdRoute = ApiLohnAbrechnungIdRouteImport.update({
   id: '/api/lohn/abrechnung/$id',
   path: '/api/lohn/abrechnung/$id',
@@ -980,6 +993,7 @@ export interface FileRoutesByFullPath {
   '/api/auswertungen/$jahr': typeof ApiAuswertungenJahrRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/bank/callback': typeof ApiBankCallbackRoute
+  '/api/bankbeleg/$id': typeof ApiBankbelegIdRoute
   '/api/beleg/$id': typeof ApiBelegIdRoute
   '/api/belege/teilen': typeof ApiBelegeTeilenRoute
   '/api/datev/$jahr': typeof ApiDatevJahrRoute
@@ -1047,6 +1061,7 @@ export interface FileRoutesByFullPath {
   '/api/entwurf/angebot/$id': typeof ApiEntwurfAngebotIdRoute
   '/api/entwurf/rechnung/$id': typeof ApiEntwurfRechnungIdRoute
   '/api/entwurf/stundennachweis/$id': typeof ApiEntwurfStundennachweisIdRoute
+  '/api/jahreserklaerung/arbeitszimmer/$jahr': typeof ApiJahreserklaerungArbeitszimmerJahrRoute
   '/api/lohn/abrechnung/$id': typeof ApiLohnAbrechnungIdRoute
   '/api/rechnung/$id/$datei': typeof ApiRechnungIdDateiRoute
   '/api/steuerbescheinigung/$id/$nr': typeof ApiSteuerbescheinigungIdNrRoute
@@ -1126,6 +1141,7 @@ export interface FileRoutesByTo {
   '/api/auswertungen/$jahr': typeof ApiAuswertungenJahrRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/bank/callback': typeof ApiBankCallbackRoute
+  '/api/bankbeleg/$id': typeof ApiBankbelegIdRoute
   '/api/beleg/$id': typeof ApiBelegIdRoute
   '/api/belege/teilen': typeof ApiBelegeTeilenRoute
   '/api/datev/$jahr': typeof ApiDatevJahrRoute
@@ -1193,6 +1209,7 @@ export interface FileRoutesByTo {
   '/api/entwurf/angebot/$id': typeof ApiEntwurfAngebotIdRoute
   '/api/entwurf/rechnung/$id': typeof ApiEntwurfRechnungIdRoute
   '/api/entwurf/stundennachweis/$id': typeof ApiEntwurfStundennachweisIdRoute
+  '/api/jahreserklaerung/arbeitszimmer/$jahr': typeof ApiJahreserklaerungArbeitszimmerJahrRoute
   '/api/lohn/abrechnung/$id': typeof ApiLohnAbrechnungIdRoute
   '/api/rechnung/$id/$datei': typeof ApiRechnungIdDateiRoute
   '/api/steuerbescheinigung/$id/$nr': typeof ApiSteuerbescheinigungIdNrRoute
@@ -1274,6 +1291,7 @@ export interface FileRoutesById {
   '/api/auswertungen/$jahr': typeof ApiAuswertungenJahrRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/bank/callback': typeof ApiBankCallbackRoute
+  '/api/bankbeleg/$id': typeof ApiBankbelegIdRoute
   '/api/beleg/$id': typeof ApiBelegIdRoute
   '/api/belege/teilen': typeof ApiBelegeTeilenRoute
   '/api/datev/$jahr': typeof ApiDatevJahrRoute
@@ -1341,6 +1359,7 @@ export interface FileRoutesById {
   '/api/entwurf/angebot/$id': typeof ApiEntwurfAngebotIdRoute
   '/api/entwurf/rechnung/$id': typeof ApiEntwurfRechnungIdRoute
   '/api/entwurf/stundennachweis/$id': typeof ApiEntwurfStundennachweisIdRoute
+  '/api/jahreserklaerung/arbeitszimmer/$jahr': typeof ApiJahreserklaerungArbeitszimmerJahrRoute
   '/api/lohn/abrechnung/$id': typeof ApiLohnAbrechnungIdRoute
   '/api/rechnung/$id/$datei': typeof ApiRechnungIdDateiRoute
   '/api/steuerbescheinigung/$id/$nr': typeof ApiSteuerbescheinigungIdNrRoute
@@ -1422,6 +1441,7 @@ export interface FileRouteTypes {
     | '/api/auswertungen/$jahr'
     | '/api/auth/$'
     | '/api/bank/callback'
+    | '/api/bankbeleg/$id'
     | '/api/beleg/$id'
     | '/api/belege/teilen'
     | '/api/datev/$jahr'
@@ -1489,6 +1509,7 @@ export interface FileRouteTypes {
     | '/api/entwurf/angebot/$id'
     | '/api/entwurf/rechnung/$id'
     | '/api/entwurf/stundennachweis/$id'
+    | '/api/jahreserklaerung/arbeitszimmer/$jahr'
     | '/api/lohn/abrechnung/$id'
     | '/api/rechnung/$id/$datei'
     | '/api/steuerbescheinigung/$id/$nr'
@@ -1568,6 +1589,7 @@ export interface FileRouteTypes {
     | '/api/auswertungen/$jahr'
     | '/api/auth/$'
     | '/api/bank/callback'
+    | '/api/bankbeleg/$id'
     | '/api/beleg/$id'
     | '/api/belege/teilen'
     | '/api/datev/$jahr'
@@ -1635,6 +1657,7 @@ export interface FileRouteTypes {
     | '/api/entwurf/angebot/$id'
     | '/api/entwurf/rechnung/$id'
     | '/api/entwurf/stundennachweis/$id'
+    | '/api/jahreserklaerung/arbeitszimmer/$jahr'
     | '/api/lohn/abrechnung/$id'
     | '/api/rechnung/$id/$datei'
     | '/api/steuerbescheinigung/$id/$nr'
@@ -1715,6 +1738,7 @@ export interface FileRouteTypes {
     | '/api/auswertungen/$jahr'
     | '/api/auth/$'
     | '/api/bank/callback'
+    | '/api/bankbeleg/$id'
     | '/api/beleg/$id'
     | '/api/belege/teilen'
     | '/api/datev/$jahr'
@@ -1782,6 +1806,7 @@ export interface FileRouteTypes {
     | '/api/entwurf/angebot/$id'
     | '/api/entwurf/rechnung/$id'
     | '/api/entwurf/stundennachweis/$id'
+    | '/api/jahreserklaerung/arbeitszimmer/$jahr'
     | '/api/lohn/abrechnung/$id'
     | '/api/rechnung/$id/$datei'
     | '/api/steuerbescheinigung/$id/$nr'
@@ -1819,6 +1844,7 @@ export interface RootRouteChildren {
   ApiAuswertungenJahrRoute: typeof ApiAuswertungenJahrRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiBankCallbackRoute: typeof ApiBankCallbackRoute
+  ApiBankbelegIdRoute: typeof ApiBankbelegIdRoute
   ApiBelegIdRoute: typeof ApiBelegIdRoute
   ApiBelegeTeilenRoute: typeof ApiBelegeTeilenRoute
   ApiDatevJahrRoute: typeof ApiDatevJahrRoute
@@ -1856,6 +1882,7 @@ export interface RootRouteChildren {
   ApiEntwurfAngebotIdRoute: typeof ApiEntwurfAngebotIdRoute
   ApiEntwurfRechnungIdRoute: typeof ApiEntwurfRechnungIdRoute
   ApiEntwurfStundennachweisIdRoute: typeof ApiEntwurfStundennachweisIdRoute
+  ApiJahreserklaerungArbeitszimmerJahrRoute: typeof ApiJahreserklaerungArbeitszimmerJahrRoute
   ApiLohnAbrechnungIdRoute: typeof ApiLohnAbrechnungIdRoute
   ApiRechnungIdDateiRoute: typeof ApiRechnungIdDateiRoute
   ApiSteuerbescheinigungIdNrRoute: typeof ApiSteuerbescheinigungIdNrRoute
@@ -2468,6 +2495,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiBankCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/bankbeleg/$id': {
+      id: '/api/bankbeleg/$id'
+      path: '/api/bankbeleg/$id'
+      fullPath: '/api/bankbeleg/$id'
+      preLoaderRoute: typeof ApiBankbelegIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/beleg/$id': {
       id: '/api/beleg/$id'
       path: '/api/beleg/$id'
@@ -2839,6 +2873,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiEntwurfStundennachweisIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/jahreserklaerung/arbeitszimmer/$jahr': {
+      id: '/api/jahreserklaerung/arbeitszimmer/$jahr'
+      path: '/api/jahreserklaerung/arbeitszimmer/$jahr'
+      fullPath: '/api/jahreserklaerung/arbeitszimmer/$jahr'
+      preLoaderRoute: typeof ApiJahreserklaerungArbeitszimmerJahrRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/lohn/abrechnung/$id': {
       id: '/api/lohn/abrechnung/$id'
       path: '/api/lohn/abrechnung/$id'
@@ -3088,6 +3129,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuswertungenJahrRoute: ApiAuswertungenJahrRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiBankCallbackRoute: ApiBankCallbackRoute,
+  ApiBankbelegIdRoute: ApiBankbelegIdRoute,
   ApiBelegIdRoute: ApiBelegIdRoute,
   ApiBelegeTeilenRoute: ApiBelegeTeilenRoute,
   ApiDatevJahrRoute: ApiDatevJahrRoute,
@@ -3125,6 +3167,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiEntwurfAngebotIdRoute: ApiEntwurfAngebotIdRoute,
   ApiEntwurfRechnungIdRoute: ApiEntwurfRechnungIdRoute,
   ApiEntwurfStundennachweisIdRoute: ApiEntwurfStundennachweisIdRoute,
+  ApiJahreserklaerungArbeitszimmerJahrRoute:
+    ApiJahreserklaerungArbeitszimmerJahrRoute,
   ApiLohnAbrechnungIdRoute: ApiLohnAbrechnungIdRoute,
   ApiRechnungIdDateiRoute: ApiRechnungIdDateiRoute,
   ApiSteuerbescheinigungIdNrRoute: ApiSteuerbescheinigungIdNrRoute,

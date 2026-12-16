@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { anzahlungsAbzuege } from "./advance-deductions.ts";
 import { loadAdvanceVatPlan } from "./advance-vat-plan.ts";
@@ -34,19 +34,21 @@ export async function leistungsmonatHinweisFuer(invoice: typeof schema.invoices.
  * umsatzsteuer/leistung-belege.ts), sonst der Nettobetrag
  */
 async function entgelt(invoice: typeof schema.invoices.$inferSelect, q: Db | Tx): Promise<number> {
-  if (invoice.igDeliveryReportDate && invoice.variant === "schluss" && invoice.advanceAccounting === "deferred") {
+  if (invoice.igDeliveryReportDate && invoice.variant === "schluss") {
     const i = schema.invoices;
     const l = schema.invoiceLines;
     const anzahlungen = await q
       .selectDistinct({ id: i.id })
       .from(l)
       .innerJoin(i, eq(i.id, l.deductionOf))
-      .where(and(eq(l.invoiceId, invoice.id), eq(i.advanceType, "anzahlung"), eq(i.advanceAccounting, "deferred")));
+      .where(and(eq(l.invoiceId, invoice.id), eq(i.advanceType, "anzahlung"), or(eq(i.advanceAccounting, "deferred"), eq(i.igAdvanceOnDelivery, true))));
     let netto = invoice.net;
     for (const anzahlung of anzahlungen) {
       const plan = await loadAdvanceVatPlan(anzahlung, q);
       for (const change of plan.changes) {
-        if (change.date === invoice.igDeliveryReportDate) netto += change.shares.reduce((sum, share) => sum + share.base, 0);
+        if (change.date === invoice.igDeliveryReportDate && (!change.lieferbeleg || change.lieferbeleg.id === invoice.id)) {
+          netto += change.shares.reduce((sum, share) => sum + share.base, 0);
+        }
       }
     }
     return netto;

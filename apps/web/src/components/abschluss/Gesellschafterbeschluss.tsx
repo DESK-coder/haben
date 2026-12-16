@@ -5,6 +5,7 @@ import { useId, useState, type FormEvent } from "react";
 import type { beschlussStand } from "../../server/modules/jahreserklaerung/index.ts";
 import { erstelleBeschlussFn, unterschreibeBeschlussFn } from "../../server/functions/gesellschafterbeschluss.ts";
 import { formatDate, formatDateTime } from "../../lib/format.ts";
+import { useHeute } from "../../lib/heute.ts";
 import { useAction } from "../../lib/use-action.ts";
 import { useFokusNachSperre } from "../../lib/use-fokus-nach-sperre.ts";
 import { datumFehler, useSubmitCheck } from "../../lib/use-submit-check.ts";
@@ -17,7 +18,7 @@ import { DatumFeld } from "../DatumFeld.tsx";
 import { NewTabLink } from "../NewTabLink.tsx";
 
 type Stand = Awaited<ReturnType<typeof beschlussStand>>;
-type Props = { year: number; today: string; stand: Stand; report: Abschluss; kontenrahmen: Kontenrahmen; blockiert: string | null };
+type Props = { year: number; stand: Stand; report: Abschluss; kontenrahmen: Kontenrahmen; blockiert: string | null };
 const dateiUrl = (id: string, art: "vorlage" | "unterschrift") => `/api/gesellschafterbeschluss/${id}?art=${art}`;
 
 /** Beschlussfassung bleibt eine Handlung des Gesellschafters; ein erzeugtes PDF ist nur eine Vorlage. */
@@ -54,7 +55,8 @@ export function Gesellschafterbeschluss(props: Props) {
   );
 }
 
-function BeschlussForm({ year, today, stand, report, kontenrahmen, onClose }: Props & { onClose: () => void }) {
+function BeschlussForm({ year, stand, report, kontenrahmen, onClose }: Props & { onClose: () => void }) {
+  const today = useHeute();
   const erstellen = useServerFn(erstelleBeschlussFn);
   const router = useRouter();
   const { busy, notice, run } = useAction();

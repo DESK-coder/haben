@@ -7,6 +7,7 @@ import type { BasisPoints, Cents } from "./money.ts";
 import { roundHalfAwayFromZero } from "./money.ts";
 import { PAUSCHALE_KONTEN, PAUSCHALE_LABEL, type PauschaleArt } from "./pauschalen.ts";
 import { EXPENSE_CATEGORIES, type ExpenseCategory, type Kontenrahmen } from "./posting.ts";
+import { istEuUstKonto } from "./ust-verrechnung.ts";
 
 /*
  * Einnahmen-Ausgaben-BWA (#1380) nach dem Aufbau der DATEV BWA-Form 43 (Musterauswertung BWA, DATEV 2016): Betriebseinnahmen
@@ -266,17 +267,31 @@ export interface Form43Anteil {
 /** Die Anteile eines Postens an den Zeilen der Form 43 */
 export function form43Anteile(p: BwaEuerPosten): Form43Anteil[] {
   const anteile: Form43Anteil[] = [];
-  // kontenZeile: woher die Konten kommen; beim nicht abziehbaren Teil Bewirtung, Geschenke und Gewerbesteuer getrennt
-  const add = (zeile: Form43Zeile, euerZeile: Form43Anteil["euerZeile"], betrag: Cents, kontenZeile: EuerKontoZeile) => {
+  const kontenVon = (key: EuerKontoZeile) => p.konten?.filter((k) => k.zeile === key);
+  const add = (zeile: Form43Zeile, euerZeile: Form43Anteil["euerZeile"], betrag: Cents, konten?: readonly EuerKontoBetrag[]) => {
     if (betrag === 0) return;
-    const konten = p.konten?.filter((k) => k.zeile === kontenZeile);
     anteile.push({ zeile, euerZeile, betrag, datum: p.datum, kontenrahmen: p.kontenrahmen, quelle: p.quelle, ...(konten?.length ? { konten } : {}) });
   };
-  for (const [key, betrag] of Object.entries(p.zeilen) as [EuerLineKey, Cents][]) add(form43Zeile(p.kontenrahmen, key), key, betrag, key);
+  for (const [key, betrag] of Object.entries(p.zeilen) as [EuerLineKey, Cents][]) {
+    const zeile = form43Zeile(p.kontenrahmen, key);
+    const konten = kontenVon(key);
+    // Die EÜR enthält die EU-Steuer in Zeile 12 oder 16. Form 43 trennt sie für die Nettoerlöse und die Umsatzrendite.
+    const eu = zeile === "erloese" && p.quelle.sourceType === "import" ? konten?.filter((k) => istEuUstKonto(k.kontenrahmen, k.konto)) : undefined;
+    if (eu?.length) {
+      const steuer = eu.reduce((summe, k) => summe + k.betrag, 0);
+      add("umsatzsteuer", key, steuer, eu);
+      add(
+        zeile,
+        key,
+        betrag - steuer,
+        konten?.filter((k) => !istEuUstKonto(k.kontenrahmen, k.konto)),
+      );
+    } else add(zeile, key, betrag, konten);
+  }
   // Nicht abziehbar: bei der Kostenart, zu der die Ausgabe gehört, und gleich hoch in der Überleitung
-  add(form43Zeile(p.kontenrahmen, "ausgabe:bewirtung"), "nichtAbziehbar", p.bewirtungNichtAbziehbar, "bewirtungNichtAbziehbar");
-  add(form43Zeile(p.kontenrahmen, "ausgabe:geschenkeNichtAbziehbar"), "nichtAbziehbar", p.geschenkeNichtAbziehbar, "geschenkeNichtAbziehbar");
-  add("steuernVersicherungenBeitraege", "nichtAbziehbar", p.gewerbesteuerNichtAbziehbar, "gewerbesteuerNichtAbziehbar");
+  add(form43Zeile(p.kontenrahmen, "ausgabe:bewirtung"), "nichtAbziehbar", p.bewirtungNichtAbziehbar, kontenVon("bewirtungNichtAbziehbar"));
+  add(form43Zeile(p.kontenrahmen, "ausgabe:geschenkeNichtAbziehbar"), "nichtAbziehbar", p.geschenkeNichtAbziehbar, kontenVon("geschenkeNichtAbziehbar"));
+  add("steuernVersicherungenBeitraege", "nichtAbziehbar", p.gewerbesteuerNichtAbziehbar, kontenVon("gewerbesteuerNichtAbziehbar"));
   return anteile;
 }
 

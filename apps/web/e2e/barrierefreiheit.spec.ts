@@ -371,20 +371,30 @@ test("Dauerbeleg ohne axe-Verstöße", async ({ page }) => {
 });
 
 // Privatnutzung eines Fahrzeugs außerhalb von GmbH und UG als eigener Abschnitt (#3146); angehakt, gespeichert wird nicht
-test("Anlagenformular: Privatnutzung mit eigener Überschrift, angehakt ohne axe-Verstöße", async ({ page }) => {
+test("Anlagenformular: Privatnutzung mit Überschrift, Umsatzsteuerhinweis und Monatsvorschau ohne axe-Verstöße (#3192)", async ({ page }) => {
   await withTheme(page, "wald");
   await open(page, "/anlagen/neu");
   const angaben = page.getByRole("region", { name: "Angaben" });
   const art = angaben.getByRole("combobox", { name: "Art", exact: true });
   await expect(art).toHaveText("Fahrzeug");
   await expect(angaben.getByRole("heading", { level: 3 })).toHaveText(["Anlage", "Abschreibung", "Abgang", "Privatnutzung", "Notiz"]);
-  await angaben
-    .getByRole("region", { name: "Privatnutzung" })
-    .getByRole("checkbox", { name: /^Auch privat genutzt/ })
-    .check();
-  await expect(angaben.getByLabel("Bruttolistenpreis (€)")).toBeVisible();
+  const privat = angaben.getByRole("region", { name: "Privatnutzung" });
+  await privat.getByRole("checkbox", { name: "Auch privat genutzt", exact: true }).check();
+  await expect(privat.getByLabel("Bruttolistenpreis (€)")).toBeVisible();
   expect(await axe(page), "/anlagen/neu mit Privatnutzung").toEqual([]);
-  // Nur für die Art Fahrzeug
+  const ust = privat.getByRole("checkbox", { name: "Umsatzsteuer auf die Privatnutzung", exact: true });
+  const hinweis = "Ohne Vorsteuerabzug beim Kauf oder als Kleinunternehmer fällt keine Umsatzsteuer an.";
+  await expect.soft(ust).toHaveAccessibleDescription(hinweis);
+  await angaben.getByLabel("Anschaffungsdatum").fill("2025-01-01");
+  await privat.getByLabel("Bruttolistenpreis (€)").fill("40000");
+  await ust.focus();
+  expect.soft(await checkboxHintProblems(page), "Privatnutzung mit Listenpreis").toEqual([]);
+  await expect(ust).toHaveAccessibleDescription(hinweis);
+  await expect(privat).toContainText("Je Monat 100,00 € Entnahme, Umsatzsteuer 60,80 € auf 320,00 €");
+  expect(await axe(page), "/anlagen/neu mit Privatnutzung und Listenpreis").toEqual([]);
+  await ust.uncheck();
+  await expect(privat).toContainText("Je Monat 100,00 € Entnahme. Gebucht wird mit der AfA zum Jahresende.");
+  // Nur bei Fahrzeugen und Sonstigen Transportmitteln (Fahrrad, #530), nicht bei Büroausstattung
   await pickOption(art, "Büromöbel und Büroeinrichtung");
   await expect(angaben.getByRole("heading", { level: 3 })).toHaveText(["Anlage", "Abschreibung", "Abgang", "Notiz"]);
 });

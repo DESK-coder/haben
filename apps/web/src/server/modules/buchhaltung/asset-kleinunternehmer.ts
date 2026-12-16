@@ -6,8 +6,13 @@ import { kleinunternehmerHistory, lastDayOfMonth } from "../stammdaten/index.ts"
 export type KleinunternehmerInMonth = (month: number) => boolean;
 
 export async function kleinunternehmerInYear(year: number, q: Db | Tx = db): Promise<KleinunternehmerInMonth> {
+  return (await kleinunternehmerByYear(q))(year);
+}
+
+/** Kleinunternehmer je Jahr und Monat, aus einem Verlauf für mehrere Jahre (frühere Jahre beim Buchen, #530) */
+export async function kleinunternehmerByYear(q: Db | Tx = db): Promise<(year: number) => KleinunternehmerInMonth> {
   const history = await kleinunternehmerHistory(q);
-  return (month) => history(lastDayOfMonth(year, month));
+  return (year) => (month) => history(lastDayOfMonth(year, month));
 }
 
 /**

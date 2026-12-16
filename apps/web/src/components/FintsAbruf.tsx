@@ -6,7 +6,7 @@ import { errorMessage, formatDate } from "../lib/format.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import type { getBankOverview } from "../server/functions/bank.ts";
 import { connectFints, disconnectFints, syncFints } from "../server/functions/fints.ts";
-import { today as todayInGermany } from "../server/today.ts";
+import { useHeute } from "../lib/heute.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
@@ -119,7 +119,7 @@ const meldungenAus = (s: Extract<Schritt, { art: "fertig" }>): Meldung[] => [
 function VerbindenForm({ vorlage, onSchritt, onAbbrechen }: { vorlage: Verbindung | null; onSchritt: (s: Schritt) => Promise<void>; onAbbrechen: () => void }) {
   const connect = useServerFn(connectFints);
   const antwort = useAntwort(onSchritt);
-  const today = todayInGermany();
+  const today = useHeute();
   const [blz, setBlz] = useState(vorlage?.bankCode ?? "");
   const [url, setUrl] = useState(vorlage?.url ?? "");
   const [benutzer, setBenutzer] = useState(vorlage?.login ?? "");

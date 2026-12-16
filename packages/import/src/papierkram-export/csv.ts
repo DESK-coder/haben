@@ -87,6 +87,11 @@ function contactArt(value: string): PapierkramExportContact["art"] {
   return "unbekannt";
 }
 
+/** Eine Zeile hat eine Nummer; ohne erkennbare Kontaktart gilt sie wie bisher als Kundennummer */
+function contactNumbers(art: PapierkramExportContact["art"], nummer: string) {
+  return { art, kundennummer: art === "lieferant" ? "" : nummer, lieferantennummer: art === "lieferant" || art === "beide" ? nummer : "" };
+}
+
 /** Liest Kontakte.csv */
 export function readKontakteCsv(bytes: Uint8Array): PapierkramExportContact[] {
   const { header, rows } = rowsOf(bytes, "Kontakte.csv");
@@ -104,8 +109,7 @@ export function readKontakteCsv(bytes: Uint8Array): PapierkramExportContact[] {
   const notiz = indexOf(header, ["Notiz"]);
   return rows.map((row) => ({
     name: cell(row, name),
-    art: contactArt(cell(row, art)),
-    nummer: cell(row, nummer),
+    ...contactNumbers(contactArt(cell(row, art)), cell(row, nummer)),
     strasse: strasse >= 0 ? cell(row, strasse) : "",
     plz: plz >= 0 ? cell(row, plz) : "",
     ort: ort >= 0 ? cell(row, ort) : "",

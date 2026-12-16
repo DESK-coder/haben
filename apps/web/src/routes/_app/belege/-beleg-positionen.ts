@@ -7,13 +7,14 @@ import {
   restLautBeleg,
   taxOf,
   steuerJePosition,
+  type NettoSteuer,
   type BasisPoints,
   type Cents,
   type ExpenseCategory,
 } from "@haben/core";
 import { bruttoZerlegen } from "../../../lib/betragszeile.ts";
 import { flaecheAlsAllocation, type FlaecheText } from "./-beleg-flaeche.ts";
-import { anteilVon, entnahme, festAusBetrag, nettoSteuer } from "./-beleg-privatanteil.ts";
+import { anteilVon, entnahmenVon, festAusBetrag, nettoSteuer } from "./-beleg-privatanteil.ts";
 
 /*
  * Positionen des Belegformulars (#1975, docs/adr/belege-positionen.md): je Zeile Kategorie, Beschreibung, Betrag und
@@ -325,9 +326,17 @@ export function gesamtLautBeleg(text: string): Cents | null | undefined {
  * -beleg-privatanteil.ts); in Fremdwährung verteilt der Server die Steuer mit dem Kurs.
  */
 export function positionenFuerSpeichern(positionen: readonly PositionState[], basis: Basis) {
+  // Die Entnahmen je Steuersatz als Gruppe (#3035), gefiltert auf die Positionen, die in den Beleg gehen
+  const zaehlen = new Set(gefuellt(positionen).map((p) => p.key));
+  const entnahmen = entnahmenVon(positionen, basis, (p) => zaehlen.has(p.key));
+  return speicherzeilen(positionen, basis, entnahmen).map(({ key: _key, ...zeile }) => zeile);
+}
+
+/** Mit Formularschlüsseln, damit die Vorsteuervorschau jede gespeicherte Entnahme ihrer Unterzeile zuordnen kann. */
+export function speicherzeilen(positionen: readonly PositionState[], basis: Basis, entnahmen: ReadonlyMap<number, NettoSteuer | null>) {
   const zeilen = gefuellt(positionen).flatMap((p) => {
     const anteil = anteilVon(positionen, p.key);
-    const privat = anteil ? entnahme(p, anteil, basis) : null;
+    const privat = anteil ? (entnahmen.get(anteil.key) ?? null) : null;
     const gesamt = basis === "brutto" ? nettoSteuer(p, basis) : null;
     const rundungscent = gesamt ? gesamt.tax - taxOf(gesamt.net, p.taxRate) : undefined;
     const position = {
@@ -360,5 +369,5 @@ export function positionenFuerSpeichern(positionen: readonly PositionState[], ba
     return [position, { ...teil, key: anteil!.key, von: p.key }];
   });
   const platz = new Map(zeilen.map((z, i) => [z.key, i + 1]));
-  return zeilen.map(({ key: _key, von, ...z }) => ({ ...z, parentId: von === null ? null : (platz.get(von) ?? null) }));
+  return zeilen.map(({ von, ...z }) => ({ ...z, parentId: von === null ? null : (platz.get(von) ?? null) }));
 }

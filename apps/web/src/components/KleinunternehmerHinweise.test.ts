@@ -72,14 +72,17 @@ describe("Kleinunternehmerhinweis zur Vorjahresgrenze (#2844)", () => {
   it("nennt über 25.000 Euro im Vorjahr den Schritt und verlinkt die Steuern in den Firmendaten", () => {
     const html = vorjahr(2_500_001);
     expect(html).toContain('href="/einstellungen?bereich=firma#company-tax"');
-    expect(text(html)).toContain(
+    const hinweis = text(html);
+    expect(hinweis).toContain(
       "Dann nimm in den Firmendaten den Haken „Kleinunternehmer nach § 19 UStG“ heraus und trage bei „Regelbesteuerung ab“ den 1. Januar 2027 ein.",
     );
-    expect(text(html)).toContain("Das geht nur, solange ab dem 1. Januar 2027 nichts gebucht, festgeschrieben oder gemeldet ist.");
+    expect(hinweis).toContain(
+      "Liegen Buchung und Gegenbuchung oder Rechnung und Storno samt Leistung ab dem 1. Januar 2027, sperren sie den Tag nicht. Gesendete Voranmeldungen sperren ihn weiterhin.",
+    );
     // Das Jahr kommt aus dem Stand, nicht aus dem Text
     const spaeter = text(vorjahr(2_500_001, 2028));
     expect(spaeter).toContain("den 1. Januar 2028 ein.");
-    expect(spaeter).toContain("solange ab dem 1. Januar 2028 nichts gebucht");
+    expect(spaeter).toContain("samt Leistung ab dem 1. Januar 2028");
   });
 
   it("zeigt ohne überschrittene Vorjahresgrenze weder Hinweis noch Link (die Grenze rechnet kleinunternehmerStand)", () => {

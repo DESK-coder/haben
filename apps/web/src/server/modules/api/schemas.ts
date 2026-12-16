@@ -1,4 +1,5 @@
 import { INVOICE_PAYMENT_METHODS, PRICE_MODES, TAX_TREATMENT_KEYS, inBasisPoints, inCents, inMillis } from "@haben/core";
+import { land } from "../../../lib/land.ts";
 import type { DeliveryAddress } from "@haben/dokumente";
 import { z } from "zod";
 import { draftSchema, externalReferenceSchema } from "../rechnungen/index.ts";
@@ -79,7 +80,7 @@ export const contactCreateSchema = z
     ...contactInputSchema.partial().shape,
     name: contactFields.name,
     kundennummer: contactFields.kundennummer.optional().describe("Leer: Haben vergibt die nächste Kundennummer, wenn ein Format eingestellt ist"),
-    land: contactFields.land.optional().describe("Ländercode nach ISO 3166-1, Vorgabe DE"),
+    land: contactFields.land.optional().describe(`Ländercode nach ISO 3166-1, Vorgabe ${land.inland}`),
     email: contactFields.email.optional().describe("Eine oder mehrere Adressen, durch Komma getrennt"),
   })
   .strict()
@@ -94,7 +95,7 @@ export const CONTACT_DEFAULTS = {
   strasse: "",
   plz: "",
   ort: "",
-  land: "DE",
+  land: land.inland,
   email: "",
   telefon: "",
   ustId: "",

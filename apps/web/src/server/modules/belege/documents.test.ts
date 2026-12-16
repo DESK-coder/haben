@@ -4,6 +4,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { today } from "../../today.ts";
+import { alsBeleg, mitKontierung } from "./test-kontierung.ts";
 
 // Die KI wird nicht aufgerufen; die Auslesung liefert feste Werte.
 vi.mock("./extraction.ts", async (importOriginal) => {
@@ -34,13 +35,12 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
   let documents: typeof import("./documents.ts");
   let vorschlaege: typeof import("./vorschlaege.ts");
   let dokumente: typeof import("@haben/dokumente");
-  let eingabe: typeof import("./beleg-eingabe.ts");
   let sql: postgres.Sql;
   const actor = "test-user";
-  /** Der Beleg, wie ihn das Formular sieht: Kategorie, eigenes Konto und Privatanteil aus den Positionen (#1975) */
+  /** Der Beleg mit der Kategorie und dem eigenen Konto seiner Positionen (#1975) */
   const ansicht = async (id: string) => {
     const geladen = (await documents.getDocument(id))!;
-    return eingabe.formularansicht(geladen.document, geladen.positionen).document;
+    return alsBeleg(geladen);
   };
 
   beforeAll(async () => {
@@ -48,7 +48,6 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
     documents = await import("./documents.ts");
     vorschlaege = await import("./vorschlaege.ts");
     dokumente = await import("@haben/dokumente");
-    eingabe = await import("./beleg-eingabe.ts");
   }, 30_000);
 
   afterAll(async () => {
@@ -90,12 +89,12 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
       note: "",
       amounts: [{ taxRate: 1900 as const, net: 1_000, tax: 190 }],
     };
-    await documents.updateDocument(actor, id, input);
+    await documents.updateDocument(actor, id, mitKontierung(input));
     expect((await documents.getDocument(id))!.document.supplierContactId).toBe(hetzner.id);
-    await expect(documents.updateDocument(actor, id, { ...input, supplierContactId: "00000000-0000-4000-8000-000000000000" })).rejects.toThrow(
+    await expect(documents.updateDocument(actor, id, mitKontierung({ ...input, supplierContactId: "00000000-0000-4000-8000-000000000000" }))).rejects.toThrow(
       /Lieferant nicht gefunden/,
     );
-    await documents.updateDocument(actor, id, { ...input, supplierContactId: null });
+    await documents.updateDocument(actor, id, mitKontierung({ ...input, supplierContactId: null }));
     expect((await documents.getDocument(id))!.document.supplierContactId).toBeNull();
   });
 
@@ -112,9 +111,9 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
       note: "",
       amounts: [{ taxRate: 1900 as const, net: 1_000, tax: 190 }],
     };
-    await documents.updateDocument(actor, id, { ...input, serviceFrom: "2026-02-01", serviceTo: "2026-02-28" });
+    await documents.updateDocument(actor, id, mitKontierung({ ...input, serviceFrom: "2026-02-01", serviceTo: "2026-02-28" }));
     expect((await documents.getDocument(id))!.document).toMatchObject({ serviceFrom: "2026-02-01", serviceTo: "2026-02-28" });
-    await expect(documents.updateDocument(actor, id, { ...input, serviceFrom: "2026-02-28", serviceTo: "2026-02-01" })).rejects.toThrow(
+    await expect(documents.updateDocument(actor, id, mitKontierung({ ...input, serviceFrom: "2026-02-28", serviceTo: "2026-02-01" }))).rejects.toThrow(
       /Leistungszeitraum endet vor seinem Beginn/,
     );
     expect((await documents.getDocument(id))!.document).toMatchObject({ serviceFrom: "2026-02-01", serviceTo: "2026-02-28" });
@@ -138,18 +137,22 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
       isSupplier: true,
     });
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, 92]), filename: "hetzner-2.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Hetzner Online GmbH",
-      supplierUstId: "DE812871812",
-      supplierContactId: hetzner.id,
-      invoiceNumber: "R2",
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: "software",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 1_000, tax: 190 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Hetzner Online GmbH",
+        supplierUstId: "DE812871812",
+        supplierContactId: hetzner.id,
+        invoiceNumber: "R2",
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: "software",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 1_000, tax: 190 }],
+      }),
+    );
     // Die Auslesung (Mock) liefert „Telekom Deutschland GmbH“: der Beleg zeigt nicht mehr auf Hetzner
     await (await documents.queueExtraction(actor, [id], { first: true })).work;
     const { document } = (await documents.getDocument(id))!;
@@ -162,18 +165,22 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
     await leeren(sql)`truncate own_accounts cascade`;
     const own = await konten.createOwnAccount(actor, { account: "4999", name: "Software: Entwicklung", parentCategory: "software" });
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, 93]), filename: "eigenes-konto.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Softwarehaus Nord GmbH",
-      supplierUstId: "",
-      invoiceNumber: "SN-1",
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: "software",
-      ownAccountId: own,
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 1_000, tax: 190 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Softwarehaus Nord GmbH",
+        supplierUstId: "",
+        invoiceNumber: "SN-1",
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: "software",
+        ownAccountId: own,
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 1_000, tax: 190 }],
+      }),
+    );
     expect((await ansicht(id)).ownAccountId).toBe(own);
     // Die Auslesung (Mock) liefert „telefon“: das Konto der Elternkategorie „software“ passt nicht mehr
     await (await documents.queueExtraction(actor, [id], { first: true })).work;
@@ -197,11 +204,11 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
       exchangeRate: null as string | null,
       amounts: [{ taxRate: 1900 as const, net: 0, tax: 0, originalNet: 10_000, originalTax: 1_900 }],
     };
-    await documents.updateDocument(actor, id, input);
+    await documents.updateDocument(actor, id, mitKontierung(input));
     expect((await documents.getDocument(id))!.document).toMatchObject({ exchangeRate: "1.080000", exchangeRateSource: "ust_vorlaeufig" });
     // Ein eigener Kurs am zweiten Beleg bleibt
     const { id: own } = await documents.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, 78]), filename: "gh2.jpg" });
-    await documents.updateDocument(actor, own, { ...input, invoiceNumber: "GH-2", exchangeRate: "1,05" });
+    await documents.updateDocument(actor, own, mitKontierung({ ...input, invoiceNumber: "GH-2", exchangeRate: "1,05" }));
 
     await stammdaten.storeExchangeRates(actor, [{ currency: "USD", month: "2026-09", rate: "1.0812" }], "bmf");
     expect(await documents.applyPublishedRates(actor)).toBe(1);
@@ -297,17 +304,21 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
 
   it("merkt sich die Kategorie je Lieferant und bucht privat bezahlte Belege an Privateinlage", async () => {
     const first = await documents.uploadDocument(actor, { bytes: JPEG, filename: "a.jpg" });
-    await documents.updateDocument(actor, first.id, {
-      supplierName: "Telekom Deutschland GmbH",
-      supplierUstId: "DE123475223",
-      invoiceNumber: "MF-2026-09",
-      documentDate: "2026-09-29",
-      dueDate: null,
-      category: "internet",
-      payment: "privat",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 3857, tax: 733 }],
-    });
+    await documents.updateDocument(
+      actor,
+      first.id,
+      mitKontierung({
+        supplierName: "Telekom Deutschland GmbH",
+        supplierUstId: "DE123475223",
+        invoiceNumber: "MF-2026-09",
+        documentDate: "2026-09-29",
+        dueDate: null,
+        category: "internet",
+        payment: "privat",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 3857, tax: 733 }],
+      }),
+    );
     await documents.bookDocument(actor, first.id);
     const [counter] = await sql`select l.account from journal_lines l join journal_entries e on e.id = l.entry_id
       where e.source_id = ${first.id} and l.credit > 0`;
@@ -320,17 +331,21 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
   it("Kategorie je Lieferant: die häufigste, bei Gleichstand die zuletzt gebuchte, mit Anzahl", async () => {
     const book = async (n: number, category: "internet" | "telefon") => {
       const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, 40 + n]), filename: `t${n}.jpg` });
-      await documents.updateDocument(actor, id, {
-        supplierName: "Telekom Deutschland GmbH",
-        supplierUstId: "DE123475223",
-        invoiceNumber: `MF-${n}`,
-        documentDate: "2026-09-29",
-        dueDate: null,
-        category,
-        payment: "bank",
-        note: "",
-        amounts: [{ taxRate: 1900, net: 3857, tax: 733 }],
-      });
+      await documents.updateDocument(
+        actor,
+        id,
+        mitKontierung({
+          supplierName: "Telekom Deutschland GmbH",
+          supplierUstId: "DE123475223",
+          invoiceNumber: `MF-${n}`,
+          documentDate: "2026-09-29",
+          dueDate: null,
+          category,
+          payment: "bank",
+          note: "",
+          amounts: [{ taxRate: 1900, net: 3857, tax: 733 }],
+        }),
+      );
       await documents.bookDocument(actor, id);
     };
     await book(1, "internet");
@@ -394,7 +409,7 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
       exchangeRate: "1,0812",
       amounts: [{ taxRate: 1900 as const, net: 0, tax: 0, originalNet: 10_000, originalTax: 1_900 }],
     };
-    await documents.updateDocument(actor, id, input);
+    await documents.updateDocument(actor, id, mitKontierung(input));
     const converted = (await documents.getDocument(id))!;
     // 100,00 USD / 1,0812 = 92,49 €; 19,00 USD / 1,0812 = 17,57 €
     expect(converted.document).toMatchObject({ currency: "USD", exchangeRate: "1.081200", net: 9249, tax: 1757, gross: 11_006 });
@@ -423,7 +438,7 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
       exchangeRate: null,
       amounts: [{ taxRate: 1900 as const, net: 0, tax: 0, originalNet: 10_000, originalTax: 1_900 }],
     };
-    await documents.updateDocument(actor, id, input);
+    await documents.updateDocument(actor, id, mitKontierung(input));
     expect((await documents.getDocument(id))!.document).toMatchObject({ exchangeRate: null, exchangeRateSource: null, gross: 0 });
 
     // Das BMF veröffentlicht September: der wartende Beleg wird umgerechnet
@@ -440,14 +455,14 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
     expect(applied).toMatchObject({ exchangeRate: "1.081200", exchangeRateSource: "ust", exchangeRateDate: "2026-09-01", gross: 11_006 });
 
     // Unverändert übernommen folgt der Kurs dem Belegdatum
-    await documents.updateDocument(actor, id, { ...input, documentDate: "2026-10-02", exchangeRate: "1,0812" });
+    await documents.updateDocument(actor, id, mitKontierung({ ...input, documentDate: "2026-10-02", exchangeRate: "1,0812" }));
     expect((await documents.getDocument(id))!.document).toMatchObject({ exchangeRate: "1.100000", exchangeRateSource: "ust", exchangeRateDate: "2026-10-01" });
 
     // Eigener Kurs (z. B. aus der Bankabrechnung) bleibt; mit gestattetem Tageskurs als Tageskurs mit Datum
-    await documents.updateDocument(actor, id, { ...input, documentDate: "2026-10-02", exchangeRate: "1,0950" });
+    await documents.updateDocument(actor, id, mitKontierung({ ...input, documentDate: "2026-10-02", exchangeRate: "1,0950" }));
     expect((await documents.getDocument(id))!.document).toMatchObject({ exchangeRate: "1.095000", exchangeRateSource: "manuell", exchangeRateDate: null });
     await sql`update company set tageskurs = true`;
-    await documents.updateDocument(actor, id, { ...input, documentDate: "2026-10-02", exchangeRate: "1,0950", exchangeRateDate: "2026-10-05" });
+    await documents.updateDocument(actor, id, mitKontierung({ ...input, documentDate: "2026-10-02", exchangeRate: "1,0950", exchangeRateDate: "2026-10-05" }));
     expect((await documents.getDocument(id))!.document).toMatchObject({ exchangeRateSource: "tageskurs", exchangeRateDate: "2026-10-05" });
 
     // Gebucht ändert ein neuer Kurs nichts mehr
@@ -459,20 +474,24 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
 
   it("lehnt § 13b beim Wareneinkauf ab: Waren aus dem EU-Ausland sind ein innergemeinschaftlicher Erwerb, keine sonstige Leistung", async () => {
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, 41]), filename: "waren-eu.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Groothandel B.V.",
-      supplierUstId: "NL123456789B01",
-      invoiceNumber: "NL-2026-7",
-      documentDate: "2026-09-30",
-      dueDate: null,
-      category: "wareneinkauf",
-      payment: "bank",
-      note: "",
-      reverseCharge: "eu",
-      currency: "EUR",
-      exchangeRate: null,
-      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Groothandel B.V.",
+        supplierUstId: "NL123456789B01",
+        invoiceNumber: "NL-2026-7",
+        documentDate: "2026-09-30",
+        dueDate: null,
+        category: "wareneinkauf",
+        payment: "bank",
+        note: "",
+        reverseCharge: "eu",
+        currency: "EUR",
+        exchangeRate: null,
+        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      }),
+    );
     const doc = (await documents.getDocument(id))!;
     // § 13b Abs. 1 UStG gilt nur für sonstige Leistungen (Kz 46/47); Waren gehören in Kz 89/93 (§ 1a UStG)
     expect(documents.bookingIssues(doc.document, doc.amounts, today(), doc.positionen)).toContain("Bei Wareneinkäufen gilt § 13b nicht");
@@ -480,41 +499,49 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
 
   it("nennt bei § 13b und Anlagegut zuerst die Sache, dann den Paragrafen (#1253)", async () => {
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, 44]), filename: "anlage-13b.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Software Ltd.",
-      supplierUstId: "IE1234567T",
-      invoiceNumber: "IE-2026-1",
-      documentDate: "2026-09-30",
-      dueDate: null,
-      category: "anlage",
-      payment: "bank",
-      note: "",
-      reverseCharge: "eu",
-      currency: "EUR",
-      exchangeRate: null,
-      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Software Ltd.",
+        supplierUstId: "IE1234567T",
+        invoiceNumber: "IE-2026-1",
+        documentDate: "2026-09-30",
+        dueDate: null,
+        category: "anlage",
+        payment: "bank",
+        note: "",
+        reverseCharge: "eu",
+        currency: "EUR",
+        exchangeRate: null,
+        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      }),
+    );
     const doc = (await documents.getDocument(id))!;
     expect(documents.bookingIssues(doc.document, doc.amounts, today(), doc.positionen)).toContain("Bei Anlagegütern wird § 13b nicht unterstützt");
   });
 
   it("nennt das Feld eines Hinweises vor dem Buchen, auch wenn der Server das Buchen ablehnt (#1253)", async () => {
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, 43]), filename: "erwerb-kurz.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Papeterie Lyon SARL",
-      // Zu wenig Zeichen nach dem Länderkennzeichen (ustIdProblem in packages/core/src/zm.ts)
-      supplierUstId: "FR1234",
-      invoiceNumber: "FR-2026-3",
-      documentDate: "2026-09-30",
-      dueDate: null,
-      category: "buero",
-      payment: "bank",
-      note: "",
-      reverseCharge: "ig_erwerb",
-      currency: "EUR",
-      exchangeRate: null,
-      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Papeterie Lyon SARL",
+        // Zu wenig Zeichen nach dem Länderkennzeichen (ustIdProblem in packages/core/src/zm.ts)
+        supplierUstId: "FR1234",
+        invoiceNumber: "FR-2026-3",
+        documentDate: "2026-09-30",
+        dueDate: null,
+        category: "buero",
+        payment: "bank",
+        note: "",
+        reverseCharge: "ig_erwerb",
+        currency: "EUR",
+        exchangeRate: null,
+        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      }),
+    );
     const doc = (await documents.getDocument(id))!;
     expect(documents.bookingIssueList(doc.document, doc.amounts, today(), doc.positionen)).toEqual([
       { text: expect.stringMatching(/^Lieferant FR1234: nach dem Länderkennzeichen 5 bis 12/), feld: "supplierUstId" },
@@ -546,13 +573,17 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
         exchangeRate: null,
       };
       // Über die API oder ein altes Formular kommt eine abweichende Steuer; maßgeblich sind 19 % bzw. 7 % vom Netto
-      await documents.updateDocument(actor, id, {
-        ...input,
-        amounts: [
-          { taxRate: 1900, net: 20_000, tax: 0 },
-          { taxRate: 700, net: 10_000, tax: 999 },
-        ],
-      });
+      await documents.updateDocument(
+        actor,
+        id,
+        mitKontierung({
+          ...input,
+          amounts: [
+            { taxRate: 1900, net: 20_000, tax: 0 },
+            { taxRate: 700, net: 10_000, tax: 999 },
+          ],
+        }),
+      );
       const doc = (await documents.getDocument(id))!;
       expect(doc.amounts.map((a) => [a.taxRate, a.net, a.tax]).sort()).toEqual(
         [
@@ -574,20 +605,24 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
     const extraction = await import("./extraction.ts");
     await sql`insert into exchange_rates (currency, month, rate, source) values ('USD', '2026-09', 1.0812, 'bmf')`;
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, 9, 13]), filename: "aws-usd.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Amazon Web Services, Inc.",
-      supplierUstId: "",
-      invoiceNumber: "US-1",
-      documentDate: "2026-09-30",
-      dueDate: null,
-      category: "software",
-      payment: "bank",
-      note: "",
-      reverseCharge: "drittland",
-      currency: "USD",
-      exchangeRate: null,
-      amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 10_000, originalTax: 0 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Amazon Web Services, Inc.",
+        supplierUstId: "",
+        invoiceNumber: "US-1",
+        documentDate: "2026-09-30",
+        dueDate: null,
+        category: "software",
+        payment: "bank",
+        note: "",
+        reverseCharge: "drittland",
+        currency: "USD",
+        exchangeRate: null,
+        amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 10_000, originalTax: 0 }],
+      }),
+    );
     // Die Rechnung weist keine Steuer aus; neu ausgelesen bleibt der Beleg § 13b
     vi.mocked(extraction.extractDocument).mockResolvedValueOnce({
       extraction: { quelle: "test" } as unknown as import("./extraction.ts").Extraction,
@@ -657,60 +692,84 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
       note: "",
       reverseCharge: "eu" as const,
     };
-    await documents.updateDocument(actor, id, {
-      ...base,
-      currency: "USD",
-      exchangeRate: "1.0812",
-      amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 10_000, originalTax: 0 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        ...base,
+        currency: "USD",
+        exchangeRate: "1.0812",
+        amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 10_000, originalTax: 0 }],
+      }),
+    );
     const rc = (await documents.getDocument(id))!;
     // Bezahlt wird netto; die Steuer nach § 13b ist 19 % von 92,49 €
     expect(rc.document).toMatchObject({ net: 9249, tax: 1757, gross: 9249 });
 
     await expect(
-      documents.updateDocument(actor, id, {
-        ...base,
-        currency: "USD",
-        exchangeRate: "0",
-        amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 1, originalTax: 0 }],
-      }),
+      documents.updateDocument(
+        actor,
+        id,
+        mitKontierung({
+          ...base,
+          currency: "USD",
+          exchangeRate: "0",
+          amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 1, originalTax: 0 }],
+        }),
+      ),
     ).rejects.toThrow(/Umrechnungskurs ungültig/);
     // Winziger Kurs: der umgerechnete Euro-Betrag liegt über 2^53 Cent, also außerhalb der sicheren Zahlen (#2587)
     await expect(
-      documents.updateDocument(actor, id, {
-        ...base,
-        currency: "USD",
-        exchangeRate: "0,000001",
-        amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 10_000_000_000, originalTax: 0 }],
-      }),
+      documents.updateDocument(
+        actor,
+        id,
+        mitKontierung({
+          ...base,
+          currency: "USD",
+          exchangeRate: "0,000001",
+          amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 10_000_000_000, originalTax: 0 }],
+        }),
+      ),
     ).rejects.toMatchObject({ message: expect.stringMatching(/zu groß/), felder: ["exchangeRate"] });
     // 50 Mio. Yen als Originalbetrag passen in bigint; umgerechnet (1 EUR = 160 JPY) sind es 312.500 €
-    await documents.updateDocument(actor, id, {
-      ...base,
-      currency: "JPY",
-      exchangeRate: "160",
-      amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 5_000_000_000, originalTax: 0 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        ...base,
+        currency: "JPY",
+        exchangeRate: "160",
+        amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 5_000_000_000, originalTax: 0 }],
+      }),
+    );
     const yen = (await documents.getDocument(id))!;
     expect(yen.amounts.map((a) => [a.originalNet, a.net])).toEqual([[5_000_000_000, 31_250_000]]);
     // Winziger Betrag mit großem Kurs: umgerechnet 0,00 €, also nicht buchbar
-    await documents.updateDocument(actor, id, {
-      ...base,
-      currency: "USD",
-      exchangeRate: "1000",
-      amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 4, originalTax: 0 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        ...base,
+        currency: "USD",
+        exchangeRate: "1000",
+        amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 4, originalTax: 0 }],
+      }),
+    );
     const zero = (await documents.getDocument(id))!;
     expect(documents.bookingIssueList(zero.document, zero.amounts, today(), zero.positionen)).toEqual([
       { text: "Umgerechnet 0,00 €, bitte den Kurs prüfen", feld: "exchangeRate" },
     ]);
 
-    await documents.updateDocument(actor, id, {
-      ...base,
-      currency: "EUR",
-      exchangeRate: "1.0812",
-      amounts: [{ taxRate: 1900, net: 5000, tax: 950, originalNet: 10_000, originalTax: 0 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        ...base,
+        currency: "EUR",
+        exchangeRate: "1.0812",
+        amounts: [{ taxRate: 1900, net: 5000, tax: 950, originalNet: 10_000, originalTax: 0 }],
+      }),
+    );
     const euro = (await documents.getDocument(id))!;
     expect(euro.document).toMatchObject({ currency: "EUR", exchangeRate: null, net: 5000, gross: 5000 });
     expect(euro.amounts.map((a) => [a.originalNet, a.originalTax])).toEqual([[null, null]]);
@@ -744,17 +803,21 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
 
   it("verlangt Pflichtangaben und erlaubt Löschen ungebuchter Belege", async () => {
     const { id } = await documents.uploadDocument(actor, { bytes: JPEG, filename: "c.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "",
-      supplierUstId: "",
-      invoiceNumber: "",
-      documentDate: null,
-      dueDate: null,
-      category: null,
-      payment: "bank",
-      note: "",
-      amounts: [],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "",
+        supplierUstId: "",
+        invoiceNumber: "",
+        documentDate: null,
+        dueDate: null,
+        category: null,
+        payment: "bank",
+        note: "",
+        amounts: [],
+      }),
+    );
     await expect(documents.bookDocument(actor, id)).rejects.toThrow(/Lieferant fehlt, Belegdatum fehlt, Kategorie fehlt, Beträge fehlen/);
     await documents.deleteDocument(actor, id);
     expect(await documents.getDocument(id)).toBeNull();

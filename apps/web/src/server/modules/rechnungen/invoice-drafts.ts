@@ -28,6 +28,7 @@ import { lockInvoice } from "./advance-vat.ts";
 import { attachmentFiles, removeFiles, unusedFiles } from "./attachments.ts";
 import { bankverbindungFuerEntwurf } from "./beleg-bankverbindung.ts";
 import { draftRate, MAX_EURO_CENTS } from "./draft-rate.ts";
+import { assertDraftVersion, draftVersion } from "./draft-version.ts";
 import { effectivePriceMode, type DraftInput, type LineInput } from "./draft-schema.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { replacementQuote } from "./invoice-replacement.ts";
@@ -66,7 +67,7 @@ function lineRows(invoiceId: string, lines: LineInput[], lineNets: number[], wit
 }
 
 /**
- * Abzüge, die eine Korrektur aus der Schlussrechnung übernommen hat: Der Editor zeigt sie nur an, Haben behält sie beim
+ * Abzüge aus älteren Korrekturentwürfen einer Schlussrechnung: Der Editor zeigt sie nur an, Haben behält sie beim
  * Speichern. So bleiben sie wie in der Schlussrechnung außerhalb der Grundlage des Gesamtrabatts (discountBasis).
  */
 async function keptDeductions(tx: Tx, invoiceId: string): Promise<LineInput[]> {
@@ -200,11 +201,13 @@ export async function assertCustomer(tx: Tx, contactId: string | null | undefine
   if (problem) throw new InvoiceError(problem);
 }
 
+/** Mit dem Stand des Entwurfs (draft-version.ts), wie updateDraft */
 export async function createDraft(actor: string, input: DraftInput, extra: DraftExtra = {}) {
   return withActor(actor, async (tx) => {
     // Storno, Korrektur und der Lauf einer Vorlage übernehmen den Kunden; gewählt wird er nur bei einer neuen Rechnung
     if (!extra.correctsId && !extra.recurringId) await assertCustomer(tx, input.contactId);
-    return insertDraft(tx, input, extra);
+    const invoice = await insertDraft(tx, input, extra);
+    return { ...invoice, version: (await draftVersion(tx, "rechnung", invoice.id))! };
   });
 }
 
@@ -257,10 +260,15 @@ export async function lockDraft(tx: Tx, id: string): Promise<Invoice> {
   return invoice;
 }
 
-export async function updateDraft(actor: string, id: string, proposed: DraftInput) {
+/**
+ * Speichert den Entwurf; `version` ist sein neuer Stand, mit dem das Festschreiben ihn prüft. Mit `basis` nur, wenn der
+ * Entwurf noch auf diesem Stand ist (Speichern vor dem Festschreiben, draft-version.ts)
+ */
+export async function updateDraft(actor: string, id: string, proposed: DraftInput, basis?: string) {
   return withActor(actor, async (tx) => {
     const quoteIds = await lockQuotes(tx, await quotesTouching(tx, [id, proposed.replacesInvoiceId], [proposed.quoteId]));
     const draft = await lockDraft(tx, id);
+    await assertDraftVersion(tx, "rechnung", id, basis, (message) => new InvoiceError(message));
     const replacesInvoiceId = proposed.replacesInvoiceId === undefined ? draft.replacesInvoiceId : proposed.replacesInvoiceId;
     await assertQuotesLocked(tx, quoteIds, [id, replacesInvoiceId], [proposed.quoteId]);
     const quoteId = await lockDraftReferences(tx, { ...proposed, replacesInvoiceId }, id, draft.kind);
@@ -302,7 +310,7 @@ export async function updateDraft(actor: string, id: string, proposed: DraftInpu
     await storeLines(tx, updated!, lines, calculation, taxes);
     // Bezug oder Rechnungsart geändert: das bisherige und das neue Angebot neu bewerten
     await syncQuoteBilling(tx, quoteIds);
-    return updated!;
+    return { ...updated!, version: (await draftVersion(tx, "rechnung", id))! };
   });
 }
 

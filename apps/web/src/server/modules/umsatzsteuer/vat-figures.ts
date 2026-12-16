@@ -33,10 +33,12 @@ export interface RevenueSource {
   number: string;
   customer: string;
   treatment: TaxTreatment;
-  /** Befreiungsgrund der Rechnung, bei „steuerfrei“ die Quelle der Nummer in § 4 UStG für die Zeilen 46/47 der Erklärung */
+  /** Befreiungsgrund der Rechnung, bei „steuerfrei“ die Quelle der Nummer in § 4 UStG für die Jahreserklärung */
   exemptionReason?: string;
   /** Strukturierte Vorschrift bei direkt gebuchten steuerfreien Erlösen */
   exemptionProvision?: Section4Provision;
+  /** Ausdrückliche Antwort zur Hilfsumsatzfrage (§ 19 Abs. 2 UStG), auch bei der Aufhebung */
+  ancillary?: boolean | null;
   rate: number;
   base: Cents;
   tax: Cents;
@@ -182,6 +184,8 @@ export interface PreflightIssue {
   tone: "warn" | "info";
   text: string;
   link: "/bank" | "/belege" | "/rechnungen" | "/konten";
+  /** Nur bei `/belege`: Filter der Liste. Belege, die auf die Umbuchung warten, zeigt „Gebucht“, nicht „Zu prüfen“ (#2872) */
+  belegFilter?: "gebucht";
 }
 
 /** Vorprüfung vor dem Senden: was im Zeitraum noch offen ist und die Zahlen verfälschen könnte */
@@ -207,7 +211,7 @@ export async function preflight(period: VatPeriod, figures: VatFigures): Promise
     issues.push({ tone: "warn", text: `${offen.belege} ${offen.belege === 1 ? "Beleg ist" : "Belege sind"} noch nicht gebucht.`, link: "/belege" });
   }
   const wartend = await wartendeBelegeText(period);
-  if (wartend) issues.push({ tone: "warn", text: `${wartend} Gesendet wird erst danach.`, link: "/belege" });
+  if (wartend) issues.push({ tone: "warn", text: `${wartend} Gesendet wird erst danach.`, link: "/belege", belegFilter: "gebucht" });
   if (offen.rechnungsentwuerfe > 0) {
     const n = offen.rechnungsentwuerfe;
     issues.push({ tone: "info", text: `${n} ${n === 1 ? "Rechnungsentwurf" : "Rechnungsentwürfe"} mit Datum im Zeitraum.`, link: "/rechnungen" });

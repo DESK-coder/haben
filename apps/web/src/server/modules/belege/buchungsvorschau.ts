@@ -5,7 +5,7 @@ import { userMessage } from "../../errors.ts";
 import { kassenbestandProblem } from "../bank/index.ts";
 import { accountName, datumGesperrt, openBooks } from "../buchhaltung/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
-import { betraegeDerEingabe, positionenDerEingabe } from "./beleg-eingabe.ts";
+import { ABRECHNUNG_NUR_EURO, abrechnungAmounts, betraegeDerEingabe, positionenDerAbrechnung, positionenDerEingabe } from "./beleg-eingabe.ts";
 import { euroAmounts } from "./belegbetraege.ts";
 import { belegbuchungPlanen, belegBuchungstagIn, kostenstellenProblem, leistungNochNichtAusgefuehrt, totalsOf, wirksameVorsteuer } from "./belegbuchung.ts";
 import { zahlungGetrennt } from "./belegzahlung.ts";
@@ -57,26 +57,36 @@ export async function buchungsvorschau(id: string, input: DocumentInput): Promis
         if (!previous) return { problem: "Beleg nicht gefunden." };
         const {
           amounts: _amounts,
-          splits: _splits,
           positions: _positions,
           asset,
-          category: _category,
-          ownAccountId: _konto,
-          kost1Id: _kost1,
-          kost2Id: _kost2,
-          privateShare: _privat,
           averageTaxRate: _satz,
           lautBelegVerworfen: _verworfen,
           statedGross: _gesamt,
+          abrechnung: _abrechnungEingabe,
           ...fields
         } = parsed.data;
         const rate = await resolveRate(tx, parsed.data, previous, (await loadCompany(tx)).tageskurs);
-        const amounts = euroAmounts({ ...parsed.data, amounts: betraegeDerEingabe(parsed.data), exchangeRate: rate.exchangeRate });
-        const positionen = positionenDerEingabe(parsed.data, amounts).map((p, i) => ({ ...p, position: i + 1 }));
+        // Abrechnung über einen Zeitraum (#3005): Die Positionen sind die Aufstellung der Kosten des Zeitraums, gebucht
+        // wird die Differenz aus Aufwand und Zahlungen — dieselbe Rechnung wie beim Speichern (beleg-speichern.ts). Aus
+        // den Positionen gerechnet zeigte die Vorschau die Kostensumme, mit den schon bezahlten Abschlägen doppelt.
+        // Fehlt das Feld (ältere Masken), bleibt der gespeicherte Merker stehen.
+        const abrechnung = parsed.data.abrechnung === undefined ? previous.abrechnung : parsed.data.abrechnung;
+        if (abrechnung && parsed.data.currency !== "EUR") return { problem: ABRECHNUNG_NUR_EURO };
+        const kosten = abrechnung ? positionenDerAbrechnung(parsed.data) : null;
+        // Ohne Kostenpositionen trägt die Differenz aus den Betragszeilen: der Eingabe, sonst den gespeicherten des Belegs
+        const gegebeneBetraege =
+          abrechnung && (kosten?.length ?? 0) === 0 && parsed.data.amounts.length === 0
+            ? await tx.select().from(schema.documentAmounts).where(eq(schema.documentAmounts.documentId, id))
+            : parsed.data.amounts;
+        const amounts = abrechnung
+          ? abrechnungAmounts(kosten ?? [], abrechnung, gegebeneBetraege)
+          : euroAmounts({ ...parsed.data, amounts: betraegeDerEingabe(parsed.data), exchangeRate: rate.exchangeRate });
+        const positionen = (kosten ?? positionenDerEingabe(parsed.data, amounts)).map((p, i) => ({ ...p, position: i + 1 }));
         const doc = {
           ...previous,
           ...fields,
           ...rate,
+          abrechnung,
           asset: belegKategorie(positionen) === "anlage" ? (asset ?? null) : null,
           ...totalsOf(amounts, fields.reverseCharge),
         };

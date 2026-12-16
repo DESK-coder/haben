@@ -57,7 +57,8 @@ export async function postInvoice(
         description,
         sourceType: "invoice",
         sourceId: invoice.id,
-        lines: booking.lines,
+        // Die Forderung der EÜR bleibt gebucht. Kz 41 erhält ihre Basis aus dem Plan zur Schlusslieferung.
+        lines: invoice.igAdvanceOnDelivery ? booking.lines.map((line) => ({ ...line, taxCode: null })) : booking.lines,
       });
 }
 

@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 describe.skipIf(!testDatabaseUrl)("Zahlung und Gebühr eines Zahlungsdienstleisters zusammen zuordnen (Postgres)", () => {
   let bank: typeof import("./index.ts");
@@ -100,17 +101,21 @@ describe.skipIf(!testDatabaseUrl)("Zahlung und Gebühr eines Zahlungsdienstleist
     const { id } = await stripeKonto([`txn_1,2026-10-01 10:00:00,2026-10-08 00:00:00,eur,59.50,1.50,58.00,charge,Rechnung`]);
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 7]);
     const beleg = await documents.uploadDocument(actor, { bytes, filename: "stripe-gebuehren.jpg" });
-    await documents.updateDocument(actor, beleg.id, {
-      supplierName: "Stripe Payments Europe Ltd",
-      supplierUstId: "",
-      invoiceNumber: "STR-2026-10",
-      documentDate: "2026-10-31",
-      dueDate: null,
-      category: "geldverkehr",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 0, net: 150, tax: 0 }],
-    });
+    await documents.updateDocument(
+      actor,
+      beleg.id,
+      mitKontierung({
+        supplierName: "Stripe Payments Europe Ltd",
+        supplierUstId: "",
+        invoiceNumber: "STR-2026-10",
+        documentDate: "2026-10-31",
+        dueDate: null,
+        category: "geldverkehr",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 0, net: 150, tax: 0 }],
+      }),
+    );
     await documents.bookDocument(actor, beleg.id);
 
     await gebuehr.allocatePaymentWithFee(actor, {
@@ -133,17 +138,21 @@ describe.skipIf(!testDatabaseUrl)("Zahlung und Gebühr eines Zahlungsdienstleist
     const invoice = await finalInvoice(5_000);
     const { id } = await stripeKonto([`txn_1,2026-10-01 10:00:00,2026-10-08 00:00:00,eur,59.50,1.50,58.00,charge,Rechnung`]);
     const klein = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 8]), filename: "klein.jpg" });
-    await documents.updateDocument(actor, klein.id, {
-      supplierName: "Stripe Payments Europe Ltd",
-      supplierUstId: "",
-      invoiceNumber: "STR-KLEIN",
-      documentDate: "2026-10-31",
-      dueDate: null,
-      category: "geldverkehr",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 0, net: 100, tax: 0 }],
-    });
+    await documents.updateDocument(
+      actor,
+      klein.id,
+      mitKontierung({
+        supplierName: "Stripe Payments Europe Ltd",
+        supplierUstId: "",
+        invoiceNumber: "STR-KLEIN",
+        documentDate: "2026-10-31",
+        dueDate: null,
+        category: "geldverkehr",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 0, net: 100, tax: 0 }],
+      }),
+    );
     await documents.bookDocument(actor, klein.id);
 
     await expect(
@@ -173,17 +182,21 @@ describe.skipIf(!testDatabaseUrl)("Zahlung und Gebühr eines Zahlungsdienstleist
     const invoice = await finalInvoice(5_000);
     const { id } = await stripeKonto([`txn_1,2026-10-01 10:00:00,2026-10-08 00:00:00,eur,59.50,1.50,58.00,charge,Rechnung`]);
     const beleg = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9]), filename: "gebuehr-19.jpg" });
-    await documents.updateDocument(actor, beleg.id, {
-      supplierName: "Zahlungsdienst GmbH",
-      supplierUstId: "",
-      invoiceNumber: "ZD-2026-10",
-      documentDate: "2026-10-31",
-      dueDate: null,
-      category: "geldverkehr",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 126, tax: 24 }],
-    });
+    await documents.updateDocument(
+      actor,
+      beleg.id,
+      mitKontierung({
+        supplierName: "Zahlungsdienst GmbH",
+        supplierUstId: "",
+        invoiceNumber: "ZD-2026-10",
+        documentDate: "2026-10-31",
+        dueDate: null,
+        category: "geldverkehr",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 126, tax: 24 }],
+      }),
+    );
     await documents.bookDocument(actor, beleg.id);
 
     await gebuehr.allocatePaymentWithFee(actor, {
@@ -258,18 +271,22 @@ describe.skipIf(!testDatabaseUrl)("Zahlung und Gebühr eines Zahlungsdienstleist
   /** Gebührenrechnung von Stripe Payments Europe, § 13b (Leistung aus dem EU-Ausland), 19 %: 1,50 € netto, 0,29 € Steuer */
   async function gebuehrBeleg13b() {
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 13, 1]), filename: "stripe-13b.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Stripe Payments Europe Ltd",
-      supplierUstId: "IE3206488LH",
-      invoiceNumber: "STR-13B",
-      documentDate: "2026-10-31",
-      dueDate: null,
-      category: "geldverkehr",
-      payment: "bank",
-      note: "",
-      reverseCharge: "eu",
-      amounts: [{ taxRate: 1900, net: 150, tax: 29 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Stripe Payments Europe Ltd",
+        supplierUstId: "IE3206488LH",
+        invoiceNumber: "STR-13B",
+        documentDate: "2026-10-31",
+        dueDate: null,
+        category: "geldverkehr",
+        payment: "bank",
+        note: "",
+        reverseCharge: "eu",
+        amounts: [{ taxRate: 1900, net: 150, tax: 29 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }
@@ -300,17 +317,21 @@ describe.skipIf(!testDatabaseUrl)("Zahlung und Gebühr eines Zahlungsdienstleist
   it("ordnet die Zahlung auch einem Beleg zu, etwa einer Gutschrift des Lieferanten, und bucht die Gebühr mit", async () => {
     const { id } = await stripeKonto([`txn_1,2026-10-01 10:00:00,2026-10-08 00:00:00,eur,59.50,1.50,58.00,charge,Gutschrift`]);
     const gutschrift = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 14, 1]), filename: "gutschrift.jpg" });
-    await documents.updateDocument(actor, gutschrift.id, {
-      supplierName: "Lieferant GmbH",
-      supplierUstId: "",
-      invoiceNumber: "GS-1",
-      documentDate: "2026-10-01",
-      dueDate: null,
-      category: "sonstiges",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: -5_000, tax: -950 }],
-    });
+    await documents.updateDocument(
+      actor,
+      gutschrift.id,
+      mitKontierung({
+        supplierName: "Lieferant GmbH",
+        supplierUstId: "",
+        invoiceNumber: "GS-1",
+        documentDate: "2026-10-01",
+        dueDate: null,
+        category: "sonstiges",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: -5_000, tax: -950 }],
+      }),
+    );
     await documents.bookDocument(actor, gutschrift.id);
 
     await gebuehr.allocatePaymentWithFee(actor, {

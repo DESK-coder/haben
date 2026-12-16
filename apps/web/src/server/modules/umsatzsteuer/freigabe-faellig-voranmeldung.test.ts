@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Umbuchungen vom Zwischenkonto in ein späteres Jahr erst an ihrem Tag (#2201): Die Vorsteuer aus einem Leistungszeitraum
@@ -67,27 +68,28 @@ describe.skipIf(!testDatabaseUrl)("Fällige Freigaben: Öffnen der Voranmeldung,
   }
 
   /** Felder eines Eingangsbelegs über die Bank, 100,00 € netto zu 19 % */
-  const felder = (input: { datum: string; von: string; bis: string }, nummer: string): Eingabe => ({
-    supplierName: "Lizenzhaus Beispiel GmbH",
-    supplierUstId: "",
-    invoiceNumber: nummer,
-    documentDate: input.datum,
-    dueDate: null,
-    serviceFrom: input.von,
-    serviceTo: input.bis,
-    category: "edv",
-    payment: "bank",
-    note: "",
-    privateShare: 0,
-    amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-  });
+  const felder = (input: { datum: string; von: string; bis: string }, nummer: string): Eingabe =>
+    mitKontierung({
+      supplierName: "Lizenzhaus Beispiel GmbH",
+      supplierUstId: "",
+      invoiceNumber: nummer,
+      documentDate: input.datum,
+      dueDate: null,
+      serviceFrom: input.von,
+      serviceTo: input.bis,
+      category: "edv",
+      payment: "bank",
+      note: "",
+      privateShare: 0,
+      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+    });
 
   /** Gebuchter Eingangsbeleg über die Bank, 100,00 € netto zu 19 % */
   async function beleg(input: { datum: string; von: string; bis: string }) {
     lauf++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 94, lauf % 251, Math.floor(lauf / 251)]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `lizenz-${lauf}.jpg` });
-    await documents.updateDocument(actor, id, felder(input, `L-${lauf}`));
+    await documents.updateDocument(actor, id, mitKontierung(felder(input, `L-${lauf}`)));
     await documents.bookDocument(actor, id);
     return { id, nummer: `L-${lauf}` };
   }
@@ -132,6 +134,7 @@ describe.skipIf(!testDatabaseUrl)("Fällige Freigaben: Öffnen der Voranmeldung,
         tone: "info",
         text: "Ein Beleg wartet auf die Umbuchung vom Zwischenkonto an einem Tag in diesem Zeitraum; Haben bucht sie an diesem Tag, bis dahin fehlt ihre Steuer in den Kennzahlen.",
         link: "/belege",
+        belegFilter: "gebucht",
       },
     ]);
     // Andere Zeiträume und ein vergangener Zeitraum: kein Hinweis
@@ -180,7 +183,7 @@ describe.skipIf(!testDatabaseUrl)("Fällige Freigaben: Öffnen der Voranmeldung,
     const kaputt = async () => ({ gebucht: 0, fehler: ["Freigabe zu Beleg x: Testfehler"] });
     const meldungen = await umsatzsteuer.freigabenVorDerVoranmeldung("2027-02-10", kaputt);
     expect(meldungen).toEqual([
-      expect.objectContaining({ tone: "warn", link: "/belege", text: expect.stringMatching(/Testfehler.*fehlt in der Voranmeldung/) }),
+      expect.objectContaining({ tone: "warn", link: "/belege", belegFilter: "gebucht", text: expect.stringMatching(/Testfehler.*fehlt in der Voranmeldung/) }),
     ]);
   });
 
@@ -194,7 +197,7 @@ describe.skipIf(!testDatabaseUrl)("Fällige Freigaben: Öffnen der Voranmeldung,
 
     await cancellation.cancelDocument(actor, id, { reason: "Kleinunternehmer ab 2027" }, "2027-01-05");
     const neu = await cancellation.reenterDocument(actor, id);
-    await documents.updateDocument(actor, neu, { ...felder(lizenz, nummer), vorsteuerAnteil: 0 });
+    await documents.updateDocument(actor, neu, mitKontierung({ ...felder(lizenz, nummer), vorsteuerAnteil: 0 }));
     await documents.bookDocument(actor, neu);
 
     expect(await buchungenAb("2027-01-01")).toBe(0);

@@ -1,4 +1,4 @@
-import { euerAusZeilen, euerZuordnung, leereEuerAusJournal, type EuerHerkunft, type EuerKontoBetrag, type EuerKontoZeile } from "./journal-euer.ts";
+import { euerAusZeilen, istEuerSteueranteil, leereEuerAusJournal, type EuerHerkunft, type EuerKontoBetrag, type EuerKontoZeile } from "./journal-euer.ts";
 import type { JournalZeile } from "./journal-kennzahlen.ts";
 import { roundHalfAwayFromZero, type Cents } from "./money.ts";
 import type { Kontenrahmen } from "./posting.ts";
@@ -52,13 +52,16 @@ export function kontenAnteilig(
  * Steuer, das Übrige ist Netto, der Rest auf die größte Zeile. Für den Anteil einer Zahlung gegen das schon Erfasste
  * (wie settlementTaxShares) zieht der Aufrufer die bisherigen Anteile ab.
  */
-export function zahlungsStand(kontenrahmen: Kontenrahmen, zeilen: readonly EuerJournalZeile[], gesamt: Cents, bezahlt: Cents): Cents[] {
+export function zahlungsStand(
+  kontenrahmen: Kontenrahmen,
+  zeilen: readonly EuerJournalZeile[],
+  gesamt: Cents,
+  bezahlt: Cents,
+  herkunft: EuerHerkunft = "sonst",
+): Cents[] {
   if (gesamt === 0) return zeilen.map(() => 0);
   const anteil = (v: Cents) => roundHalfAwayFromZero((v * bezahlt) / gesamt);
-  const istSteuer = zeilen.map((z) => {
-    const zuordnung = euerZuordnung(kontenrahmen, z.account, "sonst", false, z.taxCode);
-    return zuordnung === "vereinnahmteUst" || zuordnung === "vorsteuer";
-  });
+  const istSteuer = zeilen.map((z) => istEuerSteueranteil(kontenrahmen, z, herkunft));
   const gruppe = (steuer: boolean) => zeilen.map((z, i) => ({ i, saldo: sollSaldo(z) })).filter((x) => istSteuer[x.i] === steuer);
   const steuer = gruppe(true);
   const netto = gruppe(false);

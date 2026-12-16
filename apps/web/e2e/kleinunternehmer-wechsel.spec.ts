@@ -1,7 +1,7 @@
 import { TAX_TREATMENTS } from "@haben/core";
 import { expect, type Page, test } from "@playwright/test";
 import { YEAR } from "./daten.ts";
-import { bestaetigen, CUSTOMERS, durchlaufSeite, einrichten, enterFreeText, kontaktAnlegen, kundeWaehlen } from "./einrichtung.ts";
+import { bestaetigen, CUSTOMERS, durchlaufSeite, einrichten, enterFreeText, kontaktAnlegen, kundeWaehlen, rechnungFestschreiben } from "./einrichtung.ts";
 import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { datei, formularOeffnen, fremdesPdf } from "./fremdrechnung-formular.ts";
 import { pickOption } from "./pick-option.ts";
@@ -11,7 +11,7 @@ import { gehe, warteAufSeite } from "./warten.ts";
 /**
  * Eigener Durchlauf zu #2014: Die Firma war Kleinunternehmer und ist seit dem 1. Januar regelbesteuert („Regelbesteuerung
  * ab“, #2772). Eine Rechnung über eine Leistung im Dezember des Vorjahres geht noch nach § 19 UStG (Abschn. 19.7 Abs. 1
- * UStAE), eine über eine Leistung im neuen Jahr nicht. Ausschalten geht nur in einer eigenen Firma ohne Buchungen.
+ * UStAE), eine über eine Leistung im neuen Jahr nicht. Die im Januar ausgestellte Rechnung wird vor dem Wechsel storniert (#2842).
  */
 test.describe.configure({ mode: "serial" });
 
@@ -34,14 +34,27 @@ test.afterAll(async () => {
 const KUNDE = `${CUSTOMERS[0]!.name} · ${CUSTOMERS[0]!.city}`;
 const WECHSEL = `${YEAR}-01-01`;
 
-test("Einrichtung als Kleinunternehmer, Regelbesteuerung ab 1. Januar", async () => {
-  await einrichten(page, true);
-  await kontaktAnlegen(page, CUSTOMERS[0]!);
+async function wechseln() {
   await gehe(page, "/einstellungen?bereich=firma");
   const firma = page.getByRole("form", { name: "Firmendaten" });
   await firma.getByLabel("Kleinunternehmer nach § 19 UStG").uncheck();
   await firma.getByLabel("Regelbesteuerung ab").fill(WECHSEL);
   await firma.getByRole("button", { name: "Speichern" }).click();
+}
+
+test("Regelbesteuerung ab 1. Januar erst nach dem Storno der Januarrechnung (#2842)", async () => {
+  await einrichten(page, true);
+  await kontaktAnlegen(page, CUSTOMERS[0]!);
+  await rechnungFestschreiben(page, { customer: KUNDE, date: WECHSEL, lines: [["Beratung Januar", "1", "200,00"]], gross: "200,00" });
+  const rechnung = new URL(page.url()).pathname;
+  await wechseln();
+  await expect(page.getByText(`Frühestens möglich ist der 02.01.${YEAR}.`, { exact: false })).toBeVisible();
+
+  await gehe(page, rechnung);
+  await page.getByRole("button", { name: "Stornieren", exact: true }).click();
+  await bestaetigen(page, "Stornieren");
+  await expect(page.getByRole("heading", { level: 1, name: /^Stornorechnung/ })).toBeVisible();
+  await wechseln();
   await expect(page.getByText("Firmendaten gespeichert.")).toBeVisible();
 });
 

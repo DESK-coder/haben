@@ -6,7 +6,9 @@ import type { ImportedTimeResult } from "../zeiten.ts";
 export interface PapierkramExportContact {
   name: string;
   art: "kunde" | "lieferant" | "beide" | "unbekannt";
-  nummer: string;
+  /** Die Nummer der Zeile in Kontakte.csv, je nach Kontaktart als Kunden-, Lieferantennummer oder beides */
+  kundennummer: string;
+  lieferantennummer: string;
   strasse: string;
   plz: string;
   ort: string;

@@ -9,7 +9,7 @@ import { lohnAbschlussHinweise } from "./abschluss-lohn.ts";
 
 /*
  * Jahresabschluss einer GmbH oder UG: Bilanz und GuV der Kleinstkapitalgesellschaft (abschluss in @haben/core) und das
- * Abschließen des Jahres. Abgeschlossen nimmt das Jahr keine Buchung mehr an (Trigger in drizzle/0098).
+ * Abschließen des Jahres. Die Datenbank sperrt das Jahr (0098) und prüft die Buchungen gegen ihre Dokumente (0501).
  */
 
 export class AbschlussError extends UserError {}
@@ -80,8 +80,8 @@ export function reportIssues(
 async function closingStatus(year: number, q: Db | Tx): Promise<JahresabschlussStatus | null> {
   const [closing] = await q.select().from(schema.yearClosings).where(eq(schema.yearClosings.year, year));
   if (!closing) return null;
-  const [now] = await q.execute<{ entries: number; digest: string }>(sql`select entries, digest from haben_year_digest(${year})`);
-  return { closedAt: closing.closedAt, entries: closing.entries, intact: now?.entries === closing.entries && now?.digest === closing.digest };
+  const [now] = await q.execute<{ entries: number; digest: string | null }>(sql`select entries, digest from haben_year_digest(${year})`);
+  return { closedAt: closing.closedAt, entries: closing.entries, intact: now?.entries === closing.entries && now.digest === closing.digest };
 }
 
 async function ledgerReport(year: number, kontenrahmen: Parameters<typeof accountName>[0], q: Db | Tx = db) {

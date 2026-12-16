@@ -17,7 +17,7 @@ PayPal, Stripe, Shopify Payments, eBay, Etsy, Amazon, SumUp, Google Play oder de
 | Etsy | Monatliche Abrechnungen | [Zahlungsverlauf über die API](#etsy-zahlungsverlauf-über-die-api) |
 | Amazon | Settlement Report im Format V2 im Seller Central | [über die SP-API](#amazon-abrechnungen-über-die-sp-api) |
 | Google Play, App Store | – | [Finanzberichte](#google-play-und-app-store) |
-| SumUp, **Anderer Zahlungsdienstleister** | kein Import, die Einrichtung legt nur das Konto an | – |
+| SumUp, **Anderer Zahlungsdienstleister** | kein Import, die Einrichtung legt nur das Konto an; Umsätze [von Hand](bank-von-hand.md) | – |
 
 ## Konto anlegen und importieren
 
@@ -26,7 +26,7 @@ PayPal, Stripe, Shopify Payments, eBay, Etsy, Amazon, SumUp, Google Play oder de
     - Das Konto hat keine IBAN, aber ein eigenes Verrechnungskonto: SKR03 1361 bis 1369, SKR04 1461 bis 1469, je Dienstleister eine Nummer.
     - Im Feld **Sachkonto** wählst du stattdessen ein Bank-Sachkonto (SKR03 1201 bis 1288, SKR04 1801 bis 1888), wenn deine Steuerberatung das Guthaben wie ein Bankkonto führt; ob das passt, klärst du mit ihr. Wie bei Bankkonten lässt es sich unter **Name und Zweck** bis zur ersten Buchung ändern ([Sachkonto](bank.md#sachkonto)).
 3. **Datei:** Der Schritt sagt, wo der Export beim Anbieter liegt (siehe Tabelle oben). Haben legt das Konto an und importiert die gewählten Dateien; **Nur Konto anlegen, Datei später** legt es ohne Datei an.
-4. Neue Exporte importierst du unter **Bank** über **⋯ › Datei importieren** auf der Karte des Kontos.
+4. Neue Exporte importierst du unter **Bank** über **⋯ › Datei importieren** auf der Karte des Kontos. Ohne Export und ohne Abruf trägst du die Umsätze über **⋯ › Umsatz eintragen …** [von Hand](bank-von-hand.md) ein.
 
 Ein Export geht nur in das Konto desselben Anbieters, nicht in ein Bankkonto und nicht in ein Konto, das Haben über die API abruft; Amazon nimmt beides an. Ein Konto „Anderer Zahlungsdienstleister“ nimmt jeden Export an, außer einer Amazon-Abrechnung.
 
@@ -216,6 +216,8 @@ Statt der Monatsabrechnung kann Haben den Zahlungsverlauf von Etsy Payments selb
 
 Danach steht in der Karte „Verbunden mit“ und der Name des Shops. Gibt es noch kein Etsy-Konto, legt Haben eines mit dem Namen „Etsy“ an.
 
+Zwischen zwei Abrufen meldet die Karte des Kontos [auf der Bankseite](bank.md#konten-und-verbindungen) kein „Veraltet“: Der Stand ist der letzte Abruf ohne Fehler, und die Frist ist der gewählte Rhythmus plus sieben Tage (stündlich und täglich 8, wöchentlich 14, monatlich 38 Tage). Schlägt der Abruf fehl, steht dort „Fehlgeschlagen“, und **Zur Verbindung** führt zur Karte **Etsy Payments** unter **Einstellungen › Bank**.
+
 **Trennen** hebt die Verbindung auf und behält den Schlüssel, **Zugang entfernen** löscht beides.
 
 **Was im Konto ankommt:**
@@ -278,6 +280,8 @@ Amazon schaltet eine Autorisierung ab, wenn sie länger als 365 Tage weder genut
 Haben prüft den Zugang beim Speichern und nennt, wenn Amazon ihn ablehnt oder die Rolle fehlt. Leer gelassene Felder behalten den gespeicherten Wert. Übernommen werden Abrechnungen in Euro, GBP, PLN und SEK (Amazon.co.uk, .pl, .se, umgerechnet wie oben); andere Währungen meldet Haben als Fremdwährung.
 
 **Automatischer Abruf:** Im Abschnitt **Amazon-Abrechnungen** stellst du ein, ob Haben **täglich** (Vorgabe), **wöchentlich** oder **alle 14 Tage** nachsieht, und ab welcher Stunde. Der Zeitplan ist nach dem Einrichten **aus**; erst **Zeitplan aktiv** schaltet ihn ein. Amazon erzeugt die Reports selbst; anfordern lässt sich keiner. Der Abschnitt zeigt letzten und nächsten Abruf sowie den letzten Fehler.
+
+Bei eingeschaltetem Zeitplan meldet die Karte des Kontos [auf der Bankseite](bank.md#konten-und-verbindungen) kein „Veraltet“, bis das Intervall plus sieben Tage ohne gelungene Prüfung vergangen sind (täglich 8, wöchentlich 14, alle 14 Tage 21 Tage); eine Prüfung ohne neue Abrechnung zählt mit, ein Fehler nicht. Bei ausgeschaltetem Zeitplan gilt die Frist von sieben Tagen, und **Zur Verbindung** führt hierher.
 
 **Was ein Abruf tut:**
 

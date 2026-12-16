@@ -3,6 +3,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 function dkbCsv(rows: string[][]) {
   const header = `"Girokonto";"DE12 1203 0000 1234 5678 90"\n""\n`;
@@ -99,17 +100,21 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldungszeitraum (Postgres)", () => {
   async function bookedDocument(date: string, net: number, tax: number) {
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, net % 256, tax % 256, 2]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: "b.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Hetzner Online GmbH",
-      supplierUstId: "",
-      invoiceNumber: `R${net}`,
-      documentDate: date,
-      dueDate: null,
-      category: "edv",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net, tax }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Hetzner Online GmbH",
+        supplierUstId: "",
+        invoiceNumber: `R${net}`,
+        documentDate: date,
+        dueDate: null,
+        category: "edv",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net, tax }],
+      }),
+    );
     await documents.bookDocument(actor, id);
   }
 

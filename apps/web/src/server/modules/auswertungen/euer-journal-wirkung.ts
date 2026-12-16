@@ -46,17 +46,10 @@ const herkunftVon = (b: Buchung, ziel: Ziel | undefined, anlageDarlehen: Readonl
   if (b.sourceType === "import" && b.zeilen.reduce((saldo, z) => saldo + (istImportGeldkonto(b.kontenrahmen, z.account) ? z.debit - z.credit : 0), 0) !== 0)
     return "importZahlung";
   if (b.sourceType === "allocation" && ziel?.kategorie === "kartenCashback") return "kartenCashback";
-  return b.sourceType === "pauschaleArbeitszimmer"
-    ? "pauschaleArbeitszimmer"
-    : b.sourceType === "pauschale"
-      ? "pauschale"
-      : b.sourceType === "asset" || b.sourceType === "fahrzeug"
-        ? "asset"
-        : b.sourceType === "document" && anlagen.has(b.sourceId)
-          ? "anlage"
-          : ziel?.loanId && anlageDarlehen.has(ziel.loanId)
-            ? "darlehenAnlagevermoegen"
-            : "sonst";
+  if (b.sourceType === "pauschaleArbeitszimmer" || b.sourceType === "pauschale") return b.sourceType;
+  if (b.sourceType === "asset" || b.sourceType === "fahrzeug") return "asset";
+  if (b.sourceType === "document" && anlagen.has(b.sourceId)) return "anlage";
+  return ziel?.loanId && anlageDarlehen.has(ziel.loanId) ? "darlehenAnlagevermoegen" : "sonst";
 };
 
 /**
@@ -111,9 +104,15 @@ const alsZeilen = (zeilen: Zeile[], anteil: number[]): Zeile[] =>
 
 /** Summiert die Wirkung `von` in `nach`, bei einer aufgehobenen Zuordnung mit umgekehrtem Vorzeichen */
 export function dazu(nach: EuerAusJournal, von: EuerAusJournal, vorzeichen: 1 | -1 = 1) {
+  if (von.importHinweise) {
+    nach.importHinweise ??= new Map();
+    for (const [text, key] of von.importHinweise) nach.importHinweise.set(text, key);
+  }
   for (const [key, betrag] of Object.entries(von.zeilen) as [keyof EuerAusJournal["zeilen"], number][])
     nach.zeilen[key] = (nach.zeilen[key] ?? 0) + vorzeichen * betrag;
   if (von.anlagenverkauf) nach.anlagenverkauf = (nach.anlagenverkauf ?? 0) + vorzeichen * von.anlagenverkauf;
+  if (von.importEuUst) nach.importEuUst = (nach.importEuUst ?? 0) + vorzeichen * von.importEuUst;
+  if (von.importKuAbzuege) nach.importKuAbzuege = (nach.importKuAbzuege ?? 0) + vorzeichen * von.importKuAbzuege;
   nach.bewirtungNichtAbziehbar += vorzeichen * von.bewirtungNichtAbziehbar;
   nach.geschenkeNichtAbziehbar += vorzeichen * von.geschenkeNichtAbziehbar;
   nach.gewerbesteuerNichtAbziehbar += vorzeichen * von.gewerbesteuerNichtAbziehbar;
@@ -202,7 +201,6 @@ export async function wirkung(l: EuerLauf, b: Buchung): Promise<EuerAusJournal> 
   const kr = b.kontenrahmen;
   const kleinunternehmer = l.kuMonate[Number(b.date.slice(5, 7)) - 1];
   const ziel = l.zielVon.get(b.sourceId);
-  const herkunft = herkunftVon(b, ziel, l.anlageDarlehen, l.anlagen);
   const ausgeglichen = offen(b);
   const hatOffenenPosten = b.zeilen.some((z) => offenerPosten(kr, z));
   const importAnteil = l.importiert.get(b.id);
@@ -217,6 +215,8 @@ export async function wirkung(l: EuerLauf, b: Buchung): Promise<EuerAusJournal> 
   // Umbuchung der Steuersalden auf die Verrechnungskonten, etwa im Abschluss der Kanzlei (#2647): Es fließt kein Geld
   // (§ 11 EStG). Hier und nicht in euerAusZeilen: Der Anteil einer Zahlung an einer Verbindlichkeit auf 1780 sähe genauso aus.
   if (istUstVerrechnung(kr, b.zeilen) && !istUstAufrechnung(kr, b.zeilen)) return summe;
+  // Der bestätigte Zahlungsbezug gilt auch über Geldtransit oder ein Privatkonto für beide Seiten der Steuerumbuchung.
+  const herkunft = importAnteil ? "importZahlung" : herkunftVon(b, ziel, l.anlageDarlehen, l.anlagen);
   // Eigene Zeilen der Buchung (Kursdifferenz, Umbuchung der Umsatzsteuer, die sich aufhebt) nach ihren Konten
   const eigene = zwischenkontoAlsVorsteuer(kr, ohneVorgetrageneUst(b));
   const umkehr = b.sourceType === "allocation" && b.reversesId !== null;
@@ -240,8 +240,7 @@ export async function wirkung(l: EuerLauf, b: Buchung): Promise<EuerAusJournal> 
     umkehr ? -1 : 1,
   );
   if (importAnteil) {
-    // Der Anteil an einer importierten Buchung auf Ziel (euer-import.ts)
-    euerAusZeilen(importAnteil.kontenrahmen, alsZeilen(importAnteil.zeilen, importAnteil.anteil), "sonst", summe, kleinunternehmer, l.nachKontoart);
+    euerAusZeilen(importAnteil.kontenrahmen, alsZeilen(importAnteil.zeilen, importAnteil.anteil), herkunft, summe, kleinunternehmer, l.nachKontoart);
     return summe;
   }
   if (!hatOffenenPosten || ausgeglichen === 0) return summe;

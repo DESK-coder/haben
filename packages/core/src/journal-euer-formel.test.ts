@@ -42,6 +42,10 @@ describe.each(["SKR03", "SKR04"] as Kontenrahmen[])("Konten der DATEV-Formel (%s
     }
   });
 
+  it("Debitoren und Kreditoren aus einem Import zählen wie Forderungen und Verbindlichkeiten (#2777)", () => {
+    for (const konto of ["10001", "20001", "40001", "69999", "70001", "80001", "99999"]) expect(datevFormelKonto(kr, konto), konto).toBe(true);
+  });
+
   it("Bank, Kasse, Privat, Anlagen, Darlehen und Saldenvortrag zählen nicht", () => {
     const konten = [
       a.bank,

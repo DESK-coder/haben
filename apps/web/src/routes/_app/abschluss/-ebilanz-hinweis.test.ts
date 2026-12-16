@@ -17,6 +17,7 @@ vi.mock("../../../server/functions/abschluss.ts", () => ({
   nimmAbschlussVermerkZurueckFn: {},
 }));
 vi.mock("../../../server/functions/gesellschafterbeschluss.ts", () => ({ erstelleBeschlussFn: {}, unterschreibeBeschlussFn: {} }));
+vi.mock("../../../lib/heute.ts", () => ({ useHeute: () => "2027-03-01" }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: () => async () => ({}) }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options, useLoaderData: () => state.data }),
@@ -47,7 +48,6 @@ const ebilanz = (year: number, issues: NonNullable<Kapitalgesellschaft["ebilanz"
 /** Wie `getJahresabschluss` für eine GmbH: leere Bilanz, Steuern und Hinterlegung wie im ersten Jahr ohne Angaben */
 const gmbh = (year: number, rechtsform: "gmbh" | "ug", status: Kapitalgesellschaft["status"]): Kapitalgesellschaft => ({
   year,
-  today: `${year + 2}-03-01`,
   rechtsform,
   kapitalgesellschaft: true,
   bilanzierend: true,
@@ -74,6 +74,16 @@ const seite = (daten: Daten) => {
 };
 const mit = (daten: Kapitalgesellschaft, ueberschreiben: Partial<Kapitalgesellschaft> = {}): Daten => ({ ...daten, ...ueberschreiben });
 
+it("verweist bei nicht bestätigtem Abschluss auf das Änderungsprotokoll, auch wenn nur ein Siegeldokument fehlt", () => {
+  const html = seite(
+    mit(gmbh(2025, "gmbh", { ...abgeschlossen, intact: false }), {
+      beschluss: { vorlagen: [], gesellschafter: "", ort: "Hamburg", hinweis: null },
+    }),
+  );
+  expect(html.match(/Haben kann den Jahresabschluss nicht bestätigen\./g)).toHaveLength(2);
+  expect(html).toContain("Prüfe das Änderungsprotokoll");
+});
+
 describe("Jahresabschluss: Hinweis bei fehlendem ERiC", () => {
   it("zeigt ohne ERiC, dass die E-Bilanz nichts ans Finanzamt schickt", () => {
     expect(seite(gmbh(2025, "gmbh", null))).toContain(HINWEIS);
@@ -91,7 +101,6 @@ describe("Jahresabschluss: Hinweis bei fehlendem ERiC", () => {
     const { elster } = gmbh(2025, "gmbh", null);
     const html = seite({
       year: 2025,
-      today: "2026-03-01",
       rechtsform: "einzelunternehmen",
       kapitalgesellschaft: false,
       bilanzierend: false,

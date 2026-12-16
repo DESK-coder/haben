@@ -4,7 +4,7 @@ import { periodReported } from "../buchhaltung/index.ts";
 import { documentOwnAccountProblems } from "../eigene-konten/index.ts";
 import { contactRoleProblem, loadCompany } from "../stammdaten/index.ts";
 import { confirmationOnSave } from "./average-rate-confirmation-save.ts";
-import { betraegeDerEingabe, positionenDerEingabe } from "./beleg-eingabe.ts";
+import { ABRECHNUNG_NUR_EURO, abrechnungAmounts, betraegeDerEingabe, positionenDerAbrechnung, positionenDerEingabe } from "./beleg-eingabe.ts";
 import { pruefeBelegKostenstellen } from "./beleg-kostenstellen.ts";
 import { documentInputSchema, type DocumentInput } from "./beleg-schema.ts";
 import { euroAmounts } from "./belegbetraege.ts";
@@ -15,7 +15,7 @@ import type { Document } from "./documents.ts";
 import { ohneKeinBelegHinweis } from "./kein-beleg.ts";
 import { resolveRate } from "./kurs.ts";
 import { ohneVerworfeneSaetze } from "./laut-beleg.ts";
-import { belegKategorie, einzigePosition, loadPositionen, schreibePositionen } from "./positionen.ts";
+import { belegKategorie, loadPositionen, schreibePositionen } from "./positionen.ts";
 
 /** Liest den Beleg mit Zeilensperre (for update) zum Ändern, Buchen oder Löschen; einen gebuchten lehnt es ab */
 export async function lockOpen(tx: Tx, id: string): Promise<Document> {
@@ -34,17 +34,29 @@ export async function updateDocumentIn(tx: Tx, id: string, input: DocumentInput)
     const problem = await contactRoleProblem(tx, parsed.supplierContactId, "lieferant", "Lieferant nicht gefunden.");
     if (problem) throw new DocumentError(problem);
   }
-  // Eigene Sachkonten (#270): am Beleg (bisheriges Formular) oder je Position, passend zur Kategorie; ein archiviertes nur,
-  // wenn schon gewählt
+  // Eigene Sachkonten (#270) je Position, passend zur Kategorie; ein archiviertes nur, wenn schon gewählt
   const bisherigePositionen = await loadPositionen(id, tx);
-  const beleg = parsed.splits.length > 0 || parsed.positions.length > 0 ? { ownAccountId: null, category: null } : parsed;
-  const bisher = { beleg: einzigePosition(bisherigePositionen)?.ownAccountId ?? null, zeilen: bisherigePositionen.map((p) => p.ownAccountId) };
-  const [kontoProblem] = await documentOwnAccountProblems(tx, beleg, [...parsed.splits, ...parsed.positions], bisher);
+  const bisher = bisherigePositionen.map((p) => p.ownAccountId);
+  const [kontoProblem] = await documentOwnAccountProblems(tx, parsed.positions, bisher);
   if (kontoProblem) throw new DocumentError(kontoProblem);
   const rate = await resolveRate(tx, parsed, previous, (await loadCompany(tx)).tageskurs);
-  // Positionen (#1975): Beträge je Satz folgen aus ihnen; im bisherigen Formular aus Kategorie und Privatanteil daneben
-  const amounts = euroAmounts({ ...parsed, amounts: betraegeDerEingabe(parsed), exchangeRate: rate.exchangeRate });
-  const positionen = positionenDerEingabe(parsed, amounts);
+  // Abrechnung über einen Zeitraum (#3005): Die Positionen bleiben die Aufstellung der Kosten, gebucht wird die Differenz aus
+  // Aufwand und Zahlungen — sonst zählten die Abschläge doppelt. Die Aufteilung der Differenz auf die Steuersätze folgt dem
+  // Verhältnis der Kostenpositionen; für die Positionen selbst gilt keine Steuer aus den Beträgen, die sind die Differenz.
+  // Fehlt das Feld (ältere Masken), bleibt der gespeicherte Merker stehen (#3005)
+  const abrechnung = parsed.abrechnung === undefined ? previous.abrechnung : parsed.abrechnung;
+  if (abrechnung && parsed.currency !== "EUR") throw new DocumentError(ABRECHNUNG_NUR_EURO);
+  const kosten = abrechnung ? positionenDerAbrechnung(parsed) : null;
+  // Ohne Kostenpositionen trägt die Differenz aus den Betragszeilen: der Eingabe, sonst den gespeicherten des Belegs
+  const gegebeneBetraege =
+    abrechnung && (kosten?.length ?? 0) === 0 && parsed.amounts.length === 0
+      ? await tx.select().from(schema.documentAmounts).where(eq(schema.documentAmounts.documentId, id))
+      : parsed.amounts;
+  // Positionen (#1975): Beträge je Satz folgen aus ihnen
+  const amounts = abrechnung
+    ? abrechnungAmounts(kosten ?? [], abrechnung, gegebeneBetraege)
+    : euroAmounts({ ...parsed, amounts: betraegeDerEingabe(parsed), exchangeRate: rate.exchangeRate });
+  const positionen = kosten ?? positionenDerEingabe(parsed, amounts);
   await pruefeBelegKostenstellen(tx, positionen, bisherigePositionen);
   const category = belegKategorie(positionen);
   if (parsed.erstattetBezahltes) {
@@ -58,20 +70,7 @@ export async function updateDocumentIn(tx: Tx, id: string, input: DocumentInput)
     }
   }
   await schreibePositionen(tx, id, positionen);
-  const {
-    amounts: _amounts,
-    splits: _splits,
-    positions: _positions,
-    asset,
-    category: _category,
-    ownAccountId: _konto,
-    kost1Id: _kost1,
-    kost2Id: _kost2,
-    privateShare: _privat,
-    averageTaxRate,
-    lautBelegVerworfen,
-    ...fields
-  } = parsed;
+  const { amounts: _amounts, positions: _positions, asset, averageTaxRate, lautBelegVerworfen, abrechnung: _abrechnungEingabe, ...fields } = parsed;
   const nextState = { ...fields, applies: fields.averageTaxRateApplies, forRate: averageTaxRate, rates: amounts.map((a) => a.taxRate) };
   const averageTaxRateApplies = await confirmationOnSave(tx, previous, nextState);
   await tx
@@ -83,6 +82,8 @@ export async function updateDocumentIn(tx: Tx, id: string, input: DocumentInput)
       status: "neu",
       gbrPartnerNumber: null,
       wartendVon: null,
+      // Der Merker der Abrechnung bleibt stehen, wenn die Maske das Feld nicht mitschickt (#3005)
+      abrechnung,
       // Kontierung und Privatanteil stehen nur in den Positionen (#1975)
       category: null,
       ownAccountId: null,

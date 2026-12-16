@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /**
  * Zahlungsstand in der Belegliste (#2187): Gebuchte Belege über das Geschäftskonto zeigen „Bezahlt“, „Teilbezahlt“ oder
@@ -37,17 +38,21 @@ describe.skipIf(!testDatabaseUrl)("Belegliste mit Zahlungsstand (Postgres, #2187
     sequence++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, sequence % 256, 43]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `beleg-${sequence}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName,
-      supplierUstId: "",
-      invoiceNumber: `Z-${sequence}`,
-      documentDate: "2026-09-15",
-      dueDate,
-      category: "software",
-      payment,
-      note: "",
-      amounts: [{ taxRate: 1900, net, tax: Math.round(net * 0.19) }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName,
+        supplierUstId: "",
+        invoiceNumber: `Z-${sequence}`,
+        documentDate: "2026-09-15",
+        dueDate,
+        category: "software",
+        payment,
+        note: "",
+        amounts: [{ taxRate: 1900, net, tax: Math.round(net * 0.19) }],
+      }),
+    );
     if (buchen) await documents.bookDocument(actor, id);
     return id;
   }

@@ -553,7 +553,7 @@ test("Belegliste: hat der gewählte Chip keine Belege, setzt „Filter zurückse
     await expect(liste).toContainText("Noch kein Beleg gebucht.");
     await expect(page.getByRole("search", { name: "Belege filtern" }).getByRole("status")).toHaveText("0 von 1 Beleg");
     await liste.getByRole("link", { name: "Filter zurücksetzen" }).click();
-    await expect(page).not.toHaveURL(/status=/);
+    await expect(page).toHaveURL(/status=alle/);
     await expect(page).toHaveURL(/sort=lieferant&dir=auf/);
     await expect(liste.locator("a.table-row.document-cols")).toHaveText([/Chipwerk Leer/]);
   } finally {

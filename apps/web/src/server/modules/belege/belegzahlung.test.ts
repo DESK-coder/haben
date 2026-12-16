@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Bar oder privat bezahlte Belege mit § 13b im Monat der Entstehung (#2147): Der Beleg wird zum Tag gebucht, an dem die
@@ -48,23 +49,27 @@ describe.skipIf(!testDatabaseUrl)("§ 13b bar oder privat bezahlt: Beleg zum Tag
     lauf++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 95, lauf % 251, Math.floor(lauf / 251)]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `bz-${lauf}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Beispiel Cloud Ltd.",
-      supplierUstId: input.rc === "ig_erwerb" ? "ATU12345675" : "",
-      invoiceNumber: `BZ-${lauf}`,
-      documentDate: input.datum,
-      dueDate: null,
-      serviceFrom: input.von ?? "2026-10-01",
-      serviceTo: input.bis === undefined ? "2026-10-31" : input.bis,
-      category: input.rc === "ig_erwerb" ? "wareneinkauf" : "software",
-      payment: input.payment,
-      note: "",
-      reverseCharge: input.rc ?? "eu",
-      currency: "EUR",
-      exchangeRate: null,
-      // Die Steuer nach § 13b rechnet Haben beim Speichern selbst aus Netto und Satz
-      amounts: [{ taxRate: 1900, net: input.netto ?? 100_000, tax: 0 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Beispiel Cloud Ltd.",
+        supplierUstId: input.rc === "ig_erwerb" ? "ATU12345675" : "",
+        invoiceNumber: `BZ-${lauf}`,
+        documentDate: input.datum,
+        dueDate: null,
+        serviceFrom: input.von ?? "2026-10-01",
+        serviceTo: input.bis === undefined ? "2026-10-31" : input.bis,
+        category: input.rc === "ig_erwerb" ? "wareneinkauf" : "software",
+        payment: input.payment,
+        note: "",
+        reverseCharge: input.rc ?? "eu",
+        currency: "EUR",
+        exchangeRate: null,
+        // Die Steuer nach § 13b rechnet Haben beim Speichern selbst aus Netto und Satz
+        amounts: [{ taxRate: 1900, net: input.netto ?? 100_000, tax: 0 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }
@@ -165,23 +170,27 @@ describe.skipIf(!testDatabaseUrl)("§ 13b bar oder privat bezahlt: Beleg zum Tag
     lauf++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 96, lauf % 251, Math.floor(lauf / 251)]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `bz-${lauf}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Beispiel Cloud Ltd.",
-      supplierUstId: "",
-      invoiceNumber: `BZ-${lauf}`,
-      documentDate: "2026-11-03",
-      dueDate: null,
-      serviceFrom: "2026-10-01",
-      serviceTo: "2026-10-31",
-      category: "software",
-      payment: "privat",
-      note: "",
-      privateShare: 30,
-      reverseCharge: "eu",
-      currency: "EUR",
-      exchangeRate: null,
-      amounts: [{ taxRate: 1900, net: 100_000, tax: 0 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Beispiel Cloud Ltd.",
+        supplierUstId: "",
+        invoiceNumber: `BZ-${lauf}`,
+        documentDate: "2026-11-03",
+        dueDate: null,
+        serviceFrom: "2026-10-01",
+        serviceTo: "2026-10-31",
+        category: "software",
+        payment: "privat",
+        note: "",
+        privateShare: 30,
+        reverseCharge: "eu",
+        currency: "EUR",
+        exchangeRate: null,
+        amounts: [{ taxRate: 1900, net: 100_000, tax: 0 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     expect(await software(2026)).toBe(70_000);
     await ohneAbweichung(2026);

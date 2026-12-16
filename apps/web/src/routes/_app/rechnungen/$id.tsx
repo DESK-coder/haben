@@ -29,42 +29,25 @@ function InvoicePage() {
           // nach dem Speichern mit den gespeicherten Werten neu aufsetzen, auch in derselben Sekunde (#1804)
           key={invoice.updatedAt.toISOString()}
           action={draftAction}
-          id={invoice.id}
+          kontext={data.kontext}
+          entwurf={{
+            id: invoice.id,
+            version: data.version,
+            issues: data.issues,
+            corrects: data.corrects,
+            replaces: data.replaces,
+            correctionBasis: data.correctionBasis,
+          }}
           kind={invoice.kind}
           initial={draftInitial(data, invoice)}
-          contacts={data.contacts}
-          seller={data.company}
-          sellerIssues={data.sellerIssues}
-          letterIssues={data.letterIssues}
-          issues={data.issues}
-          numberCounters={data.numberCounters}
-          numberRunning={data.numberRunning}
-          numberPerCustomer={data.numberPerCustomer}
-          numberFormat={data.numberFormat}
-          lastFinalized={data.lastFinalized}
-          corrects={data.corrects}
-          replaces={data.replaces}
-          bundesland={data.bundesland}
-          kleinunternehmer={data.kleinunternehmer}
-          kleinunternehmerStand={data.kleinunternehmerStand}
-          companySkonto={data.companySkonto}
-          mandates={data.mandates}
-          contactPersons={data.contactPersons}
-          bankverbindungen={data.bankverbindungen}
-          standardIban={data.standardIban}
-          articles={data.articles}
-          units={data.units}
-          textBlocks={data.textBlocks}
-          abschlaege={data.abschlaege}
-          quotes={data.quotes}
-          tageskurs={data.tageskurs}
           rateInfo={
             invoice.exchangeRate ? describeExchangeRate(invoice.currency, invoice.exchangeRate, invoice.exchangeRateSource, invoice.exchangeRateDate) : null
           }
-          attachments={(aufklappen) => <InvoiceAttachments ownerId={invoice.id} attachments={data.attachments} editable aufklappen={aufklappen} />}
-          // Korrektur einer Schlussrechnung: Ihre Abzüge bleiben fest und außerhalb der Grundlage des Gesamtrabatts
+          attachments={(aufklappen, stand) => (
+            <InvoiceAttachments ownerId={invoice.id} attachments={data.attachments} editable aufklappen={aufklappen} stand={stand} />
+          )}
+          // Bei älteren Korrekturentwürfen bleiben übernommene Abzüge außerhalb der Grundlage des Gesamtrabatts
           keptDeductions={keptDeductions(data, invoice)}
-          correctionBasis={data.correctionBasis}
         />
         <Leistungsnachweis data={data} />
       </>
@@ -114,7 +97,7 @@ function draftInitial(data: Detail, invoice: Detail["invoice"]): InvoiceEditorPr
     deducts: [
       ...new Set([
         ...data.lines.flatMap((line) => (line.deductionOf ? [line.deductionOf] : [])),
-        ...(invoice.variant === "schluss" && invoice.quoteId ? data.abschlaege.filter((a) => a.quoteId === invoice.quoteId).map((a) => a.id) : []),
+        ...(invoice.variant === "schluss" && invoice.quoteId ? data.kontext.abschlaege.filter((a) => a.quoteId === invoice.quoteId).map((a) => a.id) : []),
       ]),
     ],
     quoteId: invoice.quoteId,
@@ -145,7 +128,7 @@ function draftInitial(data: Detail, invoice: Detail["invoice"]): InvoiceEditorPr
   };
 }
 
-/** Feste Abzüge einer Korrektur einer Schlussrechnung; nur dort, sonst leer */
+/** Nur ältere Korrekturentwürfe einer Schlussrechnung haben feste Abzüge */
 function keptDeductions(data: Detail, invoice: Detail["invoice"]): InvoiceEditorProps["keptDeductions"] {
   return invoice.kind === "rechnung"
     ? []

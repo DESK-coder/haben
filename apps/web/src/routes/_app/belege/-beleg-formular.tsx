@@ -96,9 +96,9 @@ export function DocumentForm({
         facts={[
           ...(f.supplierName.trim() ? [{ label: "Lieferant", value: f.supplierName.trim() }] : []),
           ...(f.documentDate ? [{ label: "Belegdatum", value: formatDate(f.documentDate) }] : []),
-          ...(f.gross === null
+          ...(f.belegBetrag === null
             ? []
-            : [{ label: "Betrag", value: f.foreign ? `${formatDecimal(f.gross)} ${f.currencyCode}` : formatEuro(f.gross), strong: true }]),
+            : [{ label: "Betrag", value: f.foreign ? `${formatDecimal(f.belegBetrag)} ${f.currencyCode}` : formatEuro(f.belegBetrag), strong: true }]),
         ]}
         // Gibt es noch einen offenen Beleg, ist „Buchen und weiter“ die Hauptaktion, „Buchen“ bleibt auf dem Beleg (#1975)
         confirmLabel={aktionen.weiterMoeglich ? "Buchen und weiter" : "Buchen"}

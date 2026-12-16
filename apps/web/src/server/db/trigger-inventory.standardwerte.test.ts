@@ -6,10 +6,8 @@ import { setupTestDb, testDatabaseUrl } from "../test-db.ts";
 import { checkTriggerIntegrity, readTriggerInventory } from "./trigger-inventory.ts";
 
 /*
- * Standardwerte im Sollbestand (#1580): An einem älteren Siegel erwartet haben_integrity_problems in später angelegten
- * Spalten NULL oder den Standardwert aus dem Katalog (0310_siegel_unabgedeckte_spalten.sql). Wer den Standardwert per
- * DDL nachzieht, fällt dort nicht auf. Der Sollbestand nennt deshalb die Standardwerte aller Tabellen, die in ein
- * Siegel eingehen, und die Prüfung vergleicht sie mit dem Katalog.
+ * Standardwerte im Sollbestand (#1580): Der Sollbestand nennt die Standardwerte aller Tabellen, die in ein Siegel
+ * eingehen. Die Prüfung gleicht sie mit dem Katalog ab, auch wenn jemand die Dokumentfunktionen verändert hat.
  */
 describe.skipIf(!testDatabaseUrl)("Standardwerte versiegelter Tabellen im Sollbestand (Postgres, #1580)", () => {
   let sql: postgres.Sql;
@@ -77,12 +75,18 @@ describe.skipIf(!testDatabaseUrl)("Standardwerte versiegelter Tabellen im Sollbe
     });
   });
 
-  it("nimmt die Tabellen aus dem Sollbestand, nicht aus haben_seal_columns der geprüften Instanz", async () => {
+  it("nimmt die Tabellen aus dem Sollbestand, auch wenn keine Dokumentfunktion mehr die Voranmeldungen liest", async () => {
     await rolledBack(async (tx) => {
-      await tx.execute(query`create or replace function public.haben_seal_columns(tbl text) returns jsonb language sql as $$ select '{}'::jsonb $$`);
+      await tx.execute(
+        query`create or replace function public.haben_doc_vat_returns_0(rid uuid) returns jsonb language sql begin atomic select '{}'::jsonb; end`,
+      );
+      await tx.execute(
+        query`create or replace function public.haben_doc_vat_returns_1(rid uuid) returns jsonb language sql begin atomic select '{}'::jsonb; end`,
+      );
       await tx.execute(query`alter table public.vat_returns alter column kz41 set default 500000`);
       expect((await checkTriggerIntegrity(tx)).problems).toEqual([
-        befund("Funktionen", "Funktion public.haben_seal_columns(tbl text) wurde verändert"),
+        befund("Funktionen", "Funktion public.haben_doc_vat_returns_0(rid uuid) wurde verändert"),
+        befund("Funktionen", "Funktion public.haben_doc_vat_returns_1(rid uuid) wurde verändert"),
         befund("vat_returns", "Standardwert von vat_returns.kz41 wurde verändert"),
       ]);
     });

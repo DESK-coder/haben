@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Direkte Links zwischen Buchung und Bankumsatz (#1855): Die Buchung einer Bankzuordnung kennt ihren Umsatz (Journal
@@ -123,20 +124,24 @@ describe.skipIf(!testDatabaseUrl)("Verweise zwischen Buchung, Rechnung und Banku
   async function belegMitFreigabe() {
     await sql`update company set journal_ab = 2026`;
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 18, 55]), filename: "strom.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Stadtwerke Beispiel GmbH",
-      supplierUstId: "",
-      invoiceNumber: "B-1855",
-      documentDate: "2026-11-20",
-      dueDate: null,
-      serviceFrom: "2026-11-15",
-      serviceTo: "2026-12-14",
-      category: "edv",
-      payment: "bank",
-      note: "",
-      privateShare: 0,
-      amounts: [{ taxRate: 1900, net: 3_240, tax: 616 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Stadtwerke Beispiel GmbH",
+        supplierUstId: "",
+        invoiceNumber: "B-1855",
+        documentDate: "2026-11-20",
+        dueDate: null,
+        serviceFrom: "2026-11-15",
+        serviceTo: "2026-12-14",
+        category: "edv",
+        payment: "bank",
+        note: "",
+        privateShare: 0,
+        amounts: [{ taxRate: 1900, net: 3_240, tax: 616 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

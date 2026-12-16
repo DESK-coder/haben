@@ -1,6 +1,7 @@
 import { classifyTurnover, type Section4Provision } from "./gesamtumsatz.ts";
 import { kontoImBuchungsjahr } from "./kontenaenderungen.ts";
 import { taxIncluded, type BasisPoints, type Cents } from "./money.ts";
+import { LAND_DE } from "./laenderpaket.ts";
 import { outgoingTaxIssues } from "./outgoing-tax-policy.ts";
 import {
   ACCOUNT_NAMES,
@@ -158,7 +159,9 @@ function direkteBefreiungFehler({ exemption, ancillary, steuersatz }: KategorieA
   const classification = { kind: "section4", provision: exemption, ancillary: ancillary ?? null } as const;
   if (classifyTurnover({ ...classification, ancillary: false }).decision === "unknown") return "Bitte die Befreiungsvorschrift vollständig angeben.";
   if (classifyTurnover(classification).decision === "unknown") return "Bitte angeben, ob ein Hilfsumsatz vorliegt.";
-  return outgoingTaxIssues("steuerfrei", { exemption, ancillary: ancillary ?? null, foreignPlace: null, assetDisposal: false }, kleinunternehmer)[0] ?? null;
+  // Ohne Leistungsort vergleicht outgoingTaxIssues nichts mit dem Inland
+  const details = { exemption, ancillary: ancillary ?? null, foreignPlace: null, assetDisposal: false };
+  return outgoingTaxIssues("steuerfrei", details, kleinunternehmer, LAND_DE.inland)[0] ?? null;
 }
 
 /** Was eine Direktbuchung auf eine Kategorie verhindert; null = buchbar. kleinunternehmer: Stand am Tag der Zahlung */

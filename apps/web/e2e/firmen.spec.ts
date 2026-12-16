@@ -118,7 +118,7 @@ test("ein Klick auf einen Menüpunkt unter der offenen Liste führt dorthin und 
   await knopf().click();
   await expect(auswahl()).toBeVisible();
   await nav().getByRole("link", { name: "Belege", exact: true }).click();
-  await expect(page).toHaveURL(/\/belege$/);
+  await expect(page).toHaveURL(/\/belege\?status=(pruefen|alle)$/);
   await expect(auswahl()).toHaveCount(0);
 
   // Am Handy im Menü ebenso, mit dem Finger
@@ -129,7 +129,7 @@ test("ein Klick auf einen Menüpunkt unter der offenen Liste führt dorthin und 
   await knopf(handy).tap();
   await expect(auswahl(handy)).toBeVisible();
   await nav(handy).getByRole("link", { name: "Belege", exact: true }).tap();
-  await expect(handy).toHaveURL(/\/belege$/);
+  await expect(handy).toHaveURL(/\/belege(\?.*)?$/);
   await context.close();
 });
 

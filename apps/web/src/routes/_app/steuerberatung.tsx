@@ -65,8 +65,8 @@ function Aenderungen({ data }: { data: Data["aenderungen"] }) {
     );
   }
   const rows = [
-    { n: data.neueBelege, text: "neue Belege", to: "/belege" as const },
-    { n: data.gebuchteBelege, text: "Belege gebucht", to: "/belege" as const },
+    { n: data.neueBelege, text: "neue Belege", to: "/belege" as const, search: { status: "pruefen" as const } },
+    { n: data.gebuchteBelege, text: "Belege gebucht", to: "/belege" as const, search: { status: "gebucht" as const } },
     { n: data.rechnungen, text: "Rechnungen festgeschrieben", to: "/rechnungen" as const },
     { n: data.buchungen, text: "Buchungen im Journal", to: "/buchungen" as const },
   ];
@@ -96,9 +96,15 @@ function Aenderungen({ data }: { data: Data["aenderungen"] }) {
             .filter((row) => row.n > 0)
             .map((row) => (
               <li key={row.text}>
-                <Link to={row.to}>
-                  {row.n} {row.text}
-                </Link>
+                {row.to === "/belege" ? (
+                  <Link to="/belege" search={row.search}>
+                    {row.n} {row.text}
+                  </Link>
+                ) : (
+                  <Link to={row.to}>
+                    {row.n} {row.text}
+                  </Link>
+                )}
               </li>
             ))}
         </ul>

@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Unabhängiges TDD-Review zu #1847 (PR #2426): Randfälle der Sammelbestätigung auf Zahlungsdienstleister-Konten.
@@ -38,18 +39,22 @@ describe.skipIf(!testDatabaseUrl)("Sammelbestätigung Zahlungsdienstleister: Rev
     folge++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, folge % 256, 41]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `gutschrift-${folge}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Codewerk Lizenzen GmbH",
-      supplierUstId: "",
-      invoiceNumber: `GS-2026-${folge}`,
-      documentDate: date,
-      dueDate: null,
-      category: "software",
-      payment: "bank",
-      note: "",
-      erstattetBezahltes: true,
-      amounts: [{ taxRate: 1900, net, tax }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Codewerk Lizenzen GmbH",
+        supplierUstId: "",
+        invoiceNumber: `GS-2026-${folge}`,
+        documentDate: date,
+        dueDate: null,
+        category: "software",
+        payment: "bank",
+        note: "",
+        erstattetBezahltes: true,
+        amounts: [{ taxRate: 1900, net, tax }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

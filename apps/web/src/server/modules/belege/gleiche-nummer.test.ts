@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 // Hinweis auf eine mögliche Dublette (#1314, #1378): derselbe Lieferant, dieselbe Rechnungsnummer
 describe.skipIf(!testDatabaseUrl)("Belege mit gleicher Rechnungsnummer desselben Lieferanten (Postgres, #1314)", () => {
@@ -46,20 +47,24 @@ describe.skipIf(!testDatabaseUrl)("Belege mit gleicher Rechnungsnummer desselben
     fileSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, fileSeq % 256, Math.floor(fileSeq / 256), 41]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `beleg-${fileSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: lieferant,
-      supplierUstId: ustId,
-      invoiceNumber: nummer,
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: "buero",
-      payment: "bank",
-      note: "",
-      privateShare: 0,
-      reverseCharge: null,
-      asset: null,
-      amounts: [{ taxRate: 1900, net: netto, tax: Math.round(netto * 0.19) }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: lieferant,
+        supplierUstId: ustId,
+        invoiceNumber: nummer,
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: "buero",
+        payment: "bank",
+        note: "",
+        privateShare: 0,
+        reverseCharge: null,
+        asset: null,
+        amounts: [{ taxRate: 1900, net: netto, tax: Math.round(netto * 0.19) }],
+      }),
+    );
     if (contactId) await sql`update documents set supplier_contact_id = ${contactId} where id = ${id}`;
     if (buchen) await documents.bookDocument(actor, id);
     return pruefling(id);

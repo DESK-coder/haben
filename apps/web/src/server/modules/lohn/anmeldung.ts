@@ -13,7 +13,7 @@ import {
   type LstaZeitraum,
 } from "@haben/core";
 import { buildLStAXml, LSTA_JAHRE, LSTA_JAHRE_TEXT, lstaAusfuellliste, type ElsterClient, type ElsterResult } from "@haben/elster";
-import { and, asc, desc, eq, gte, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
@@ -126,7 +126,7 @@ export async function lstaOverview(zeitraum: LstaZeitraum, today: string, q: Db 
     q
       .select({ id: schema.payslips.id })
       .from(schema.payslips)
-      .where(and(isNull(schema.payslips.lockedAt), gte(schema.payslips.zahltag, start), lt(schema.payslips.zahltag, end))),
+      .where(and(isNull(schema.payslips.lockedAt), ne(schema.payslips.stufe, "C"), gte(schema.payslips.zahltag, start), lt(schema.payslips.zahltag, end))),
   ]);
   const issues: LstaIssue[] = [];
   const firma = companyIssueSentences(company);

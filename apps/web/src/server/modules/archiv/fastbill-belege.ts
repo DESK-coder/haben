@@ -173,13 +173,13 @@ export async function uploadFastbillReceipts(actor: string, zip: Uint8Array): Pr
       result.invalid.push(path);
       continue;
     }
-    const sha256 = await storeFile(file);
-    await withActor(actor, (tx) =>
-      tx
+    await withActor(actor, async (tx) => {
+      const sha256 = await storeFile(file, tx);
+      await tx
         .update(schema.fastbillReceipts)
         .set({ status: "datei", sha256, filename: path.slice("belege/".length), mimeType: kind.mimeType, size: file.byteLength, updatedAt: new Date() })
-        .where(eq(schema.fastbillReceipts.expenseId, id)),
-    );
+        .where(eq(schema.fastbillReceipts.expenseId, id));
+    });
     result.accepted += 1;
   }
   return result;

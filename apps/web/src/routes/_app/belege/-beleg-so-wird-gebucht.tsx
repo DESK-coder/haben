@@ -7,6 +7,7 @@ import { formatDate } from "../../../lib/format.ts";
 import { previewDocumentBooking } from "../../../server/functions/documents.ts";
 import { documentInput, saetzeOhnePosition } from "./-beleg-pruefung.ts";
 import { ohnePositionFehler } from "./-beleg-satz-vom-beleg.ts";
+import { RUNDUNG_MINDESTNUTZUNG } from "./-beleg-vorsteuer.ts";
 import type { Detail } from "./-beleg-vorschau.tsx";
 import type { DocumentFormState } from "./-beleg-zustand.ts";
 
@@ -14,7 +15,7 @@ import type { DocumentFormState } from "./-beleg-zustand.ts";
  * „So wird gebucht“ (#1975): unter den Positionen, zugeklappt wie „Zum Überweisen“. Aufgeklappt rechnet der Server aus dem
  * Stand des Formulars die Buchungen, mit denen Haben den Beleg buchen würde (buchungsvorschau.ts), und rechnet nach jeder
  * Änderung neu; gespeichert wird dabei nichts. Lässt sich so nicht buchen, steht der Grund da, auch der, den nur das
- * Formular kennt (ein Satz laut Beleg ohne Position).
+ * Formular kennt (ein Satz ohne Position oder ein beim Runden verlorener Privatanteil über 90 %).
  */
 
 type Ergebnis = Awaited<ReturnType<typeof previewDocumentBooking>>;
@@ -39,9 +40,15 @@ export function SoWirdGebucht({ f, data, aufgeklappt }: { f: DocumentFormState; 
   const eingabe = JSON.stringify(documentInput(f, f, f));
   const lauf = useRef(0);
   const id = data.document.id;
+  // Der Server bekommt nur Positionen und gerundete Beträge. Diese beiden Gründe kennt nur das Formular.
+  const formularFehler = f.rundungsfehler?.size
+    ? RUNDUNG_MINDESTNUTZUNG
+    : saetzeOhnePosition(f, Boolean(f.reverseCharge))
+        .map((satz) => ohnePositionFehler(satz, f.steuerLautBeleg[satz]))
+        .find((fehler) => fehler !== null);
 
   useEffect(() => {
-    if (!offen) return;
+    if (!offen || formularFehler) return;
     const nummer = ++lauf.current;
     const warten = setTimeout(() => {
       vorschau({ data: { id, document: JSON.parse(eingabe) } })
@@ -60,19 +67,15 @@ export function SoWirdGebucht({ f, data, aufgeklappt }: { f: DocumentFormState; 
       // Eine Antwort, die nach einer neuen Eingabe oder nach dem Zuklappen kommt, schreibt nichts mehr
       lauf.current++;
     };
-  }, [offen, eingabe, id, vorschau]);
+  }, [offen, formularFehler, eingabe, id, vorschau]);
 
-  // Ein Satz laut Beleg ohne Position hält das Buchen im Formular an; der Server bucht nur, was zu Positionen gehört
-  const ohnePosition = saetzeOhnePosition(f, Boolean(f.reverseCharge))
-    .map((satz) => ohnePositionFehler(satz, f.steuerLautBeleg[satz]))
-    .find((fehler) => fehler !== null);
-  const veraltet = stand !== null && stand.fuer !== eingabe;
+  const veraltet = !formularFehler && stand !== null && stand.fuer !== eingabe;
   const ergebnis = stand?.ergebnis ?? null;
   return (
     <EinklappAbschnitt id="so-wird-gebucht" titel="So wird gebucht" offen={offen} onOffen={setOffen} ebene={2}>
       <div className="so-wird-gebucht-inhalt" aria-busy={veraltet || undefined}>
-        {ohnePosition ? (
-          <p>{ohnePosition}</p>
+        {formularFehler ? (
+          <p>{formularFehler}</p>
         ) : ausgefallen ? (
           <p className="muted">Die Vorschau lässt sich gerade nicht rechnen. Speichern und Buchen gehen trotzdem.</p>
         ) : ergebnis === null ? (
@@ -90,14 +93,14 @@ export function SoWirdGebucht({ f, data, aufgeklappt }: { f: DocumentFormState; 
       </div>
       {/* Kurz angesagt, nicht jede Zelle der Tabelle: nur wenn sich Grund oder Zahl der Zeilen ändert (WCAG 4.1.3) */}
       <span className="visually-hidden" role="status">
-        {offen ? ansage(ohnePosition, ausgefallen, ergebnis) : ""}
+        {offen ? ansage(formularFehler, ausgefallen, ergebnis) : ""}
       </span>
     </EinklappAbschnitt>
   );
 }
 
-function ansage(ohnePosition: string | undefined, ausgefallen: boolean, ergebnis: Ergebnis | null): string {
-  if (ohnePosition) return ohnePosition;
+function ansage(formularFehler: string | undefined, ausgefallen: boolean, ergebnis: Ergebnis | null): string {
+  if (formularFehler) return formularFehler;
   if (ausgefallen || ergebnis === null) return "";
   if ("problem" in ergebnis) return ergebnis.problem;
   const zeilen = ergebnis.buchungen.reduce((n, b) => n + b.zeilen.length, 0);

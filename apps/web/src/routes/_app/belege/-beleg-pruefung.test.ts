@@ -61,7 +61,8 @@ describe("Belegformular mit Positionen (#1975)", () => {
   it("schickt Positionen, Gesamt laut Beleg und keine Kategorie am Beleg", () => {
     const z = zeilen("45,90");
     const input = documentInput(felder, z, documentFigures(felder, z, data, false));
-    expect(input).toMatchObject({ category: null, ownAccountId: null, privateShare: 0, statedGross: 4_590 });
+    expect(input).toMatchObject({ statedGross: 4_590 });
+    for (const feld of ["category", "ownAccountId", "privateShare", "splits"]) expect(input).not.toHaveProperty(feld);
     expect(input.positions.map((p) => [p.category, p.net])).toEqual([
       ["telefon", 2_940],
       [null, 832],

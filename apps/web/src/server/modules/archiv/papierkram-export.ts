@@ -2,6 +2,7 @@ import {
   PapierkramExportError,
   papierkramExportSummary,
   readPapierkramExport,
+  papierkramContactNameKey,
   type PapierkramExportContact,
   type PapierkramExportPreview,
   type PapierkramExportVoucher,
@@ -17,6 +18,7 @@ import { insertContact, type ContactInput } from "../stammdaten/index.ts";
 import { addArchiveFile, MAX_ARCHIVE_SIZE } from "./archive.ts";
 import { attachVoucherFiles, storeLegacyVoucher, type LegacyKnownPayment, type LegacyOriginalFile } from "./legacy-store.ts";
 import { importArticles, importBankTransactions, importDunnings, importOrders, importTimes } from "./papierkram-export-daten.ts";
+import { importCrossYearPayments, insertPapierkramPayments, orphanWarningCount, warningsAfterCrossYear } from "./papierkram-export-zahlungen.ts";
 import { finish, latestImportFor, refreshImportRuns, runningUploadsFor } from "./umzug-lauf.ts";
 import { progressMessage } from "./umzug-gemeinsam.ts";
 
@@ -105,9 +107,24 @@ export async function startPapierkramExportImport(actor: string, bytes: Uint8Arr
     await importOrders(actor, importId, preview.orders, contactIds, progress);
     await importDunnings(actor, importId, preview.dunnings, contactIds, progress);
     await importBankTransactions(actor, importId, preview.bankTransactions, progress);
+    const crossYear = await importCrossYearPayments(actor, importId, preview.paymentRows, preview.vouchers);
+    if (progress.papierkramExport && (crossYear.attached > 0 || crossYear.unmatched !== orphanWarningCount(preview.warnings))) {
+      progress.papierkramExport = {
+        ...progress.papierkramExport,
+        warnings: warningsAfterCrossYear(preview.warnings, crossYear.unmatched),
+      };
+    }
     progress.phase = "fertig";
     await finish(importId, progress, "fertig", null);
-    return { id: importId, ...pkSummary(preview), imported: progress.imported, skipped: progress.skipped, files: progress.files };
+    const summary = pkSummary(preview);
+    return {
+      id: importId,
+      ...summary,
+      warnings: progress.papierkramExport?.warnings ?? summary.warnings,
+      imported: progress.imported,
+      skipped: progress.skipped,
+      files: progress.files,
+    };
   } catch (error) {
     const message = progressMessage(error);
     await finish(importId, progress, "fehler", message);
@@ -142,10 +159,14 @@ async function importContacts(
   progress: LexofficeImportProgress,
 ): Promise<Map<string, string>> {
   const ids = new Map<string, string>();
+  // Trägt ein Name nach dem Zusammenlegen noch mehrere Kontakte, sind es verschiedene: Dann zählt die Nummer, der Name
+  // nur für eine Zeile ohne Nummer und nur unter Kontakten ohne Nummer (#3024)
+  const names = contacts.map((contact) => papierkramContactNameKey(contact.name));
+  const repeated = new Set(names.filter((name, index) => names.indexOf(name) !== index));
   await withActor(actor, async (tx) => {
     for (const contact of contacts) {
       if (!contact.name) continue;
-      const existing = await findContact(tx, contact);
+      const existing = await findContact(tx, contact, repeated.has(papierkramContactNameKey(contact.name)) ? "ohne-nummer" : "jeder");
       if (existing) {
         progress.contactsLinked += 1;
         remember(ids, contact, existing);
@@ -157,11 +178,8 @@ async function importContacts(
         remember(ids, contact, created.id);
       } catch (error) {
         // Ungültige Stammdaten einer Zeile sollen den Rest nicht stoppen; Verknüpfung läuft über den Namen.
-        progress.failed.push({
-          lexofficeId: `contact/${contact.nummer || contact.name}`,
-          number: contact.nummer || contact.name,
-          message: progressMessage(error),
-        });
+        const number = contact.kundennummer || contact.lieferantennummer || contact.name;
+        progress.failed.push({ lexofficeId: `contact/${number}`, number, message: progressMessage(error) });
       }
     }
   });
@@ -169,9 +187,18 @@ async function importContacts(
   return ids;
 }
 
+/**
+ * Rechnungen, Angebote, Lieferscheine und Mahnungen nennen die Kundennummer; eine gleichlautende Lieferantennummer
+ * gehört einem anderen Kontakt. Bei gleichnamigen Kontakten gilt der Name für den ersten Kunden der Datei, für Belege
+ * (`name:lieferant:`) für den ersten Lieferanten.
+ */
 function remember(ids: Map<string, string>, contact: PapierkramExportContact, id: string) {
-  if (contact.nummer) ids.set(contact.nummer, id);
-  ids.set(`name:${contact.name.toLowerCase()}`, id);
+  if (contact.kundennummer) ids.set(contact.kundennummer, id);
+  const name = contact.name.toLowerCase();
+  const first = (key: string) => !ids.has(key) && ids.set(key, id);
+  if (contact.art !== "kunde" && contact.art !== "unbekannt") first(`name:lieferant:${name}`);
+  if (contact.art === "lieferant") first(`name:${name}`);
+  else if (first(`name:kunde:${name}`)) ids.set(`name:${name}`, id);
 }
 
 function contactInputOf(contact: PapierkramExportContact): ContactInput {
@@ -179,8 +206,8 @@ function contactInputOf(contact: PapierkramExportContact): ContactInput {
   const isSupplier = contact.art === "lieferant" || contact.art === "beide";
   return {
     name: contact.name,
-    kundennummer: isCustomer ? contact.nummer : "",
-    lieferantennummer: isSupplier ? contact.nummer : "",
+    kundennummer: contact.kundennummer,
+    lieferantennummer: contact.lieferantennummer,
     adresszusatz: "",
     strasse: contact.strasse,
     plz: contact.plz,
@@ -188,8 +215,7 @@ function contactInputOf(contact: PapierkramExportContact): ContactInput {
     land: contact.land || "DE",
     email: contact.email && looksEmail(contact.email) ? contact.email : "",
     telefon: contact.telefon && !telefonProblem(contact.telefon) ? contact.telefon : "",
-    ustId: contact.ustId && /^[A-Z]{2}[0-9A-Z+*.]{2,12}$/.test(contact.ustId) ? contact.ustId : "",
-    iban: contact.iban && /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(contact.iban) ? contact.iban : "",
+    ...storedIdentity(contact),
     leitwegId: "",
     unsereLieferantennummer: "",
     defaultFormat: null,
@@ -199,27 +225,57 @@ function contactInputOf(contact: PapierkramExportContact): ContactInput {
   };
 }
 
+/** USt-IdNr. und IBAN, wie sie am Kontakt stehen: Was nicht wie eine aussieht (etwa eine Steuernummer), bleibt leer */
+function storedIdentity(contact: Partial<Pick<PapierkramExportContact, "ustId" | "iban">>) {
+  return {
+    ustId: contact.ustId && /^[A-Z]{2}[0-9A-Z+*.]{2,12}$/.test(contact.ustId) ? contact.ustId : "",
+    iban: contact.iban && /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(contact.iban) ? contact.iban : "",
+  };
+}
+
 function looksEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
-async function findContact(tx: Tx, contact: PapierkramExportContact): Promise<string | null> {
-  if (contact.nummer) {
-    const byNumber = await tx
-      .select({ id: schema.contacts.id })
-      .from(schema.contacts)
-      .where(and(eq(schema.contacts.kundennummer, contact.nummer)))
-      .limit(1);
-    if (byNumber[0]) return byNumber[0].id;
-    const bySupplier = await tx.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(schema.contacts.lieferantennummer, contact.nummer)).limit(1);
-    if (bySupplier[0]) return bySupplier[0].id;
+/**
+ * Treffer über die Nummer in ihrer Rolle, sonst über den Namen: eindeutig unter allen Kontakten (`jeder`) oder, für
+ * einen Namen mit mehreren Kontakten in der Datei, nur für eine Zeile ohne Nummer und nur der Kontakt ohne Nummer mit
+ * genau ihrer USt-IdNr. und IBAN (`ohne-nummer`). Den legt der erste Lauf an, jeder weitere findet ihn wieder.
+ */
+async function findContact(
+  tx: Tx,
+  contact: Pick<PapierkramExportContact, "name" | "kundennummer" | "lieferantennummer"> & Partial<Pick<PapierkramExportContact, "ustId" | "iban">>,
+  byName: "jeder" | "ohne-nummer",
+): Promise<string | null> {
+  const numbers = [
+    [schema.contacts.kundennummer, contact.kundennummer],
+    [schema.contacts.lieferantennummer, contact.lieferantennummer],
+  ] as const;
+  for (const [column, nummer] of numbers) {
+    if (!nummer) continue;
+    const [byNumber] = await tx.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(column, nummer)).limit(1);
+    if (byNumber) return byNumber.id;
   }
-  const matches = await tx
+  const sameName = sql`lower(btrim(${schema.contacts.name})) = lower(btrim(${contact.name}))`;
+  if (byName === "jeder") {
+    const matches = await tx.select({ id: schema.contacts.id }).from(schema.contacts).where(sameName).limit(2);
+    return matches.length === 1 ? matches[0]!.id : null;
+  }
+  if (contact.kundennummer || contact.lieferantennummer) return null;
+  const { ustId, iban } = storedIdentity(contact);
+  const [numberless] = await tx
     .select({ id: schema.contacts.id })
     .from(schema.contacts)
-    .where(sql`lower(btrim(${schema.contacts.name})) = lower(btrim(${contact.name}))`)
-    .limit(2);
-  return matches.length === 1 ? matches[0]!.id : null;
+    .where(
+      and(
+        sameName,
+        sql`coalesce(${schema.contacts.kundennummer}, '') = '' and coalesce(${schema.contacts.lieferantennummer}, '') = ''`,
+        sql`coalesce(${schema.contacts.ustId}, '') = ${ustId} and coalesce(${schema.contacts.iban}, '') = ${iban}`,
+      ),
+    )
+    .orderBy(schema.contacts.createdAt, schema.contacts.id)
+    .limit(1);
+  return numberless?.id ?? null;
 }
 
 async function importVoucher(
@@ -231,22 +287,9 @@ async function importVoucher(
   return withActor(actor, async (tx) => {
     const contactId =
       (item.voucher.contactLexofficeId && contactIds.get(item.voucher.contactLexofficeId)) ||
+      contactIds.get(`name:${item.kind === "expense" ? "lieferant" : "kunde"}:${item.voucher.contactName.toLowerCase()}`) ||
       contactIds.get(`name:${item.voucher.contactName.toLowerCase()}`) ||
-      (await findContact(tx, {
-        name: item.voucher.contactName,
-        art: item.kind === "invoice" ? "kunde" : "lieferant",
-        nummer: item.voucher.contactLexofficeId ?? "",
-        strasse: "",
-        plz: "",
-        ort: "",
-        land: "DE",
-        email: "",
-        telefon: "",
-        ustId: "",
-        iban: "",
-        notiz: "",
-        raw: {},
-      }));
+      (await findContact(tx, { name: item.voucher.contactName, kundennummer: item.voucher.contactLexofficeId ?? "", lieferantennummer: "" }, "jeder"));
     const files: LegacyOriginalFile[] = item.files.map((file) => ({
       role: file.role,
       sourceFileId: null,
@@ -299,21 +342,7 @@ async function importVoucher(
       .where(eq(schema.lexofficeVouchers.lexofficeId, item.voucher.lexofficeId));
     if (!existing) return { created: false, files: 0 };
     const angehaengt = await attachVoucherFiles(tx, existing.id, files);
-    for (const payment of payments) {
-      await tx
-        .insert(schema.legacyVoucherPayments)
-        .values({
-          voucherId: existing.id,
-          importId,
-          source: SOURCE,
-          externalId: payment.externalId,
-          date: payment.date,
-          amount: payment.amount,
-          accountName: payment.accountName,
-          raw: payment.evidence,
-        })
-        .onConflictDoNothing({ target: [schema.legacyVoucherPayments.source, schema.legacyVoucherPayments.externalId] });
-    }
+    await insertPapierkramPayments(tx, existing.id, importId, payments);
     return { created: false, files: angehaengt };
   });
 }

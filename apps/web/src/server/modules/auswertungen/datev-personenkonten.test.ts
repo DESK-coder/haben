@@ -3,6 +3,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "./test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 function dkbCsv(rows: string[][]) {
   const header = `"Girokonto";"DE12 1203 0000 1234 5678 90"\n""\n`;
@@ -83,20 +84,24 @@ describe.skipIf(!testDatabaseUrl)("DATEV-Export mit Personenkonten (Postgres, #3
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, fileSeq % 256, 9, 27]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `beleg-${fileSeq}.jpg` });
     const net = Math.round(gross / 1.19);
-    await documents.updateDocument(actor, id, {
-      supplierName: "Musterpartner GmbH",
-      supplierUstId: "",
-      supplierContactId,
-      invoiceNumber: `ER-${fileSeq}`,
-      documentDate: date,
-      dueDate: null,
-      category: "buero",
-      payment: "bank",
-      note: "",
-      reverseCharge: null,
-      asset: null,
-      amounts: [{ taxRate: 1900, net, tax: gross - net }],
-    } as Parameters<typeof documents.updateDocument>[2]);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Musterpartner GmbH",
+        supplierUstId: "",
+        supplierContactId,
+        invoiceNumber: `ER-${fileSeq}`,
+        documentDate: date,
+        dueDate: null,
+        category: "buero",
+        payment: "bank",
+        note: "",
+        reverseCharge: null,
+        asset: null,
+        amounts: [{ taxRate: 1900, net, tax: gross - net }],
+      } as never),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

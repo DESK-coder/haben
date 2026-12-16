@@ -2,7 +2,7 @@ import { flaecheMoeglich, formatEuro, PRIVATENTNAHME } from "@haben/core";
 import type { CSSProperties } from "react";
 import type { Betragszeile } from "../lib/betragszeile.ts";
 import { satzVergeben } from "../lib/dauerbeleg.ts";
-import { entnahmeAusFlaeche, flaecheAendern, LEERE_FLAECHE } from "../lib/flaeche.ts";
+import { entnahmenAusFlaeche, flaechenzeilenDerVorlage, flaecheAendern } from "../lib/flaeche.ts";
 import { useWidthStep } from "../lib/use-width-step.ts";
 import { CategoryCombobox } from "./CategoryCombobox.tsx";
 import type { SteuerNachweis } from "./DauerbelegDokument.tsx";
@@ -12,6 +12,7 @@ import { Field } from "./Field.tsx";
 import { Icon } from "./Icon.tsx";
 import { LineActions, LineHeader } from "./LineHeader.tsx";
 import { Select } from "./Select.tsx";
+import { TotalsTable } from "./TotalsTable.tsx";
 
 /*
  * Karte „Positionen“ des Dauerbelegs (#355, DESIGN.md, Positionen eines Belegs): je Position eine Linie mit Nummer, ⋯ und
@@ -67,25 +68,12 @@ export function DauerbelegPositionen(props: {
           </button>
         </div>
       </div>
-      <table className="summen-tabelle dauerbeleg-summen">
-        <caption className="visually-hidden">Summe je Beleg</caption>
-        <tbody>
-          <tr>
-            <th scope="row">Netto</th>
-            <td className="num">{formatEuro(sums.net)}</td>
-          </tr>
-          {nachweis !== "keine" && (
-            <tr>
-              <th scope="row">Umsatzsteuer</th>
-              <td className="num">{formatEuro(sums.tax)}</td>
-            </tr>
-          )}
-          <tr className="summen-gesamt">
-            <th scope="row">Gesamt je Beleg</th>
-            <td className="num">{formatEuro(sums.gross)}</td>
-          </tr>
-        </tbody>
-      </table>
+      <TotalsTable
+        className="dauerbeleg-summen"
+        caption="Summe je Beleg"
+        rows={[{ label: "Netto", amount: formatEuro(sums.net) }, ...(nachweis !== "keine" ? [{ label: "Umsatzsteuer", amount: formatEuro(sums.tax) }] : [])]}
+        total={{ label: "Gesamt je Beleg", amount: formatEuro(sums.gross) }}
+      />
     </section>
   );
 }
@@ -112,6 +100,8 @@ function Position(props: Parameters<typeof DauerbelegPositionen>[0] & { a: Betra
   const nurBrutto = nachweis === "kleinbetrag";
   const eigene = a.category ?? "";
   const anteile = amounts.filter((x) => unterzeile(x) && a.zeilenKey !== undefined && x.parentKey === a.zeilenKey);
+  /** Die Entnahmen aus den Flächen, je Steuersatz und privatem Anteil eine Rundungsgruppe (#3035): was beim Speichern entsteht */
+  const entnahmen = entnahmenAusFlaeche(flaechenzeilenDerVorlage(amounts, parsed));
   // Eine Entnahme unter der Position, auch eine nach Prozent aus #1975: Sie wird zur Zeile nach Fläche, nicht verdoppelt
   const entnahmeDa = amounts.some((x) => a.zeilenKey !== undefined && x.category === PRIVATENTNAHME && x.parentKey === a.zeilenKey);
   // Der Fehler zur Summe steht am letzten Betragsfeld, das man sieht
@@ -188,8 +178,7 @@ function Position(props: Parameters<typeof DauerbelegPositionen>[0] & { a: Betra
           flaeche={anteil.flaeche!}
           nummer={nummer}
           kategorie={eigene}
-          // Die Entnahme aus dem ganzen Betrag der Position (flaechenTeile, B2)
-          entnahme={entnahmeAusFlaeche(parsed[amounts.indexOf(a)], anteil.flaeche ?? LEERE_FLAECHE)}
+          entnahme={entnahmen[amounts.indexOf(anteil)] ?? null}
           basis={nurBrutto ? "brutto" : ohneSteuer ? null : "netto"}
           fehler={error(`flaeche-${anteil.key}`)}
           entfernen={() => removeAmount(anteil.key)}

@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Vorsteuerabzug unabhängig vom Kleinunternehmer-Status (#852): Die Firmendaten tragen die Vorgabe „ohne
@@ -69,20 +70,24 @@ describe.skipIf(!testDatabaseUrl)("Vorsteuerabzug unabhängig vom Kleinunternehm
     fileSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, fileSeq % 256, Math.floor(fileSeq / 256), 13]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `beleg-${fileSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Beispiel GmbH",
-      supplierUstId: options.reverseCharge === "ig_erwerb" ? "ATU12345675" : "",
-      invoiceNumber: `B-${fileSeq}`,
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: options.category ?? "software",
-      payment: options.payment ?? "bank",
-      note: "",
-      reverseCharge: options.reverseCharge ?? null,
-      vorsteuerAnteil: options.vorsteuerAnteil ?? null,
-      asset: options.asset ?? null,
-      amounts: options.amounts ?? [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Beispiel GmbH",
+        supplierUstId: options.reverseCharge === "ig_erwerb" ? "ATU12345675" : "",
+        invoiceNumber: `B-${fileSeq}`,
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: options.category ?? "software",
+        payment: options.payment ?? "bank",
+        note: "",
+        reverseCharge: options.reverseCharge ?? null,
+        vorsteuerAnteil: options.vorsteuerAnteil ?? null,
+        asset: options.asset ?? null,
+        amounts: options.amounts ?? [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      }),
+    );
     return id;
   }
 

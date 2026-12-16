@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 const IBAN = "DE12120300001234567890";
 
@@ -728,17 +729,21 @@ describe.skipIf(!testDatabaseUrl)("Bankabgleich (Postgres)", () => {
   it("Skonto erhalten: Beleg erledigt, Vorsteuer anteilig gemindert", async () => {
     const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9]);
     const { id: docId } = await documents.uploadDocument(actor, { bytes: JPEG, filename: "material.jpg" });
-    await documents.updateDocument(actor, docId, {
-      supplierName: "Bürowelt Nord GmbH",
-      supplierUstId: "",
-      invoiceNumber: "BW-1",
-      documentDate: "2026-09-27",
-      dueDate: null,
-      category: "buero",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-    });
+    await documents.updateDocument(
+      actor,
+      docId,
+      mitKontierung({
+        supplierName: "Bürowelt Nord GmbH",
+        supplierUstId: "",
+        invoiceNumber: "BW-1",
+        documentDate: "2026-09-27",
+        dueDate: null,
+        category: "buero",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      }),
+    );
     await documents.bookDocument(actor, docId);
     await bank.importStatement(
       actor,
@@ -812,20 +817,24 @@ describe.skipIf(!testDatabaseUrl)("Bankabgleich (Postgres)", () => {
     const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 11]);
     const usdDocument = async (number: string, byte: number) => {
       const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, byte]), filename: `${number}.jpg` });
-      await documents.updateDocument(actor, id, {
-        supplierName: "Acme Tools Inc.",
-        supplierUstId: "",
-        invoiceNumber: number,
-        documentDate: "2026-09-10",
-        dueDate: null,
-        category: "software",
-        payment: "bank",
-        note: "",
-        currency: "USD",
-        exchangeRate: "1,0812",
-        // 100,00 USD + 19,00 USD: 92,49 € + 17,57 € = 110,06 €
-        amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 10_000, originalTax: 1_900 }],
-      });
+      await documents.updateDocument(
+        actor,
+        id,
+        mitKontierung({
+          supplierName: "Acme Tools Inc.",
+          supplierUstId: "",
+          invoiceNumber: number,
+          documentDate: "2026-09-10",
+          dueDate: null,
+          category: "software",
+          payment: "bank",
+          note: "",
+          currency: "USD",
+          exchangeRate: "1,0812",
+          // 100,00 USD + 19,00 USD: 92,49 € + 17,57 € = 110,06 €
+          amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 10_000, originalTax: 1_900 }],
+        }),
+      );
       await documents.bookDocument(actor, id);
       return id;
     };
@@ -1246,17 +1255,21 @@ describe.skipIf(!testDatabaseUrl)("Bankabgleich (Postgres)", () => {
     await bank.importStatement(actor, { bytes: new TextEncoder().encode(csv), filename: "stripe.csv" }, stripe.id);
     const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 11]);
     const { id: docId } = await documents.uploadDocument(actor, { bytes: JPEG, filename: "stripe-oktober.jpg" });
-    await documents.updateDocument(actor, docId, {
-      supplierName: "Stripe Payments Europe",
-      supplierUstId: "IE3206488LH",
-      invoiceNumber: "STR-2026-10",
-      documentDate: "2026-10-31",
-      dueDate: null,
-      category: "sonstiges",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 0, net: 450, tax: 0 }],
-    });
+    await documents.updateDocument(
+      actor,
+      docId,
+      mitKontierung({
+        supplierName: "Stripe Payments Europe",
+        supplierUstId: "IE3206488LH",
+        invoiceNumber: "STR-2026-10",
+        documentDate: "2026-10-31",
+        dueDate: null,
+        category: "sonstiges",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 0, net: 450, tax: 0 }],
+      }),
+    );
     await documents.bookDocument(actor, docId);
     const [firstFee] = await sql`select id from bank_transactions where amount = -150`;
     expect(await sammel.allocateFeesToDocument(actor, { transactionId: firstFee!.id, documentId: docId })).toBe(2);
@@ -1279,17 +1292,21 @@ describe.skipIf(!testDatabaseUrl)("Bankabgleich (Postgres)", () => {
     await bank.importStatement(actor, { bytes: new TextEncoder().encode(csv), filename: "etsy.csv" }, etsy.id);
     const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 12]);
     const { id: docId } = await documents.uploadDocument(actor, { bytes: JPEG, filename: "etsy-oktober.jpg" });
-    await documents.updateDocument(actor, docId, {
-      supplierName: "Etsy Ireland UC",
-      supplierUstId: "",
-      invoiceNumber: "ETSY-2026-10",
-      documentDate: "2026-10-31",
-      dueDate: null,
-      category: "sonstiges",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 0, net: 450, tax: 0 }],
-    });
+    await documents.updateDocument(
+      actor,
+      docId,
+      mitKontierung({
+        supplierName: "Etsy Ireland UC",
+        supplierUstId: "",
+        invoiceNumber: "ETSY-2026-10",
+        documentDate: "2026-10-31",
+        dueDate: null,
+        category: "sonstiges",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 0, net: 450, tax: 0 }],
+      }),
+    );
     await documents.bookDocument(actor, docId);
     const [firstFee] = await sql`select id from bank_transactions where amount = -150`;
     expect(await sammel.allocateFeesToDocument(actor, { transactionId: firstFee!.id, documentId: docId })).toBe(2);
@@ -1313,17 +1330,21 @@ describe.skipIf(!testDatabaseUrl)("Bankabgleich (Postgres)", () => {
     await bank.importStatement(actor, { bytes: new TextEncoder().encode(csv), filename: "etsy.csv" }, etsy.id);
     const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 13]);
     const { id: docId } = await documents.uploadDocument(actor, { bytes: JPEG, filename: "etsy-oktober-werbung.jpg" });
-    await documents.updateDocument(actor, docId, {
-      supplierName: "Etsy Ireland UC",
-      supplierUstId: "",
-      invoiceNumber: "ETSY-2026-10-W",
-      documentDate: "2026-10-31",
-      dueDate: null,
-      category: "sonstiges",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 0, net: 627, tax: 0 }], // 150 + 300 + 46 + 131
-    });
+    await documents.updateDocument(
+      actor,
+      docId,
+      mitKontierung({
+        supplierName: "Etsy Ireland UC",
+        supplierUstId: "",
+        invoiceNumber: "ETSY-2026-10-W",
+        documentDate: "2026-10-31",
+        dueDate: null,
+        category: "sonstiges",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 0, net: 627, tax: 0 }], // 150 + 300 + 46 + 131
+      }),
+    );
     await documents.bookDocument(actor, docId);
     const [firstFee] = await sql`select id from bank_transactions where amount = -150`;
     expect(await sammel.allocateFeesToDocument(actor, { transactionId: firstFee!.id, documentId: docId })).toBe(4);
@@ -1356,17 +1377,21 @@ describe.skipIf(!testDatabaseUrl)("Bankabgleich (Postgres)", () => {
   it("Belegzahlung und Privatentnahme", async () => {
     const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 7]);
     const { id: docId } = await documents.uploadDocument(actor, { bytes: JPEG, filename: "telekom.jpg" });
-    await documents.updateDocument(actor, docId, {
-      supplierName: "Telekom Deutschland GmbH",
-      supplierUstId: "",
-      invoiceNumber: "MF-09",
-      documentDate: "2026-09-27",
-      dueDate: null,
-      category: "telefon",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 3857, tax: 733 }],
-    });
+    await documents.updateDocument(
+      actor,
+      docId,
+      mitKontierung({
+        supplierName: "Telekom Deutschland GmbH",
+        supplierUstId: "",
+        invoiceNumber: "MF-09",
+        documentDate: "2026-09-27",
+        dueDate: null,
+        category: "telefon",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 3857, tax: 733 }],
+      }),
+    );
     await documents.bookDocument(actor, docId);
     await bank.importStatement(
       actor,

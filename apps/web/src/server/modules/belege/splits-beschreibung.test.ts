@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Freie Beschreibung je Zeile einer Aufteilung (#1975, Etappe A): Sie ist nie null, leer ist der leere Text, wird
@@ -64,25 +65,29 @@ describe.skipIf(!testDatabaseUrl)("Aufteilung mit Beschreibung (#1975, Postgres)
     fileSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, fileSeq % 256, Math.floor(fileSeq / 256), 71]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `aufteilung-${fileSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Bürohaus Nord GmbH",
-      supplierUstId: "",
-      invoiceNumber: `BN-${fileSeq}`,
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: "sonstiges",
-      payment: "bank",
-      note: "",
-      privateShare: 0,
-      reverseCharge: null,
-      currency: "EUR",
-      exchangeRate: null,
-      amounts: [{ taxRate: 1900, net: 17_000, tax: 3_230 }],
-      splits: [
-        { category: "software", taxRate: 1900, net: 10_000, description: "  Lizenzen  " },
-        { category: "buero", taxRate: 1900, net: 7_000 },
-      ],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Bürohaus Nord GmbH",
+        supplierUstId: "",
+        invoiceNumber: `BN-${fileSeq}`,
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: "sonstiges",
+        payment: "bank",
+        note: "",
+        privateShare: 0,
+        reverseCharge: null,
+        currency: "EUR",
+        exchangeRate: null,
+        amounts: [{ taxRate: 1900, net: 17_000, tax: 3_230 }],
+        positions: [
+          { category: "software", taxRate: 1900, net: 10_000, description: "  Lizenzen  " },
+          { category: "buero", taxRate: 1900, net: 7_000 },
+        ],
+      }),
+    );
     return id;
   }
 

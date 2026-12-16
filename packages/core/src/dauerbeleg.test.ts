@@ -389,7 +389,7 @@ describe("Zwei Entnahmen nach Fläche mit demselben Satz (#355)", () => {
     // gerundet wären es 19,16 €. Das Formular rundet je Position und teilt danach nach Fläche
     const teile = (gross: number, key: string, parent: string, category: "miete" | "arbeitszimmer") => {
       const tax = taxIncluded(gross, 1900);
-      const t = flaechenTeile({ net: gross - tax, tax }, flaeche)!;
+      const t = flaechenTeile([{ betrag: { net: gross - tax, tax }, allocation: flaeche }])[0]!;
       return [
         { taxRate: 1900 as const, ...t.business, category, key },
         { taxRate: 1900 as const, ...t.private, category: "privatentnahme" as const, key: parent, parentKey: key, allocation: flaeche },

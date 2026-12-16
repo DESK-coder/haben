@@ -27,7 +27,7 @@ Den Export **für sevDesk/Lexware** erkennt Haben auch. Den Verwendungszweck lie
 ## Nach dem Import
 
 - **Gespeichert am Konto:** Der nächste Export mit genau derselben Kopfzeile geht ohne Dialog durch, wenn du ihn direkt in dieses Konto importierst ([So gehst du vor](bank.md#so-gehst-du-vor)); [Dubletten](bank.md#dubletten) erkennt Haben wie bei jeder anderen Datei.
-- **Zuordnung ändern** in der Meldung eines solchen Imports öffnet den Dialog mit der gespeicherten Zuordnung; eine geänderte gilt ab diesem Import.
+- **Zuordnung ändern** in der Meldung eines solchen Imports öffnet den Dialog mit der gespeicherten Zuordnung; eine geänderte gilt ab diesem Import. Lädt die Kontenliste dabei noch, trägt Haben die gespeicherte Zuordnung nach und wählt das Konto, falls das Feld leer blieb. Änderst du vorher selbst Konto, Kopfzeile, eine Spalte oder das Zahlenformat, lädt Haben die gespeicherte Zuordnung nicht mehr nach; beim Import ersetzt das, was im Dialog steht, die gespeicherte.
 - **Dubletten nach einer Änderung:** Änderst du Buchungstag, Betrag, IBAN, Verwendungszweck oder Zahlenformat, erkennt Haben schon importierte Umsätze nicht mehr als Dubletten; der Dialog weist darauf hin.
 - **Neue Spalten der Bank:** Haben meldet wieder „Haben kennt diese Bank nicht“, und du ordnest neu zu.
 - **Keine Salden:** Die [Saldenprüfung](bank.md#saldenprüfung) entfällt.

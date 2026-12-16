@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Kz 66 je Monat (#786, #1116). Die Buchung legt die Vorsteuer einer Gutschrift „erstattet bereits Bezahltes“ beim Buchen
@@ -58,19 +59,23 @@ describe.skipIf(!testDatabaseUrl)("Kz 66 je Monat aus dem Journal (Postgres, #78
     lauf++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, lauf % 251]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `beleg-${lauf}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: extra.lieferant ?? "Stadtwerke Beispiel GmbH",
-      supplierUstId: "",
-      invoiceNumber: extra.nummer ?? `B-${lauf}`,
-      documentDate: datum,
-      dueDate: null,
-      category: "software",
-      payment: "bank",
-      note: "",
-      ...(extra.erstattetBezahltes ? { erstattetBezahltes: true } : {}),
-      ...(extra.currency ? { currency: extra.currency, exchangeRate: extra.exchangeRate } : {}),
-      amounts,
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: extra.lieferant ?? "Stadtwerke Beispiel GmbH",
+        supplierUstId: "",
+        invoiceNumber: extra.nummer ?? `B-${lauf}`,
+        documentDate: datum,
+        dueDate: null,
+        category: "software",
+        payment: "bank",
+        note: "",
+        ...(extra.erstattetBezahltes ? { erstattetBezahltes: true } : {}),
+        ...(extra.currency ? { currency: extra.currency, exchangeRate: extra.exchangeRate } : {}),
+        amounts,
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

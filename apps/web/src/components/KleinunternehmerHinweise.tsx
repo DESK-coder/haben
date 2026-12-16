@@ -19,8 +19,8 @@ export function KleinunternehmerHinweise({ stand }: { stand: Awaited<ReturnType<
               <Link to="/einstellungen" search={{ bereich: "firma" }} hash="company-tax">
                 Firmendaten
               </Link>{" "}
-              den Haken „Kleinunternehmer nach § 19 UStG“ heraus und trage bei „Regelbesteuerung ab“ den 1. Januar {jahr} ein. Das geht nur, solange ab dem 1.
-              Januar {jahr} nichts gebucht, festgeschrieben oder gemeldet ist.
+              den Haken „Kleinunternehmer nach § 19 UStG“ heraus und trage bei „Regelbesteuerung ab“ den 1. Januar {jahr} ein. Liegen Buchung und Gegenbuchung
+              oder Rechnung und Storno samt Leistung ab dem 1. Januar {jahr}, sperren sie den Tag nicht. Gesendete Voranmeldungen sperren ihn weiterhin.
             </li>
           )}
           {(naheAktuell || naheFolgejahr) && (

@@ -247,7 +247,7 @@ Die Rechtsform bestimmt, wohin Geld zwischen dem Unternehmen und dir gebucht wir
 | Beleg aus eigenem Geld bezahlt | „Privat bezahlt (Privateinlage)“ | „Privat bezahlt (Privateinlage)“, mit Gesellschafter | „Vom Gesellschafter ausgelegt (Verrechnungskonto)“ |
 | Bank ohne Rechnung oder Beleg | „Privat (Entnahme oder Einlage)“ | „Privat (Entnahme oder Einlage)“ mit Gesellschafter | „Gesellschafter (Verrechnungskonto)“ |
 | Kasse | „Einlage“ und „Entnahme“ | „Einlage“ und „Entnahme“ mit Gesellschafter | „Vom Gesellschafter“ und „An den Gesellschafter“ |
-| Privatanteile, Kfz-Privatnutzung | ja | ja | nein |
+| Privatanteile, Privatnutzung von Firmenwagen und Fahrrädern | ja | ja | nein |
 | [Pauschalen](pauschalen.md), Spende | ja | nein | nein |
 | Anlage EÜR | bis zum Bilanzbeginn | ja, Abgabe in Mein ELSTER | nein |
 | [Feststellung](jahreserklaerung.md#feststellung-für-die-gbr): Gewinnanteile je Gesellschafter | nein | ja | nein |
@@ -354,9 +354,9 @@ Trage in den **Firmendaten** unter **Unternehmen** das **Gründungsdatum** ein. 
 | danach, wenn der Gesamtumsatz im Vorjahr höchstens 25.000 € betrug | 100.000 € im laufenden Jahr | 80.000 € (80 %) |
 | ohne Gründungsdatum | Haben rechnet mit 100.000 € für das laufende Jahr | 80.000 € (80 %) |
 
-Ab 20.000 € weist die **Übersicht** auch auf die 25.000-€-Grenze für das Folgejahr hin. Liegt der erfasste Vorjahresumsatz über 25.000 €, erscheint ein Hinweis für das laufende Jahr. Er nennt den nächsten Schritt und verlinkt die Firmendaten: den Haken herausnehmen und bei **Regelbesteuerung ab** den 1. Januar eintragen. Das geht nur, solange ab dem 1. Januar nichts gebucht, festgeschrieben oder gemeldet ist ([Wechsel zur Regelbesteuerung](#wechsel-zur-regelbesteuerung)).
+Ab 20.000 € weist die **Übersicht** auch auf die 25.000-€-Grenze für das Folgejahr hin. Liegt der erfasste Vorjahresumsatz über 25.000 €, erscheint ein Hinweis für das laufende Jahr. Er verlinkt die Firmendaten für den [Wechsel zur Regelbesteuerung](#wechsel-zur-regelbesteuerung).
 
-Was zum Gesamtumsatz zählt ([§ 19 Abs. 2 UStG](https://www.gesetze-im-internet.de/ustg_1980/__19.html)), steht unter [Gesamtumsatz nach § 19 UStG](auswertungen.md#gesamtumsatz-nach--19-ustg). Anlagenverkäufe, die du als normale Rechnung erfasst hast, erkennt Haben nicht; prüfe den Betrag dann selbst.
+Was zum Gesamtumsatz zählt ([§ 19 Abs. 2 UStG](https://www.gesetze-im-internet.de/ustg_1980/__19.html)), steht unter [Gesamtumsatz nach § 19 UStG](auswertungen.md#gesamtumsatz-nach--19-ustg). Einen Anlagenverkauf lässt Haben nur weg, wenn die Rechnung **Verkauf aus dem Anlagevermögen: Ja** trägt, auch bei der Rückfrage zur Grenze; bei einer normalen Rechnung prüfe den Betrag selbst.
 
 - **Grenze überschritten:** Überschreitest du die laufende Grenze, unterliegt bereits der Umsatz, der sie überschreitet, in voller Höhe der Regelbesteuerung. Lag dein Gesamtumsatz im Vorjahr über 25.000 €, entfällt die Befreiung ab dem 1. Januar des laufenden Jahres ([BMF-Schreiben, Abschnitte 19.1 und 19.7](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/2025-03-18-sonderregelung-kleinunternehmer.pdf?__blob=publicationFile&v=3)).
 
@@ -371,7 +371,7 @@ Hast du ein Wirtschaftsgut vor dem Wechsel bekommen oder bezahlt und nutzt es da
 - nur, wenn sie 1.000 € übersteigt ([§ 44 Abs. 1 UStDV](https://www.gesetze-im-internet.de/ustdv_1980/__44.html)),
 - für den Rest von fünf Jahren ab der ersten Nutzung, bei Grundstücken und Gebäuden zehn, bei kürzerer Nutzungsdauer entsprechend weniger.
 
-Haben rechnet und meldet das nicht, weder in der Umsatzsteuererklärung noch in der Voranmeldung (Kz 64, [§ 44 Abs. 3 UStDV](https://www.gesetze-im-internet.de/ustdv_1980/__44.html)); trage es auch nicht als **Abziehbare Vorsteuer in %** am Beleg ein, sondern kläre es mit der Steuerberatung.
+Haben rechnet das nicht. Lass es von der Steuerberatung rechnen und trag die Beträge in der [Umsatzsteuererklärung](jahreserklaerung.md#berichtigung-nach--15a) ein, bei größeren Beträgen auch in der [Voranmeldung](umsatzsteuer.md#berichtigung-nach--15a-kz-64) (Kz 64); nicht als **Abziehbare Vorsteuer in %** am Beleg.
 
 Den Tag bei **Regelbesteuerung ab** kannst du später nachtragen oder berichtigen, auch ohne erneuten Wechsel, aber nicht mehr entfernen. Haben lehnt ihn ab, wenn
 
@@ -380,7 +380,14 @@ Den Tag bei **Regelbesteuerung ab** kannst du später nachtragen oder berichtige
 - ab dem früheren von bisherigem und neuem Wechsel schon etwas festgehalten ist (ohne angegebenen Tag zählt der Tag der Umstellung),
 - du in Haben nie Kleinunternehmer warst und vor dem Tag schon etwas festgehalten ist.
 
-Festgehalten heißt: eine Buchung, eine festgeschriebene Rechnung mit Rechnungs- oder Leistungsdatum im Zeitraum oder eine gesendete Voranmeldung für einen Zeitraum, der hineinreicht. Die Meldung nennt, was dort festgehalten ist, und wo möglich den frühesten Tag. Wer mitten im Jahr merkt, dass seit Januar die Regelbesteuerung gilt, und schon gebucht hat, berichtigt das mit der Steuerberatung.
+Haben prüft Buchungen, festgeschriebene Rechnungen und gesendete Voranmeldungen. Bei Rechnungen zählen Rechnungsdatum und Leistungszeitraum. Liegen Original und Storno vollständig ab dem früheren Wechseltag, sperren sie ihn nicht. Die Meldung nennt den Grund und, wenn möglich, den frühesten Tag.
+
+**Seit Januar regelbesteuert, aber noch als Kleinunternehmer gebucht?** Eine gesendete Voranmeldung, die in den Zeitraum hineinreicht, sperrt den Tag auch nach einem Storno. Kläre dann die Berichtigung mit deiner Steuerberatung. Sind die betroffenen Vorgänge noch nicht gemeldet, geh so vor.
+
+1. Hast du einer Rechnung schon eine Bankzahlung zugeordnet, [hebe die Zuordnung auf](bank.md#zuordnung-aufheben). Die Zahlung ist eine eigene Buchung.
+2. Storniere die betroffenen [Belege](belege.md#stornieren-und-neu-erfassen), [freien Buchungen](buchhaltung.md#manuelle-und-freie-buchungen) und [Rechnungen](rechnungen.md#stornieren-und-korrigieren). Für Rechnungen brauchst du ein festgeschriebenes Storno. Eine Teilkorrektur reicht nicht.
+3. Nimm unter **Einstellungen › Firma** den Haken **Kleinunternehmer nach § 19 UStG** heraus, trage bei **Regelbesteuerung ab** den 1. Januar ein und speichere.
+4. Erfasse die Vorgänge neu und ordne die Zahlungen wieder zu. **Neu erfassen** übernimmt am Beleg auch den bisherigen Vorsteueranteil. Prüfe **Abziehbare Vorsteuer in %** vor dem Buchen. Kläre bei Rechnungen mit deiner Steuerberatung, ob du die Umsatzsteuer zusätzlich berechnest oder aus dem vereinbarten Betrag herausrechnest.
 
 ## Steuerfreie Umsätze nach § 4 UStG
 
@@ -431,7 +438,7 @@ Hat dir das Finanzamt erlaubt, mit dem Tageskurs umzurechnen (§ 16 Abs. 6 Satz 
 
 ## Wann sich die Einstellungen ändern lassen
 
-Kontenrahmen, Versteuerung und Kleinunternehmerstatus gelten für ein ganzes Geschäftsjahr. Haben sperrt deshalb die Umstellung, sobald es im laufenden Kalenderjahr eine Buchung gibt. Das Auswahlfeld ist dann ausgegraut, und darunter steht der Grund. Das gilt für jeden Zugang, auch über die API.
+Haben sperrt den Wechsel von Kontenrahmen und Versteuerung sowie das Einschalten der Kleinunternehmerregelung, sobald es im laufenden Kalenderjahr eine Buchung gibt. Unter dem ausgegrauten Feld steht der Grund. Die Sperre gilt auch über die API.
 
 | Einstellung | Gesperrt, wenn |
 | --- | --- |
@@ -441,11 +448,11 @@ Kontenrahmen, Versteuerung und Kleinunternehmerstatus gelten für ein ganzes Ges
 | Kleinunternehmer ausschalten | nie; zum Tag der Regelbesteuerung siehe [Wechsel zur Regelbesteuerung](#wechsel-zur-regelbesteuerung) |
 | Rechtsform (außer Einzelunternehmen ↔ e.K.) | überhaupt schon gebucht wurde oder eine neue Anzahlungsanforderung im Bilanzverfahren festgeschrieben ist |
 
-Umstellen kannst du also nur zum Jahreswechsel, bevor im neuen Jahr die erste Buchung entsteht. Das Vorjahr rechnet danach weiter nach der alten Einstellung, auch Umsatzsteuererklärung und Voranmeldung für Dezember; maßgeblich ist der Stand im jeweiligen Monat bzw. Jahr laut Änderungsprotokoll, beim Wechsel vom Kleinunternehmer ab dem Tag der Regelbesteuerung.
+Für das Vorjahr gelten die bisherigen Einstellungen weiter, auch für die Umsatzsteuererklärung und die Voranmeldung für Dezember. Beim Wechsel vom Kleinunternehmer zählt der gespeicherte Tag der Regelbesteuerung.
 
 - **Umbuchungen in ein späteres Jahr** (Vorsteuer und § 13b einer Leistung im neuen Jahr, [Vorsteuer (Kz 66)](umsatzsteuer.md#vorsteuer-kz-66)) bucht Haben erst an ihrem Tag. Wer im Dezember die Rechnung einer Jahreslizenz für das Folgejahr bucht, kann im Januar Kontenrahmen und Versteuerung noch umstellen.
 - **Kleinunternehmer einschalten** geht erst für ein Jahr, in das keine Vorsteuer mehr wartet, denn als Kleinunternehmer entfiele ihr Abzug ([§ 15 Abs. 2 Satz 1 Nr. 1](https://www.gesetze-im-internet.de/ustg_1980/__15.html) mit [§ 19 Abs. 1 UStG](https://www.gesetze-im-internet.de/ustg_1980/__19.html), UStAE 15.1 Abs. 6); die Meldung nennt die Belege. Storniere sie und erfasse sie neu mit **Abziehbare Vorsteuer in %** 0 ([Anteiliger Vorsteuerabzug](belege.md#anteiliger-vorsteuerabzug)), solange der Zeitraum ihrer Buchung nicht gemeldet ist.
-- **Schon abgezogene Vorsteuer** ist beim Übergang zum Kleinunternehmer nach § 15a UStG zu berichtigen, soweit die Bagatellgrenzen des § 44 UStDV überschritten sind (UStAE 15.1 Abs. 6 Satz 2). Das rechnet Haben nicht; kläre es mit der Steuerberatung.
+- **Schon abgezogene Vorsteuer** ist beim Übergang zum Kleinunternehmer nach § 15a UStG zu berichtigen, soweit die Bagatellgrenzen des § 44 UStDV überschritten sind (UStAE 15.1 Abs. 6 Satz 2). Das rechnet Haben nicht, und für ein Jahr als Kleinunternehmer übermittelt Haben keine Umsatzsteuererklärung ([Umsatzsteuererklärung](jahreserklaerung.md#umsatzsteuererklärung)); kläre mit der Steuerberatung, wie die Berichtigung zum Finanzamt kommt.
 
 Ins Vorjahr buchen geht nach einem Wechsel nur noch, wo es nicht von der Einstellung abhängt:
 

@@ -275,8 +275,31 @@ describe.each(KONTENRAHMEN)("Umbuchung von DATEV-Steuerkonten, die Haben nicht b
     }
   });
 
+  it("ordnet nur bezahlte Nachsteuer und im anderen EU-Land geschuldete Umsatzsteuer dem Umsatz zu", () => {
+    const nachsteuer = kr === "SKR03" ? "1782" : "3832";
+    const ausland = kr === "SKR03" ? ["1728", "1767", "1768"] : ["3798", "3817", "3818"];
+    expect(euerZuordnung(kr, nachsteuer)).toBeNull();
+    expect(euerZuordnung(kr, nachsteuer, "importZahlung")).toBe("vereinnahmteUst");
+    for (const konto of ausland) {
+      expect(euerZuordnung(kr, konto), konto).toBeNull();
+      expect(euerAusZeilen(kr, satz(a.bank, konto, 700), "importZahlung").zeilen, konto).toEqual({ einnahmenSteuerfrei: 700 });
+      expect(euerAusZeilen(kr, satz(konto, a.bank, 300), "importZahlung").zeilen, konto).toEqual({ einnahmenSteuerfrei: -300 });
+      expect(euerZuordnung(kr, konto, "importZahlung", true), konto).toBe("einnahmenKleinunternehmer");
+    }
+  });
+
+  it("trennt Erstattung und Zahlung bei § 15a nach der Zahlungsrichtung", () => {
+    const konten = kr === "SKR03" ? ["1528", "1529", "1556", "1557", "1558", "1559"] : ["1376", "1377", "1396", "1397", "1398", "1399"];
+    for (const konto of konten) {
+      expect(euerZuordnung(kr, konto), konto).toBeNull();
+      expect(euerAusZeilen(kr, satz(a.bank, konto, 700), "importZahlung").zeilen, konto).toEqual({ erstatteteUst: 700 });
+      expect(euerAusZeilen(kr, satz(konto, a.bank, 300), "importZahlung").zeilen, konto).toEqual({ gezahlteUst: 300 });
+    }
+  });
+
   it("Konten ohne Steuer daneben bleiben außen vor, auch gegen die Bank", () => {
     for (const konto of KEINE_STEUER[kr]) expect(istUstVerrechnung(kr, satz(konto, laufend, 1_000)), konto).toBe(false);
+    for (const konto of KEINE_STEUER[kr]) expect(euerZuordnung(kr, konto, "importZahlung"), konto).toBeNull();
     for (const konto of ust) expect(istUstVerrechnung(kr, satz(konto, a.bank, 1_000)), konto).toBe(false);
   });
 });

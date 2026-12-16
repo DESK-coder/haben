@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Gutschriften beim Sammelknopf (#680): Etsy rechnet Gebührengutschriften in die Monatsrechnung ein. Im Juni 2023 waren
@@ -61,18 +62,22 @@ describe.skipIf(!testDatabaseUrl)("Sammelknopf mit Gutschriften (Postgres)", () 
   async function rechnung13b(net: number) {
     seq++;
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, seq, 80]), filename: `etsy-${seq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Etsy Ireland UC",
-      supplierUstId: "IE9777587C",
-      invoiceNumber: `ETSY-${seq}`,
-      documentDate: "2026-10-31",
-      dueDate: null,
-      category: "sonstiges",
-      payment: "bank",
-      note: "",
-      reverseCharge: "eu",
-      amounts: [{ taxRate: 1900, net, tax: Math.round(net * 0.19) }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Etsy Ireland UC",
+        supplierUstId: "IE9777587C",
+        invoiceNumber: `ETSY-${seq}`,
+        documentDate: "2026-10-31",
+        dueDate: null,
+        category: "sonstiges",
+        payment: "bank",
+        note: "",
+        reverseCharge: "eu",
+        amounts: [{ taxRate: 1900, net, tax: Math.round(net * 0.19) }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

@@ -3,7 +3,7 @@ import { betragFeld, kopfAktion, nachweisWaehlen, summen } from "./dauerbeleg.ts
 import { waehleKategorie } from "./kategorie.ts";
 import { pruefsumme, type Sollbestand } from "@speicherstadt/gobd-kern/sperren";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 import { zipSync } from "fflate";
 import { readFileSync } from "node:fs";
 import { textPdf } from "../src/server/modules/belege/test-text-pdf.ts";
@@ -28,6 +28,7 @@ import {
 } from "./einrichtung.ts";
 import { receiptJpeg } from "./belegbild.ts";
 import { nettoEintragen } from "./beleg-positionen.ts";
+import { pickOptionByKeyboard } from "./pick-option.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { gehe, mitServerAufrufen, warteAufSeite } from "./warten.ts";
 
@@ -443,12 +444,12 @@ test("Mahnung als Entwurf prüfen, bevor sie erstellt wird (#342)", async () => 
   const einleitung = page.getByLabel("Einleitung", { exact: true });
   const text = await einleitung.inputValue();
   await einleitung.fill("");
-  await page.getByRole("button", { name: "Entwurf als PDF" }).click();
+  await editorMenue(page, "Entwurf als PDF herunterladen");
   await expect(einleitung).toBeFocused();
   await expect(einleitung).toHaveAccessibleDescription(/^Trag eine Einleitung ein\./);
   await einleitung.fill(text);
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Entwurf als PDF" }).click();
+  await editorMenue(page, "Entwurf als PDF herunterladen");
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/^Zahlungserinnerung-Entwurf-\d{4}-\d{2}-\d{2}\.pdf$/);
   expect(
@@ -471,27 +472,56 @@ test("Mahnung: Die Vorschau zeigt das Blatt, während das Formular sich ändert"
   await expect(blatt.getByRole("img", { name: "Seite 1 von 1" })).toBeVisible();
   await expect(blatt.locator('[data-teil="kopf"]')).toContainText("Zahlungserinnerung");
 
-  await page.getByLabel("Stufe").selectOption({ label: "1. Mahnung" });
+  await pickOptionByKeyboard(page.getByRole("combobox", { name: "Stufe" }), "1. Mahnung");
+  await expect(page.getByRole("heading", { level: 1, name: "1. Mahnung" })).toBeVisible();
   await page.getByLabel("Mahngebühr (€)").fill("5,00");
-  await page.getByRole("textbox", { name: "Einleitung", exact: true }).fill("Bitte überweisen Sie den offenen Betrag.");
-  await expect(blatt.locator('[data-teil="kopf"]')).toContainText("Bitte überweisen Sie den offenen Betrag.");
+  // Die Anrede steht im Feld und nur dort: Eine eigene ersetzt sie, Haben setzt keine davor (#355)
+  const einleitung = page.getByRole("textbox", { name: "Einleitung", exact: true });
+  await expect(einleitung).toHaveValue(/^Sehr geehrte Damen und Herren,\nleider/);
+  await einleitung.fill("Guten Tag Frau Muster,\nbitte überweisen Sie den offenen Betrag.");
+  await expect(blatt.locator('[data-teil="kopf"]')).toContainText(/Guten Tag Frau Muster,\s*bitte überweisen Sie den offenen Betrag\./);
+  await expect(blatt.locator('[data-teil="kopf"]')).not.toContainText("Sehr geehrte");
   await expect(blatt.locator('[data-teil="summen"]')).toContainText(/Mahngebühr: 5,00\s€/);
 });
 
 // Hier statt in knopfreihenfolge.spec.ts: Nach „ablauf“ ist keine Rechnung mehr überfällig, die Mahnseite gibt es nur jetzt
-test("Mahnung: Entwurf als PDF vor der Hauptaktion im Seitenkopf (DESIGN.md, Reihenfolge der Knöpfe)", async () => {
+test("Mahnung: Im Seitenkopf steht die Hauptaktion zuletzt, ⋯ mit dem Entwurf als PDF dahinter (DESIGN.md, Reihenfolge der Knöpfe)", async () => {
   await go("/rechnungen/mahnwesen");
   await page.getByRole("link", { name: "Zahlungserinnerung", exact: true }).first().click();
   await page.waitForURL(/mahnwesen\/[0-9a-f-]{36}$/);
   await warteAufSeite(page);
   const kopf = page.locator(".page-head .actions");
   const knoepfe = kopf.locator(":scope > .btn");
-  await expect(knoepfe).toHaveText(["Entwurf als PDF", "Zahlungserinnerung erstellen"]);
-  await expect(knoepfe.last()).toHaveClass(/btn-primary/);
+  await expect(knoepfe).toHaveText(["Zahlungserinnerung erstellen"]);
+  await expect(knoepfe).toHaveClass(/btn-primary/);
+  await expect(knoepfe).toHaveAccessibleDescription("Danach nicht mehr änderbar, Haben speichert das PDF");
   await expect(kopf).toHaveCSS("flex-direction", "row");
-  await knoepfe.first().focus();
+  await knoepfe.focus();
   await page.keyboard.press("Tab");
-  await expect(knoepfe.last()).toBeFocused();
+  const mehr = kopf.getByRole("button", { name: "Weitere Aktionen" });
+  await expect(mehr).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem")).toHaveText(["Entwurf als PDF herunterladen"]);
+  await page.keyboard.press("Escape");
+  await expect(mehr).toBeFocused();
+});
+
+test("Mahnung: Die Pauschale steht über der Summe und zählt mit, ohne Basiszinssatz bleiben Zinsen gesperrt (#355)", async () => {
+  await go("/rechnungen/mahnwesen");
+  await page.getByRole("link", { name: "Zahlungserinnerung", exact: true }).first().click();
+  await page.waitForURL(/mahnwesen\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+  const forderung = page.getByRole("region", { name: "Forderung" });
+  const pauschale = forderung.getByRole("checkbox", { name: "Verzugspauschale 40 €" });
+  await expect(forderung.getByText(/Gebühren und Zinsen sind keine Rechnung/)).toHaveCount(0);
+  await expect(forderung.getByRole("combobox", { name: "Verzugszinsen" })).toBeDisabled();
+  await expect(forderung.getByRole("link", { name: "Einstellungen" })).toHaveAttribute("href", /#company-dunning$/);
+  // Erst alles, was dazukommt, dann die Summe
+  const [feld, summe] = [await pauschale.boundingBox(), await forderung.getByRole("table").boundingBox()];
+  expect(feld!.y + feld!.height).toBeLessThanOrEqual(summe!.y);
+  await pauschale.press("Space");
+  await expect(forderung.getByRole("row", { name: /^Verzugspauschale 40,00\s€$/ })).toBeVisible();
+  await expect(forderung.getByText(/Gebühren und Zinsen sind keine Rechnung/)).toBeVisible();
 });
 
 // #2465: Eine Nummer mit 36 Zeichen bricht in der Spalte des Mahnwesens um. Hier statt in seiten.spec.ts: Nach „ablauf“
@@ -518,9 +548,7 @@ test("Mahnwesen: Eine Nummer mit 36 Zeichen bricht in ihrer Spalte um (#2465)", 
   }
 });
 
-// Die Aktionsleiste gibt es nur im Rechnungs- und Angebotseditor (#396); der Mahnungseditor hat keine und behält seine
-// Aktionen am Handy im Kopf, sonst ließe sich dort keine Mahnung erstellen
-test("Mahnung am Handy: ohne Aktionsleiste bleiben die Aktionen im Kopf", async () => {
+test("Mahnung am Handy: Die Aktionen stehen in der Leiste unten, der Kopf zeigt nur den Titel (#355)", async () => {
   const vorher = page.viewportSize();
   await page.setViewportSize({ width: 375, height: 812 });
   try {
@@ -528,20 +556,41 @@ test("Mahnung am Handy: ohne Aktionsleiste bleiben die Aktionen im Kopf", async 
     await page.getByRole("link", { name: "Zahlungserinnerung", exact: true }).first().click();
     await page.waitForURL(/mahnwesen\/[0-9a-f-]{36}$/);
     await warteAufSeite(page);
-    const kopf = page.locator(".main > .page-head");
-    await expect(page.locator(".main > .action-bar")).toHaveCount(0);
-    await expect(kopf.getByRole("button", { name: "Vorschau", exact: true })).toBeVisible();
-    await expect(kopf.getByRole("button", { name: "Entwurf als PDF" })).toBeVisible();
-    await expect(kopf.getByRole("button", { name: "Zahlungserinnerung erstellen" })).toBeVisible();
-    // Wie bisher im Rechnungsentwurf (#401): Die Aktionen füllen am Handy die volle Breite des Kopfes
-    const innen = await kopf.evaluate((el) => {
-      const box = el.getBoundingClientRect();
-      const stil = getComputedStyle(el);
-      return { links: box.left + Number.parseFloat(stil.paddingLeft), rechts: box.right - Number.parseFloat(stil.paddingRight) };
-    });
-    const zeile = await kopf.locator("> .actions").boundingBox();
-    expect(zeile?.x).toBeLessThanOrEqual(innen.links);
-    expect((zeile?.x ?? 0) + (zeile?.width ?? 0)).toBeGreaterThanOrEqual(innen.rechts);
+    await expect(page.locator(".main > .page-head > .actions")).toBeHidden();
+    const leiste = page.locator(".main > .action-bar");
+    await expect(leiste.getByRole("button")).toHaveText(["", "Vorschau", "Erstellen"]);
+    await expect(leiste).toBeInViewport({ ratio: 1 });
+    // Alle drei in einer Zeile, auch beim schmalsten Handy
+    for (const width of [375, 320]) {
+      await page.setViewportSize({ width, height: 812 });
+      const boxen = await leiste.getByRole("button").evaluateAll((alle) => alle.map((el) => el.getBoundingClientRect().toJSON() as DOMRect));
+      expect(Math.max(...boxen.map((b) => b.top)) - Math.min(...boxen.map((b) => b.top)), `${width} px: eine Zeile`).toBeLessThanOrEqual(1);
+      expect(Math.max(...boxen.map((b) => b.right)), `${width} px: nichts ragt hinaus`).toBeLessThanOrEqual(width);
+    }
+    await page.setViewportSize({ width: 375, height: 812 });
+
+    // Die Auswahl öffnet am Handy als Blatt von unten
+    await page.getByRole("combobox", { name: "Stufe" }).click();
+    await page.getByRole("dialog", { name: "Stufe" }).getByRole("option", { name: "Letzte Mahnung" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Letzte Mahnung" })).toBeVisible();
+
+    await leiste.getByRole("button", { name: "Vorschau" }).click();
+    await expect(page.getByRole("dialog", { name: "Vorschau" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(leiste.getByRole("button", { name: "Vorschau" })).toBeFocused();
+
+    // Prüft wie im Kopf: Der Fehler steht am Feld, der Fokus springt dorthin, erstellt wird nichts
+    const einleitung = page.getByRole("textbox", { name: "Einleitung", exact: true });
+    await einleitung.fill("");
+    await leiste.getByRole("button", { name: "Erstellen" }).click();
+    await expect(einleitung).toBeFocused();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(einleitung).toHaveAccessibleDescription(/^Trag eine Einleitung ein\./);
+
+    // Wird das Fenster breiter, geht der Fokus auf den gleichen Knopf im Kopf, auch wenn er dort anders heißt
+    await leiste.getByRole("button", { name: "Erstellen" }).focus();
+    await page.setViewportSize({ width: 1280, height: 812 });
+    await expect(page.locator(".page-head").getByRole("button", { name: "Letzte Mahnung erstellen" })).toBeFocused();
   } finally {
     if (vorher) await page.setViewportSize(vorher);
   }
@@ -560,6 +609,16 @@ test("Mahnung: Eine Gebühr über der Grenze steht am Feld und zählt weder in F
   await expect(page.getByRole("region", { name: "Forderung" }).getByText("Mahngebühr", { exact: true })).toHaveCount(0);
   await expect(blatt.getByRole("img", { name: "Seite 1 von 1" })).toBeVisible();
   await expect(blatt.locator('[data-teil="summen"]')).not.toContainText("Mahngebühr");
+
+  // Eine geleerte Frist steht ebenso am Feld, die Seite bleibt stehen und fragt nicht nach
+  await page.getByLabel("Mahngebühr (€)").fill("");
+  const frist = page.getByLabel("Neue Zahlungsfrist", { exact: true });
+  await frist.fill("");
+  await frist.press("Tab");
+  await page.getByRole("button", { name: "Zahlungserinnerung erstellen" }).click();
+  await expect(frist).toBeFocused();
+  await expect(frist).toHaveAccessibleDescription(/^Wähle einen Tag nach dem /);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("Mahnung: „5€00“ als Gebühr steht am Feld, statt still 500,00 € zu werden (#1242)", async () => {
@@ -621,7 +680,7 @@ test("Mahnung: Einleitung und Schluss lassen sich mit den Knöpfen auszeichnen (
 
   // Die Auszeichnungen gehen mit in den Prüfausdruck, gespeichert wird nichts
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Entwurf als PDF" }).click();
+  await editorMenue(page, "Entwurf als PDF herunterladen");
   const file = await download;
   expect(
     readFileSync(await file.path())
@@ -630,13 +689,117 @@ test("Mahnung: Einleitung und Schluss lassen sich mit den Knöpfen auszeichnen (
   ).toBe("%PDF-");
 });
 
+test("Mahnung: Gewählte Zinsen und Pauschale stehen in der Forderung und im Blatt (#355)", async () => {
+  const basiszins = async (satz: number | null) => {
+    const sql = testClient(databaseUrlFuer(), { max: 1 });
+    try {
+      await sql`update company set dunning = jsonb_set(dunning, '{baseRate}', ${satz === null ? "null" : String(satz)}::text::jsonb)`;
+    } finally {
+      await sql.end();
+    }
+  };
+  await basiszins(127);
+  try {
+    await go("/rechnungen/mahnwesen");
+    await page.getByRole("link", { name: "Zahlungserinnerung", exact: true }).first().click();
+    await page.waitForURL(/mahnwesen\/[0-9a-f-]{36}$/);
+    await warteAufSeite(page);
+    const forderung = page.getByRole("region", { name: "Forderung" });
+    await pickOptionByKeyboard(forderung.getByRole("combobox", { name: "Verzugszinsen" }), "Geschäftskunde");
+    await forderung.getByRole("checkbox", { name: "Verzugspauschale 40 €" }).check();
+    // Basiszinssatz 1,27 % plus 9 Prozentpunkte (§ 288 Abs. 2 BGB), Pauschale nach Abs. 5
+    await expect(forderung.getByRole("row", { name: /^Zinsen 10,27 % für/ })).toBeVisible();
+    const summen = page.getByLabel("Vorschau der Mahnung").locator('[data-teil="summen"]');
+    await expect(summen).toContainText(/Verzugszinsen 10,27\s%/);
+    await expect(summen).toContainText(/Verzugspauschale .*40,00\s€/);
+
+    // Ändert sich die Forderung bei offener Rückfrage, entsteht keine Mahnung: Haben fragt mit der neuen Summe erneut
+    const seite = page.url();
+    const schluss = page.getByRole("textbox", { name: "Schluss", exact: true });
+    await schluss.fill("Eigener Schluss.");
+    const erstellen = page.locator(".page-head").getByRole("button", { name: "Zahlungserinnerung erstellen" });
+    const rueckfrage = page.getByRole("dialog", { name: "Zahlungserinnerung erstellen?" });
+    await erstellen.click();
+    const vorher = (await rueckfrage.locator("dd").last().textContent()) ?? "";
+    await expect(rueckfrage).not.toContainText("haben sich inzwischen geändert");
+    await basiszins(327);
+    // Auch wenn der neue Stand langsam lädt, fragt Haben erst mit ihm, nie noch einmal mit dem alten Betrag
+    const langsam = async (route: Route) => {
+      if (route.request().method() === "GET") await new Promise((fertig) => setTimeout(fertig, 1000));
+      await route.continue();
+    };
+    await page.route("**/_serverFn/**", langsam);
+    await rueckfrage.getByRole("button", { name: "Zahlungserinnerung erstellen" }).click();
+    // Bis dahin sind die Felder gesperrt: Eine Eingabe käme sonst an der Prüfung vorbei in die zweite Rückfrage
+    const gebuehr = page.getByLabel("Mahngebühr (€)");
+    await expect(gebuehr).toBeDisabled();
+    await expect(page.getByLabel("Neue Zahlungsfrist", { exact: true })).toBeDisabled();
+    await expect(rueckfrage).toContainText("Die Angaben haben sich inzwischen geändert");
+    expect(await rueckfrage.locator("dd").last().textContent()).not.toBe(vorher);
+    await page.unroute("**/_serverFn/**", langsam);
+    await page.keyboard.press("Escape");
+    await expect(rueckfrage).toHaveCount(0);
+    await expect(erstellen).toBeFocused();
+    expect(page.url()).toBe(seite);
+    await expect(schluss).toHaveValue("Eigener Schluss.");
+    await expect(forderung.getByRole("row", { name: /^Zinsen 12,27 % für/ })).toBeVisible();
+    await expect(summen).toContainText(/Verzugszinsen 12,27\s%/);
+
+    // Mit Enter aus einem Feld ebenso: Nach „Abbrechen“ liegt der Fokus wieder dort
+    await basiszins(427);
+    await gebuehr.press("Enter");
+    await rueckfrage.getByRole("button", { name: "Zahlungserinnerung erstellen" }).click();
+    await expect(rueckfrage).toContainText("Die Angaben haben sich inzwischen geändert");
+    await page.keyboard.press("Escape");
+    await expect(rueckfrage).toHaveCount(0);
+    await expect(gebuehr).toBeFocused();
+
+    // Wechselt beim Neuladen der Tag, kann die Frist verstrichen sein: Dann steht der Fehler am Feld statt einer zweiten Rückfrage
+    const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
+    const spaeter = async (route: Route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      const response = await route.fetch();
+      await route.fulfill({ response, body: (await response.text()).replaceAll(heute, "2099-12-31") });
+    };
+    await basiszins(527);
+    await page.route("**/_serverFn/**", spaeter);
+    await erstellen.click();
+    await rueckfrage.getByRole("button", { name: "Zahlungserinnerung erstellen" }).click();
+    await expect(page.getByText("Wähle einen Tag nach dem 31.12.2099.")).toBeVisible();
+    await expect(page.getByLabel("Neue Zahlungsfrist", { exact: true })).toBeFocused();
+    await expect(rueckfrage).toHaveCount(0);
+    await page.unroute("**/_serverFn/**", spaeter);
+  } finally {
+    await basiszins(null);
+  }
+});
+
 test("Ausgeblendete Rechnungsbereiche lassen Korrekturen und den Mahnverlauf sichtbar", async () => {
   await go("/rechnungen/mahnwesen");
   await page.getByRole("link", { name: "Zahlungserinnerung", exact: true }).first().click();
   await page.waitForURL(/mahnwesen\/[0-9a-f-]{36}$/);
   const mahnseite = new URL(page.url()).pathname;
   await warteAufSeite(page);
-  await page.getByRole("button", { name: "Zahlungserinnerung erstellen" }).click();
+  // Rückfrage mit dem, was bestätigt wird; Esc erstellt nichts und gibt den Fokus zurück (DESIGN.md, Rückfragen)
+  const erstellen = page.locator(".page-head").getByRole("button", { name: "Zahlungserinnerung erstellen" });
+  const rueckfrage = page.getByRole("dialog", { name: "Zahlungserinnerung erstellen?" });
+  // Mit Gebühr, damit offener Betrag und Summe verschieden sind
+  await page.getByLabel("Mahngebühr (€)").fill("5,00");
+  const summe = (zeile: RegExp) => page.getByRole("region", { name: "Forderung" }).getByRole("row", { name: zeile }).getByRole("cell").textContent();
+  const zuZahlen = (await summe(/^Zu zahlen/)) ?? "";
+  expect(zuZahlen).not.toBe(await summe(/^Offener Rechnungsbetrag/));
+  const frist = await page.getByLabel("Neue Zahlungsfrist").inputValue();
+  const nummer = (await page.locator(".page-head .eyebrow").textContent())?.split("Rechnung ")[1] ?? "";
+  await erstellen.click();
+  await expect(rueckfrage.getByRole("button", { name: "Abbrechen" })).toBeFocused();
+  await expect(rueckfrage.locator("dt")).toHaveText(["Rechnung", "Kunde", "Neue Zahlungsfrist", "Zu zahlen"]);
+  await expect(rueckfrage.locator("dd")).toHaveText([nummer, /\S/, frist, zuZahlen]);
+  await page.keyboard.press("Escape");
+  await expect(rueckfrage).toHaveCount(0);
+  await expect(erstellen).toBeFocused();
+  expect(new URL(page.url()).pathname).toBe(mahnseite);
+  await erstellen.click();
+  await rueckfrage.getByRole("button", { name: "Zahlungserinnerung erstellen" }).click();
   await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
   const rechnungsseite = new URL(page.url()).pathname;
   const mahnungen = page.getByRole("region", { name: "Mahnungen" });
@@ -1031,10 +1194,16 @@ test("Umzug ohne Public API: Skript abrufen, Sicherung hochladen und übernehmen
   // Die überfällige Ausgabe steht als offener Posten bereit
   const offen = page.getByRole("region", { name: "Offene Posten übernehmen" });
   await expect(offen).toContainText("2025-4711");
-  // Stichtag: letzter Tag der alten Buchhaltung; im Einzelunternehmen wählbar, gebucht wird am Tag danach
-  await offen.getByLabel("Stichtag (letzter Tag der alten Buchhaltung)").fill(`${YEAR - 1}-12-30`);
-  await offen.getByRole("button", { name: "Stichtag ändern" }).click();
-  await expect(offen).toContainText(`Stichtag 30.12.${YEAR - 1}`);
+  // Stichtag: letzter Tag der alten Buchhaltung; im Einzelunternehmen wählbar, gebucht wird am Tag danach.
+  // Der Vorschlag hängt vom letzten übernommenen Beleg ab: Kommt das Neuladen nach dem Abruf erst nach dem Tippen an,
+  // baut es das Formular mit neuem Vorschlag neu auf, und der getippte Stichtag ist weg.
+  await expect(async () => {
+    if ((await offen.getByText(`Stichtag 30.12.${YEAR - 1}`).count()) === 0) {
+      await offen.getByLabel("Stichtag (letzter Tag der alten Buchhaltung)").fill(`${YEAR - 1}-12-30`, { timeout: 2_000 });
+      await offen.getByRole("button", { name: "Stichtag ändern" }).click({ timeout: 2_000 });
+    }
+    await expect(offen).toContainText(`Stichtag 30.12.${YEAR - 1}`, { timeout: 5_000 });
+  }).toPass();
   await expect(offen).toContainText(`Gebucht wird zum 31.12.${YEAR - 1}`);
   await expect(offen).toContainText("2025-4711");
   // Nach der ersten Übernahme steht der Stichtag fest: kein „Stichtag ändern“ mehr, der Grund steht im Text
@@ -1277,9 +1446,21 @@ test("Dauerbeleg: Miete mit Vertrag anlegen, Beleg zu prüfen, im Bankabgleich b
   await expect(page.getByRole("heading", { name: "Büromiete Hafenstraße" })).toBeVisible();
   await expect(page.getByRole("link", { name: "mietvertrag.pdf" })).toBeVisible();
 
-  // Der Termin liegt zurück: der Lauf legt den Beleg „Zu prüfen“ an, gebucht wird nichts
+  // Der Termin liegt zurück: der Knopf öffnet die Rückfrage (#3094), Abbrechen legt nichts an, erst die Aktion startet den Lauf
   await go("/dauerbelege");
-  await page.getByRole("button", { name: "1 fällige jetzt anlegen" }).click();
+  await page.getByRole("button", { name: "1 fälligen Beleg jetzt anlegen" }).click();
+  const rueckfrage = page.getByRole("dialog", { name: "1 fälligen Beleg jetzt anlegen?" });
+  await expect(rueckfrage).toBeVisible();
+  await expect(rueckfrage).toContainText("Betroffene Vorlagen");
+  await expect(rueckfrage).toContainText("Erster Termin");
+  await expect(rueckfrage).toContainText("Letzter Termin");
+  await expect(rueckfrage).toContainText("„Abbrechen“ legt nichts an.");
+  await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(rueckfrage).toBeHidden();
+  await expect(page.getByText("1 Beleg zum Prüfen angelegt.")).toBeHidden();
+  await expect(page.getByRole("link", { name: /Büromiete Hafenstraße/ })).toContainText("0 Belege");
+  await page.getByRole("button", { name: "1 fälligen Beleg jetzt anlegen" }).click();
+  await page.getByRole("dialog", { name: "1 fälligen Beleg jetzt anlegen?" }).getByRole("button", { name: "Beleg anlegen" }).click();
   await expect(page.getByText("1 Beleg zum Prüfen angelegt.")).toBeVisible();
   await expect(page.getByRole("link", { name: /Büromiete Hafenstraße/ })).toContainText("1 zu prüfen");
   await expect(page.getByRole("link", { name: /Büromiete Hafenstraße/ })).toContainText("Miete für Geschäftsräume");

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { rm, writeFile } from "node:fs/promises";
+import { readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import nodemailer from "nodemailer";
 import type postgres from "postgres";
@@ -9,7 +9,7 @@ import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 // Ein Datensatz, der während des Laufs gelöscht wird, lässt sich nur über den Zeitpunkt der Prüfung nachstellen
 vi.mock("../../storage.ts", async (importOriginal) => {
   const original = await importOriginal<typeof import("../../storage.ts")>();
-  return { ...original, checkFiles: vi.fn(original.checkFiles) };
+  return { ...original, checkFiles: vi.fn(original.checkFiles), orphanFiles: vi.fn(original.orphanFiles) };
 });
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -137,8 +137,93 @@ describe.skipIf(!testDatabaseUrl)("Vollprüfung der Belegdateien (Postgres)", ()
     // Danach wieder da: Der Bericht zeigt trotzdem den gespeicherten Lauf
     await storage.storeFile(new TextEncoder().encode("%PDF-1.4\n% strom.pdf\n%%EOF\n"));
     const report = await integrity.checkIntegrity();
-    expect(report.files).toEqual({ at: lauf.at, files: 1, problemCount: 1, problems: [expect.objectContaining({ zeile: fehlt.id, befund: "fehlt" })] });
+    expect(report.files).toEqual({
+      at: lauf.at,
+      files: 1,
+      problemCount: 1,
+      problems: [expect.objectContaining({ zeile: fehlt.id, befund: "fehlt" })],
+      orphanCount: 0,
+      orphanBytes: 0,
+    });
     expect(report.files!.at.toISOString()).toBe("2026-11-14T03:15:00.000Z");
+  });
+
+  it("zählt alte Dateien ohne Verweis und temporäre Reste, speichert Anzahl und Bytes und lässt alles liegen", async () => {
+    const now = new Date();
+    const old = new Date(now.getTime() - DAY - 1000);
+    const used = await beleg("behalten.pdf");
+    const path = pfad(await storage.storeFile(Buffer.from("ohne Verweis")));
+    const temp = `${pfad(used.sha256)}.abcdef987654.tmp`;
+    const recent = `${path}.123456abcdef.tmp`;
+    await writeFile(temp, "alt");
+    await writeFile(recent, "neu");
+    for (const file of [path, temp, pfad(used.sha256)]) await utimes(file, old, old);
+    await storage.storeFile(Buffer.from("gerade hochgeladen"));
+
+    const result = await files.runDueFileCheck(now);
+    expect(result).toMatchObject({ files: 1, problemCount: 0, orphanCount: 2, orphanBytes: 15 });
+    expect(await readFile(path, "utf8")).toBe("ohne Verweis");
+    expect(await readFile(temp, "utf8")).toBe("alt");
+    expect((await integrity.checkIntegrity()).files).toEqual(result);
+    await rm(path);
+    await rm(temp);
+  });
+
+  it("bewahrt den Befund einer fehlenden Datei und verwirft Teilsummen, wenn das Auflisten abbricht", async () => {
+    const fehlt = await beleg("wohnung.pdf");
+    await rm(pfad(fehlt.sha256));
+    vi.mocked(storage.orphanFiles).mockImplementationOnce(async function* () {
+      yield { art: "datei", sha256: "a".repeat(64), groesse: 42, geaendert: new Date(0) };
+      throw Object.assign(new Error("privater Pfad"), { code: "EACCES" });
+    });
+    const warnung = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await files.runFileCheck();
+      expect(await files.lastFileCheck()).toMatchObject({ problemCount: 1, orphanCount: null, orphanBytes: null });
+      expect(warnung).toHaveBeenCalledWith("Verwaiste Dateien konnten nicht gezählt werden (EACCES).");
+    } finally {
+      warnung.mockRestore();
+    }
+  });
+
+  it("weist bei Läufen von vor der Umstellung keinen erfundenen Leerstand aus", async () => {
+    await sql`insert into file_checks (at, files, problem_count, problems) values (now() - interval '1 minute', 11, 0, '[]'::jsonb)`;
+    expect(await files.lastFileCheck()).toMatchObject({ files: 11, orphanCount: null, orphanBytes: null });
+  });
+
+  it("beginnt nach Berliner Uhrzeit, auch am Wochenende der Zeitumstellung nur einmal je Kalendertag", async () => {
+    const run = (now: string) => files.runDueFileCheck(new Date(now), "02:30");
+    expect(await run("2026-03-28T01:29:00Z")).toBeNull();
+    expect(await run("2026-03-28T01:30:00Z")).not.toBeNull();
+    // In der Nacht zum 29. März entfällt die Stunde von zwei bis drei
+    expect(await run("2026-03-29T00:59:00Z")).toBeNull();
+    expect(await run("2026-03-29T01:00:00Z")).not.toBeNull();
+    expect(await run("2026-10-25T00:30:00Z")).not.toBeNull();
+    expect(await run("2026-10-25T01:30:00Z")).toBeNull();
+  });
+
+  it("löst auch spät am Vortag den nächsten Lauf ab der eingestellten Uhrzeit aus", async () => {
+    await files.runFileCheck(new Date("2026-09-11T21:59:00Z"));
+    expect(await files.runDueFileCheck(new Date("2026-09-11T22:00:00Z"), "00:00")).not.toBeNull();
+  });
+
+  it("verpasst den späten Termin auch bei einem leicht verzögerten Stundentakt nicht", async () => {
+    const run = (now: string) => files.runDueFileCheck(new Date(now), "23:50");
+    expect(await run("2027-01-02T22:52:00Z")).not.toBeNull();
+    expect(await run("2027-01-03T22:49:59Z")).toBeNull();
+    expect(await run("2027-01-03T23:50:01Z")).not.toBeNull();
+    expect(await run("2027-01-03T23:54:00Z")).toBeNull();
+  });
+
+  it("holt den letzten Termin des Jahres beim ersten Stundentakt nach Mitternacht genau einmal nach", async () => {
+    const run = (now: string) => files.runDueFileCheck(new Date(now), "23:50");
+    expect(await run("2026-12-31T22:49:00Z")).toBeNull();
+    expect(await run("2026-12-31T23:10:00Z")).not.toBeNull();
+    expect(await run("2026-12-31T23:20:00Z")).toBeNull();
+    expect(await run("2027-01-01T22:50:00Z")).not.toBeNull();
+    expect(await run("2027-01-01T23:01:00Z")).toBeNull();
+    // Nach der ersten Stunde des Folgetags wartet Haben bis zum nächsten Termin.
+    expect(await run("2027-01-03T00:00:00Z")).toBeNull();
   });
 
   it("läuft im Scheduler höchstens einmal am Tag", async () => {

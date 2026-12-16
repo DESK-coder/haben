@@ -61,11 +61,8 @@ function NewDauerbelegPage() {
           endDate: null,
           dueDays: 0,
         }}
-        suppliers={suppliers}
-        categories={categories}
-        kleinunternehmer={kleinunternehmer}
-        rechtsform={rechtsform}
-        isNew
+        stammdaten={{ suppliers, categories, kleinunternehmer, rechtsform }}
+        vorlage={{ isNew: true }}
         busy={busy}
         run={run}
         onSubmit={async (values, file) => {

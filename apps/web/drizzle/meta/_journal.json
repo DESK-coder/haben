@@ -3424,6 +3424,146 @@
       "when": 1797268432327,
       "tag": "0488_geleaste_fahrzeuge_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 489,
+      "version": "7",
+      "when": 1797274181042,
+      "tag": "0489_privatnutzung_fahrrad",
+      "breakpoints": true
+    },
+    {
+      "idx": 490,
+      "version": "7",
+      "when": 1797321190986,
+      "tag": "0490_wirtschaftsjahr_beginn",
+      "breakpoints": true
+    },
+    {
+      "idx": 491,
+      "version": "7",
+      "when": 1797321217369,
+      "tag": "0491_wirtschaftsjahr_funktionen",
+      "breakpoints": true
+    },
+    {
+      "idx": 492,
+      "version": "7",
+      "when": 1797325879011,
+      "tag": "0492_von_hand_dienstleister",
+      "breakpoints": true
+    },
+    {
+      "idx": 493,
+      "version": "7",
+      "when": 1797349212619,
+      "tag": "0493_sphaeren",
+      "breakpoints": true
+    },
+    {
+      "idx": 494,
+      "version": "7",
+      "when": 1797349219147,
+      "tag": "0494_sphaeren_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 495,
+      "version": "7",
+      "when": 1797369404341,
+      "tag": "0495_berichtigung_15a",
+      "breakpoints": true
+    },
+    {
+      "idx": 496,
+      "version": "7",
+      "when": 1797369407539,
+      "tag": "0496_berichtigung_15a_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 497,
+      "version": "7",
+      "when": 1797370523765,
+      "tag": "0497_abrechnung",
+      "breakpoints": true
+    },
+    {
+      "idx": 498,
+      "version": "7",
+      "when": 1797411844385,
+      "tag": "0498_kleinunternehmer_changes",
+      "breakpoints": true
+    },
+    {
+      "idx": 499,
+      "version": "7",
+      "when": 1797411846872,
+      "tag": "0499_kleinunternehmer_changes_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 500,
+      "version": "7",
+      "when": 1797411945991,
+      "tag": "0500_verwaiste_dateien",
+      "breakpoints": true
+    },
+    {
+      "idx": 501,
+      "version": "7",
+      "when": 1797412063746,
+      "tag": "0501_jahresabschluss_dokumente",
+      "breakpoints": true
+    },
+    {
+      "idx": 502,
+      "version": "7",
+      "when": 1797412226251,
+      "tag": "0502_allocation_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 503,
+      "version": "7",
+      "when": 1797412228748,
+      "tag": "0503_allocation_files_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 504,
+      "version": "7",
+      "when": 1797412264147,
+      "tag": "0504_lesbare_audit_eintraege",
+      "breakpoints": true
+    },
+    {
+      "idx": 505,
+      "version": "7",
+      "when": 1797412458725,
+      "tag": "0505_eu_anzahlung_meldung",
+      "breakpoints": true
+    },
+    {
+      "idx": 506,
+      "version": "7",
+      "when": 1797418789195,
+      "tag": "0506_regelbesteuerung_stornopaare",
+      "breakpoints": true
+    },
+    {
+      "idx": 507,
+      "version": "7",
+      "when": 1797421025772,
+      "tag": "0507_lohn_stufe_c_bestand",
+      "breakpoints": true
+    },
+    {
+      "idx": 508,
+      "version": "7",
+      "when": 1797421991317,
+      "tag": "0508_mahnung_anrede_in_einleitung",
+      "breakpoints": true
     }
   ]
 }

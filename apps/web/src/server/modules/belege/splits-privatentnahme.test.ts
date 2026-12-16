@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { kennzahlenAusJournal } from "@haben/core";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Privatentnahme als Zeile einer Aufteilung (#1975), Telefon-Beispiel aus dem Issue: 50,14 € brutto, 42,13 € netto,
@@ -62,23 +63,27 @@ describe.skipIf(!testDatabaseUrl)("Privatentnahme in einer Aufteilung (Postgres)
     fileSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, fileSeq % 256, Math.floor(fileSeq / 256), 71]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `privat-${fileSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Telekom Deutschland GmbH",
-      supplierUstId: "",
-      invoiceNumber: `TK-${fileSeq}`,
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: "sonstiges",
-      payment: "bank",
-      note: "",
-      privateShare: 0,
-      reverseCharge: null,
-      currency: "EUR",
-      exchangeRate: null,
-      amounts: options.amounts ?? [{ taxRate: 1900, net: 4_213, tax: 801 }],
-      splits: options.splits ?? SPLITS,
-      ...(options.vorsteuerAnteil !== undefined ? { vorsteuerAnteil: options.vorsteuerAnteil } : {}),
-    } as Parameters<typeof documents.updateDocument>[2]);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Telekom Deutschland GmbH",
+        supplierUstId: "",
+        invoiceNumber: `TK-${fileSeq}`,
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: "sonstiges",
+        payment: "bank",
+        note: "",
+        privateShare: 0,
+        reverseCharge: null,
+        currency: "EUR",
+        exchangeRate: null,
+        amounts: options.amounts ?? [{ taxRate: 1900, net: 4_213, tax: 801 }],
+        positions: options.splits ?? SPLITS,
+        ...(options.vorsteuerAnteil !== undefined ? { vorsteuerAnteil: options.vorsteuerAnteil } : {}),
+      } as never),
+    );
     return id;
   }
 
@@ -292,28 +297,5 @@ describe.skipIf(!testDatabaseUrl)("Privatentnahme in einer Aufteilung (Postgres)
     await expect(bank.writeOff(actor, { kind: "skontoErhalten", documentId: id, date: "2026-10-01" })).rejects.toThrow(
       "Skonto auf Belege mit Privatanteil wird nicht unterstützt.",
     );
-  });
-
-  it("nimmt privatentnahme nicht als Kategorie des Belegs an (#1975)", async () => {
-    await reset("SKR03", "ist");
-    const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 71]), filename: `kategorie-${fileSeq++}.jpg` });
-    await expect(
-      documents.updateDocument(actor, id, {
-        supplierName: "Telekom",
-        supplierUstId: "",
-        invoiceNumber: "TK-K",
-        documentDate: "2026-09-15",
-        dueDate: null,
-        category: "privatentnahme" as never,
-        payment: "bank",
-        note: "",
-        privateShare: 0,
-        reverseCharge: null,
-        currency: "EUR",
-        exchangeRate: null,
-        amounts: [{ taxRate: 1900, net: 100, tax: 19 }],
-        splits: [],
-      }),
-    ).rejects.toThrow();
   });
 });

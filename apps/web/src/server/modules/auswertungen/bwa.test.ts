@@ -3,6 +3,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "./test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * BWA nach Zufluss und Abfluss (#1380): dieselben Beträge wie die EÜR aus dem Journal, je Buchung mit Datum. Über ein Jahr
@@ -101,20 +102,24 @@ describe.skipIf(!testDatabaseUrl)("BWA nach Zufluss und Abfluss (Postgres, #1380
     docSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq % 256, Math.floor(docSeq / 256), 9]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `b${docSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Rechenzentrum Süd",
-      supplierUstId: "",
-      invoiceNumber: `R${docSeq}`,
-      documentDate: date,
-      dueDate: null,
-      category,
-      payment,
-      note: "",
-      amounts: [{ taxRate: 1900, net, tax: Math.round(net * 0.19) }],
-      privateShare: 0,
-      reverseCharge: null,
-      ...(ownAccountId ? { ownAccountId } : {}),
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Rechenzentrum Süd",
+        supplierUstId: "",
+        invoiceNumber: `R${docSeq}`,
+        documentDate: date,
+        dueDate: null,
+        category,
+        payment,
+        note: "",
+        amounts: [{ taxRate: 1900, net, tax: Math.round(net * 0.19) }],
+        privateShare: 0,
+        reverseCharge: null,
+        ...(ownAccountId ? { ownAccountId } : {}),
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

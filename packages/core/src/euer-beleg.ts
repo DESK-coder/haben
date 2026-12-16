@@ -76,6 +76,21 @@ function entnahmeAnteile(lines: readonly AllocatedSplitLine[], totals: DocumentP
   return result;
 }
 
+/** Betrieblicher Teil eines Zahlungsanteils: nach Prozent am Beleg oder laut Entnahme der Abrechnung (#3005) */
+function betrieblicherZahlungsanteil(p: DocumentPayment, share: TaxShare): TaxShare {
+  if (p.entnahme?.length) {
+    const privat = { privateShare: 0, entnahme: p.entnahme };
+    const gesamt = p.totals.taxes.find((t) => t.rate === share.rate);
+    return {
+      rate: share.rate,
+      base: betrieblichNetto(privat, share.rate, share.base, gesamt?.base ?? share.base),
+      tax: betrieblichSteuer(privat, share.rate, share.tax, gesamt?.tax ?? share.tax),
+    };
+  }
+  const privateShare = p.privateShare ?? 0;
+  return { rate: share.rate, base: betrieblicherAnteil(share.base, privateShare), tax: betrieblicherAnteil(share.tax, privateShare) };
+}
+
 /**
  * Die Originalsteuer bleibt Grundlage der Zahlungsaufteilung; nur der nach § 15 Abs. 4 UStG zugeordnete Anteil ist
  * gezahlte Vorsteuer. Der Rest gehört zum Aufwand (§ 9b Abs. 1 EStG). Privatanteil und Abzugsanteil sind getrennt.
@@ -87,7 +102,7 @@ function documentShares(p: DocumentPayment, paid: Cents): Share[] {
     return paidTaxShares(p.totals, paid).map((share) => ({
       category: p.category,
       share,
-      deductible: abziehbareSteuer(betrieblicherAnteil(share.tax, p.privateShare ?? 0), anteil(share.rate)),
+      deductible: abziehbareSteuer(betrieblicherZahlungsanteil(p, share).tax, anteil(share.rate)),
     }));
   }
   const lines = p.splits;
@@ -162,8 +177,7 @@ function anteilWirkung(p: DocumentPayment, { category, share, deductible, journa
   // Die Privatentnahme ist keine Betriebsausgabe (#1975): brutto auf dem Entnahmekonto, ohne Vorsteuer und ohne
   // EÜR-Zeile. Sie steckt im Zahlbetrag, aber nicht im Aufwand.
   if (category === PRIVATENTNAHME) return keine;
-  const base = betrieblicherAnteil(share.base, p.privateShare ?? 0);
-  const tax = betrieblicherAnteil(share.tax, p.privateShare ?? 0);
+  const { base, tax } = betrieblicherZahlungsanteil(p, share);
   // Die reine Bescheidkategorie verlangt vollen Abzug; nicht abziehbare Einfuhrumsatzsteuer gehört zur Ware/Anlage.
   if (category === "einfuhrumsatzsteuer") return { ...keine, vorsteuer: share.base + share.tax };
   // Der nicht abziehbare Teil einer Anlage gehört in die Anschaffungskosten und wirkt über die AfA.
@@ -197,7 +211,9 @@ function documentTarget(p: DocumentPayment, paid: Cents): DocumentEuerEffect {
   // Nur der private Teil zählt wie bisher als Umsatzsteuer auf die Entnahme (Anlage EÜR, Zeile 17).
   // Mit Aufteilung ist es die Steuer der Entnahmezeilen (#1975)
   const entnahmeSteuer = p.selbstGeschuldet?.length
-    ? (p.splits ?? []).filter((line) => line.category === PRIVATENTNAHME).reduce((sum, line) => sum + line.tax, 0)
+    ? p.splits
+      ? p.splits.filter((line) => line.category === PRIVATENTNAHME).reduce((sum, line) => sum + line.tax, 0)
+      : (p.entnahme ?? []).reduce((sum, satz) => sum + satz.tax, 0)
     : 0;
   const privat = (p.selbstGeschuldet ?? []).reduce((sum, steuer) => sum + privaterAnteil(steuer, p.privateShare ?? 0), 0) + entnahmeSteuer;
   const privateUst = p.totals.gross === 0 ? 0 : roundHalfAwayFromZero((privat * paid) / p.totals.gross);

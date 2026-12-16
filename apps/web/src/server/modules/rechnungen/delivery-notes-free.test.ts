@@ -269,4 +269,27 @@ describe.skipIf(!testDatabaseUrl)("Freier Lieferschein (Postgres)", () => {
     await notes.updateFreeDeliveryNoteDraft(actor, id, angaben());
     await expect(notes.finalizeDeliveryNote(actor, id)).rejects.toThrow(/braucht eine Kundennummer/);
   });
+  it("schreibt nur den Stand fest, den die Person gespeichert hat; ändert ein zweiter Tab ihn dazwischen, bleibt der Entwurf", async () => {
+    const { id } = await notes.createFreeDeliveryNoteDraft(actor, "2026-10-05");
+    // Tab A speichert und fragt nach dem Festschreiben; Tab B speichert eine andere Menge, bevor A bestätigt
+    const tabA = await notes.updateFreeDeliveryNoteDraft(actor, id, angaben());
+    const tabB = await notes.updateFreeDeliveryNoteDraft(actor, id, angaben({ lines: [{ ...leihgeraet, quantity: 5_000 }] }));
+    expect(tabB.version).not.toBe(tabA.version);
+
+    await expect(notes.finalizeDeliveryNote(actor, id, tabA.version)).rejects.toThrow(/zwischenzeitlich geändert/);
+    expect(await notes.getDeliveryNote(id)).toMatchObject({ status: "draft", lines: [{ quantity: 5_000 }] });
+
+    // Mit dem Stand, den B gespeichert hat, geht es
+    expect(await notes.finalizeDeliveryNote(actor, id, tabB.version)).toEqual({ id, number: "LS-2026-001" });
+    const [row] = await sql`select document from delivery_notes where id = ${id}`;
+    expect(row!.document.lines).toMatchObject([{ quantity: 5_000 }]);
+  });
+
+  it("Speichern vor dem Festschreiben überschreibt nicht, was ein zweiter Tab gespeichert hat", async () => {
+    const { id } = await notes.createFreeDeliveryNoteDraft(actor, "2026-10-05");
+    const tabA = await notes.updateFreeDeliveryNoteDraft(actor, id, angaben());
+    await notes.updateFreeDeliveryNoteDraft(actor, id, angaben({ lines: [{ ...leihgeraet, quantity: 5_000 }] }));
+    await expect(notes.updateFreeDeliveryNoteDraft(actor, id, angaben(), tabA.version)).rejects.toThrow(/zwischenzeitlich geändert/);
+    expect(await notes.getDeliveryNote(id)).toMatchObject({ status: "draft", lines: [{ quantity: 5_000 }] });
+  });
 });

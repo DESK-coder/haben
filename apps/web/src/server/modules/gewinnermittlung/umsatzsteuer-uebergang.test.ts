@@ -56,11 +56,10 @@ describe.skipIf(!testDatabaseUrl)("Umsatzsteuer auf offene Posten beim EÜR-Wech
         invoiceNumber: "MUSTER-1",
         documentDate: "2025-12-02",
         dueDate: null,
-        category: "edv",
         payment: "bank",
         note: "",
         amounts: [{ taxRate: 1900, net: 4_000, tax: 760 }],
-        privateShare: 0,
+        positions: [{ category: "edv", taxRate: 1900, net: 4_000 }],
         reverseCharge: null,
       });
       await docs.bookDocument("test", beleg);

@@ -1,6 +1,7 @@
 import type { Cents } from "./money.ts";
 import { ACCOUNTS, REVERSE_CHARGE_IN, type Kontenrahmen, type Versteuerung } from "./posting.ts";
 import { isLegacyLineOnNewInputTaxAccount } from "./legacy-input-tax-lines.ts";
+import { istForderungskonto } from "./personenkonten.ts";
 import { DATEV_13B_OHNE_SATZ, istUstVerrechnung } from "./ust-verrechnung.ts";
 
 /*
@@ -202,22 +203,21 @@ export function bemessungAnZahlungen(
 
 /**
  * Summe der Kennzahlen über die Buchungen eines Zeitraums, je Buchung ihre Zeilen. Bei Ist-Versteuerung zählt wie bei
- * DATEV ein Verkauf auf Ziel (Buchung mit dem Forderungskonto, also Rechnung, Storno, Skonto, Forderungsausfall) mit
- * seiner Bemessungsgrundlage noch nicht; erst die Zahlung meldet sie mit der Bemessungsgrundlage an ihren Zeilen (`basis`,
- * seit #542 Schritt 4; ältere Zahlungen tragen sie nicht). Verkäufe direkt über Bank oder Kasse zählen sofort. Eine
- * Umbuchung der Steuersalden auf die Verrechnungskonten, etwa auf „Umsatzsteuer laufendes Jahr“ im Abschluss, meldet nichts
- * (istUstVerrechnung, #2647).
+ * DATEV ein Verkauf auf Ziel (Buchung mit dem Forderungskonto oder einem Debitor aus einem Belegimport, #2777, also
+ * Rechnung, Storno, Skonto, Forderungsausfall) mit seiner Bemessungsgrundlage noch nicht; erst die Zahlung meldet sie mit
+ * der Bemessungsgrundlage an ihren Zeilen (`basis`, seit #542 Schritt 4; ältere Zahlungen tragen sie nicht). Verkäufe
+ * direkt über Bank oder Kasse zählen sofort. Eine Umbuchung der Steuersalden auf die Verrechnungskonten, etwa auf
+ * „Umsatzsteuer laufendes Jahr“ im Abschluss, meldet nichts (istUstVerrechnung, #2647).
  */
 export function kennzahlenAusJournal(
   kontenrahmen: Kontenrahmen,
   versteuerung: Versteuerung,
   buchungen: readonly (readonly JournalZeile[])[],
 ): JournalKennzahlen {
-  const forderungen = ACCOUNTS[kontenrahmen].forderungen;
   const summe = leereJournalKennzahlen();
   for (const zeilen of buchungen) {
     if (istUstVerrechnung(kontenrahmen, zeilen)) continue;
-    const aufZiel = versteuerung === "ist" && zeilen.some((z) => z.account === forderungen);
+    const aufZiel = versteuerung === "ist" && zeilen.some((z) => istForderungskonto(kontenrahmen, z.account));
     for (const zeile of zeilen) {
       // Eine ausdrückliche Bemessungsgrundlage (an der Zahlung) zählt immer
       for (const { feld, betrag } of kennzahlenDerZeile(kontenrahmen, zeile))

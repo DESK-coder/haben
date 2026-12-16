@@ -1,3 +1,4 @@
+import { dkbCsv } from "./test-kontoauszug.ts";
 import { parseDatevBuchungsstapel } from "@haben/import";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -9,32 +10,6 @@ import { today } from "../../today.ts";
  * Siegel, Voranmeldung bei Ist und Soll, EÜR und Anlage EÜR, Abgleich Journal gegen Nebenbücher, DATEV, Aufhebung und
  * Aufteilung. SKR03 und SKR04, Ist und Soll, dazu Kleinunternehmer.
  */
-
-function dkbCsv(rows: [date: string, name: string, purpose: string, amount: string][]) {
-  const header = `"Girokonto";"DE12 1203 0000 1234 5678 90"\n""\n`;
-  const columns = `"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n`;
-  const body = rows
-    .map(([date, name, purpose, amount]) =>
-      [
-        date,
-        date,
-        "Gebucht",
-        amount.startsWith("-") ? "Nordlicht" : name,
-        amount.startsWith("-") ? name : "Nordlicht",
-        purpose,
-        amount.startsWith("-") ? "Ausgang" : "Eingang",
-        "",
-        amount,
-        "",
-        "",
-        "",
-      ]
-        .map((c) => `"${c}"`)
-        .join(";"),
-    )
-    .join("\n");
-  return { bytes: new TextEncoder().encode(`﻿${header}${columns}${body}\n`), filename: "auszug.csv" };
-}
 
 /** Heute als TT.MM.JJ für den Kontoauszug: Den Kleinunternehmer-Stand liest Haben aus dem Änderungsprotokoll nach Tag */
 const heute = today();

@@ -3,6 +3,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "./test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Voranmeldung und EÜR über den Jahreswechsel 2026/2027 (#542, #1116, docs/adr/journal-als-quelle.md): Umsätze ohne Steuer, Abschlags- und Schlussrechnung, vierteljährliche Abgabe, Dauerfristverlängerung
@@ -132,19 +133,23 @@ describe.skipIf(!testDatabaseUrl)("Jahreswechsel 2026/2027: Umsätze ohne Steuer
   async function beleg(date: string, net: number, tax: number) {
     seq++;
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, seq % 256, 31, 7]), filename: `b${seq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Lieferant",
-      supplierUstId: "",
-      invoiceNumber: `R${seq}`,
-      documentDate: date,
-      dueDate: null,
-      category: "edv",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net, tax }],
-      privateShare: 0,
-      reverseCharge: null,
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Lieferant",
+        supplierUstId: "",
+        invoiceNumber: `R${seq}`,
+        documentDate: date,
+        dueDate: null,
+        category: "edv",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net, tax }],
+        privateShare: 0,
+        reverseCharge: null,
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

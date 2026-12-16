@@ -5,7 +5,7 @@ import { defaultFetchFrom, fetchFromForConnect } from "../../lib/bank-connect.ts
 import { errorMessage, formatDate } from "../../lib/format.ts";
 import { useSubmitCheck } from "../../lib/use-submit-check.ts";
 import { connectBank, disconnectBank, getEnableBanks, syncBankConnection } from "../../server/functions/bank.ts";
-import { today as todayInGermany } from "../../server/today.ts";
+import { useHeute } from "../../lib/heute.ts";
 import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
 import { DatumFeld } from "../../components/DatumFeld.tsx";
 import { Field } from "../../components/Field.tsx";
@@ -185,7 +185,7 @@ export function ConnectForm({
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
   const [psuType, setPsuType] = useState<"business" | "personal">("business");
-  const today = todayInGermany();
+  const today = useHeute();
   const [fetchFrom, setFetchFrom] = useState(defaultFetchFrom(today));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

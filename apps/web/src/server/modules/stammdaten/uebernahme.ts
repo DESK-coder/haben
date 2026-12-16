@@ -1,4 +1,13 @@
-import { ACCENT_PATTERN, DUNNING_LEVELS, inCents, MINDESTBESTAND_MAX, numberFormatError, PLAN_TEMPLATES_MAX, planTemplateSchema } from "@haben/core";
+import {
+  ACCENT_PATTERN,
+  DUNNING_LEVELS,
+  inCents,
+  MINDESTBESTAND_MAX,
+  numberFormatError,
+  PLAN_TEMPLATES_MAX,
+  planTemplateSchema,
+  withDunningSalutation,
+} from "@haben/core";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { AUSBLENDBAR, ausblendungLesen } from "../../../lib/bereiche.ts";
@@ -167,10 +176,12 @@ export async function kontakteUebernehmen(tx: Tx, actor: string, contacts: reado
   }
 }
 
-export async function textbausteineUebernehmen(tx: Tx, blocks: readonly unknown[]): Promise<void> {
+/** `version`: Version der Exportdatei; bis 20 setzte Haben die Anrede der Mahnung selbst vor die Einleitung (#355) */
+export async function textbausteineUebernehmen(tx: Tx, blocks: readonly unknown[], version: number): Promise<void> {
   for (const raw of blocks.flatMap(alterMahnungsStandard)) {
     const bezeichnung = `Textbaustein ${genannt(raw, "name")}`;
     const input = geprueft(textBlockInputSchema, raw, bezeichnung);
+    if (version <= 20 && input.kind === "kopf" && input.standardFuer?.startsWith("mahnstufe_")) input.text = withDunningSalutation(input.text);
     const { archivedAt } = geprueft(archiviert, raw, bezeichnung);
     const created = await mitBezeichnung(bezeichnung, () => insertTextBlock(tx, input, { uebernommen: true }));
     // Archiviert ist kein Standard mehr (#1494), wie bei setTextBlockArchived

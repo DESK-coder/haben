@@ -1,6 +1,7 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 // Keine KI-Auslesung im Test
 vi.mock("./extraction.ts", async (importOriginal) => ({
@@ -44,9 +45,9 @@ describe.skipIf(!testDatabaseUrl)("Beleg speichern und eigenes Konto ändern gle
     throw new Error(`Die erwartete Sperrwartezeit auf Prozess ${sperrenderPid} ist ausgeblieben.`);
   }
 
-  type Wahl = { ownAccountId: string | null; splits?: unknown[] };
-  const eingabe = ({ ownAccountId, splits = [] }: Wahl) =>
-    ({
+  type Wahl = { ownAccountId: string | null; positions?: unknown[] };
+  const eingabe = ({ ownAccountId, positions = [] }: Wahl) =>
+    mitKontierung({
       supplierName: "Softwarehaus Süd",
       supplierUstId: "",
       invoiceNumber: "SH-1",
@@ -56,13 +57,12 @@ describe.skipIf(!testDatabaseUrl)("Beleg speichern und eigenes Konto ändern gle
       ownAccountId,
       payment: "bank",
       note: "",
-      privateShare: 0,
       reverseCharge: null,
       currency: "EUR",
       exchangeRate: null,
       amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-      splits,
-    }) as never;
+      positions,
+    } as never);
 
   const faelle: [string, string, (konto: string) => Wahl][] = [
     ["am Beleg", "4999", (konto) => ({ ownAccountId: konto })],
@@ -71,7 +71,7 @@ describe.skipIf(!testDatabaseUrl)("Beleg speichern und eigenes Konto ändern gle
       "4998",
       (konto) => ({
         ownAccountId: null,
-        splits: [
+        positions: [
           { category: "software", ownAccountId: konto, taxRate: 1900, net: 6_000 },
           { category: "buero", ownAccountId: null, taxRate: 1900, net: 4_000 },
         ],
@@ -157,11 +157,15 @@ describe.skipIf(!testDatabaseUrl)("Beleg speichern und eigenes Konto ändern gle
     const konto = await konten.createOwnAccount(actor, { account: "4996", name: "Software: Entwicklung", parentCategory: "software" });
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 96, 1, 2, 3, 0xff, 0xd9]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: "software-4996.jpg" });
-    await documents.updateDocument(actor, id, {
-      ...(eingabe({ ownAccountId: konto }) as object),
-      currency: "USD",
-      amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 10_000, originalTax: 1_900 }],
-    } as never);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        ...(eingabe({ ownAccountId: konto }) as object),
+        currency: "USD",
+        amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 10_000, originalTax: 1_900 }],
+      } as never),
+    );
     expect((await documents.getDocument(id))!.document.exchangeRate).toBeNull();
     await stammdaten.storeExchangeRates(actor, [{ currency: "USD", month: "2026-09", rate: "1.0812" }], "bmf");
 
@@ -188,18 +192,18 @@ describe.skipIf(!testDatabaseUrl)("Beleg speichern und eigenes Konto ändern gle
     expect(verwendet!.n).toBe(1);
   }, 30_000);
 
-  // Mehrere Zeilen gehen als Positionen ins Duplikat, eine Aufteilung in Fremdwährung ohne Netto laut Beleg als Aufteilung
+  // Mehrere Zeilen gehen als Positionen ins Duplikat, auch in Fremdwährung
   const zeilen = (konto: string) => [
     { category: "software", ownAccountId: konto, taxRate: 1900, net: 6_000 },
     { category: "buero", ownAccountId: null, taxRate: 1900, net: 4_000 },
   ];
   const duplikatFaelle: [string, string, (konto: string) => object][] = [
-    ["Positionen", "4994", (konto) => eingabe({ ownAccountId: null, splits: zeilen(konto) })],
+    ["Positionen", "4994", (konto) => eingabe({ ownAccountId: null, positions: zeilen(konto) })],
     [
-      "einer Aufteilung in Fremdwährung",
+      "Positionen in Fremdwährung",
       "4993",
       (konto) => ({
-        ...(eingabe({ ownAccountId: null, splits: zeilen(konto) }) as object),
+        ...(eingabe({ ownAccountId: null, positions: zeilen(konto) }) as object),
         currency: "USD",
         amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 10_000, originalTax: 1_900 }],
       }),
@@ -211,7 +215,7 @@ describe.skipIf(!testDatabaseUrl)("Beleg speichern und eigenes Konto ändern gle
       const konto = await konten.createOwnAccount(actor, { account: nummer, name: "Software: Entwicklung", parentCategory: "software" });
       const datei = (n: number) => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, n, 2, 3, 4, 0xff, 0xd9]);
       const { id } = await documents.uploadDocument(actor, { bytes: datei(Number(nummer) % 256), filename: `software-${nummer}.jpg` });
-      await documents.updateDocument(actor, id, felder(konto) as never);
+      await documents.updateDocument(actor, id, mitKontierung(felder(konto) as never));
 
       const { umbenannt, ergebnis } = await gleichzeitigUmbenennen(konto, () =>
         duplizieren.duplicateDocument(actor, id, { bytes: datei((Number(nummer) % 256) + 100), filename: "kopie.jpg" }),

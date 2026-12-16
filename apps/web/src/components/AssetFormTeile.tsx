@@ -9,14 +9,17 @@ import {
   electricPriceLimit,
   formatEuro,
   PRIVATE_USE_RATE_LABELS,
+  parseEuro,
   type PrivateUseRate,
   type privateUseMonth,
 } from "@haben/core";
+import { AssetBattery, type BatteryView } from "./AssetBattery.tsx";
 import { AssetMethodOptions, euro, hasMethodHint } from "./AssetMethodOptions.tsx";
+import { AssetPrivateUsePreview } from "./AssetPrivateUsePreview.tsx";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
 import { KostenstelleWahl, type KostenstellenWahlwert } from "./KostenstelleWahl.tsx";
-import type { AssetErrorKey, AssetState } from "./asset-form-lesen.ts";
+import { type AssetErrorKey, type AssetState, rateHint } from "./asset-form-lesen.ts";
 import { FieldGroup } from "./FieldGroup.tsx";
 import { Select, type SelectOption } from "./Select.tsx";
 
@@ -35,11 +38,17 @@ export const DRIVE_OPTIONS: SelectOption[] = Object.entries(CAR_DRIVES).map(([va
  */
 export function rateOptions(suggestion: PrivateUseRate | null, acquisitionDate: string, leasing = false): SelectOption[] {
   const limit = acquisitionDate ? `${euro(electricPriceLimit(acquisitionDate))} Listenpreis` : null;
-  const ab = leasing ? "Leasing ab 2019" : "Ab 2019 angeschafft";
+  const spaeter = acquisitionDate >= "2031-01-01";
+  const ab = spaeter ? (leasing ? "Leasing 2019 bis 2030" : "2019 bis 2030 angeschafft") : leasing ? "Leasing ab 2019" : "Ab 2019 angeschafft";
+  const in2019 = acquisitionDate >= "2019-01-01" && acquisitionDate < "2020-01-01";
   const descriptions: Record<100 | 50 | 25, string> = {
-    100: `Verbrenner, Hybride ohne Begünstigung und jedes Auto, ${leasing ? "dessen Leasing vor 2019 begann" : "das vor 2019 angeschafft wurde"}`,
-    50: `${ab}: begünstigter Plug-in-Hybrid oder Elektroauto über ${limit ?? "der Preisgrenze"}`,
-    25: `${ab}: Elektroauto bis ${limit ?? "zur Preisgrenze"}`,
+    100: spaeter
+      ? "Ab 2031 endet die Begünstigung für neu angeschaffte oder geleaste Fahrzeuge"
+      : `Verbrenner, Hybride ohne Begünstigung und jedes Auto, ${leasing ? "dessen Leasing vor 2019 begann" : "das vor 2019 angeschafft wurde"}`,
+    50: in2019
+      ? `Begünstigter Plug-in-Hybrid oder Elektroauto (2019 alle, ab 2020 über ${limit})`
+      : `${ab}: begünstigter Plug-in-Hybrid oder Elektroauto über ${limit ?? "der Preisgrenze"}`,
+    25: `${in2019 ? "Ab 2020" : ab}: Elektroauto bis ${limit ?? "zur Preisgrenze"}`,
   };
   return ([100, 50, 25] as const).map((r) => ({
     value: String(r),
@@ -189,8 +198,14 @@ export function AssetPrivateUse({
   suggestion,
   effectiveRate,
   monthly,
+  battery,
   error,
-}: TeilProps & { suggestion: PrivateUseRate; effectiveRate: PrivateUseRate; monthly: ReturnType<typeof privateUseMonth> | null }) {
+}: TeilProps & {
+  suggestion: PrivateUseRate;
+  effectiveRate: PrivateUseRate;
+  monthly: ReturnType<typeof privateUseMonth> | null;
+  battery: BatteryView;
+}) {
   return (
     <fieldset className="stack fieldset-plain" style={{ gap: 12 }}>
       <div className="checkbox-hinted">
@@ -203,39 +218,84 @@ export function AssetPrivateUse({
         </span>
       </div>
       {v.privateUsed && (
+        <>
+          <div className="form-grid">
+            <Field
+              label="Bruttolistenpreis (€)"
+              hint="Inländischer Listenpreis bei Erstzulassung inklusive Sonderausstattung und Umsatzsteuer, nicht der Kaufpreis."
+              error={error("listPrice")}
+            >
+              {(control) => <input {...control} inputMode="decimal" value={v.listPrice} onChange={(e) => set({ listPrice: e.target.value })} />}
+            </Field>
+            <Field label="Antrieb">
+              {(control) => <Select {...control} value={v.drive} options={DRIVE_OPTIONS} onChange={(drive) => set({ drive: drive as CarDrive })} />}
+            </Field>
+            <Field label="Satz je Monat" hint={rateHint(v.drive, parseEuro(v.listPrice), v, effectiveRate)} announceHint>
+              {(control) => (
+                <Select
+                  {...control}
+                  value={String(effectiveRate)}
+                  options={rateOptions(suggestion, v.privateUseDate ?? v.acquisitionDate)}
+                  onChange={(rate) => set({ rate: Number(rate) as PrivateUseRate, rateTouched: true })}
+                />
+              )}
+            </Field>
+            {battery.offered && <AssetBattery v={v} set={set} firstRegistration={battery.firstRegistration} error={error} />}
+          </div>
+          <div className="checkbox-hinted">
+            <label className="checkbox">
+              <input type="checkbox" checked={v.vat} onChange={(e) => set({ vat: e.target.checked })} aria-describedby="private-use-vat-hint" />
+              Umsatzsteuer auf die Privatnutzung
+            </label>
+            <span id="private-use-vat-hint" className="field-hint">
+              Ohne Vorsteuerabzug beim Kauf oder als Kleinunternehmer fällt keine Umsatzsteuer an.
+            </span>
+          </div>
+          {monthly && <AssetPrivateUsePreview monthly={monthly} battery={battery} />}
+        </>
+      )}
+    </fieldset>
+  );
+}
+
+/**
+ * Privatnutzung eines Fahrrads oder E-Bikes unter „Sonstige Transportmittel“ (#530): keine Entnahme (§ 6 Abs. 1 Nr. 4 Satz 6
+ * EStG), Umsatzsteuer nach der 1-%-Regelung (UStAE 15.24 Abs. 2); bis zur ersten AfA-Buchung, danach `AssetPrivateUseBooked`
+ */
+export function AssetBikePrivateUse({ v, set, monthly, error }: TeilProps & { monthly: ReturnType<typeof privateUseMonth> | null }) {
+  return (
+    <fieldset className="stack fieldset-plain" style={{ gap: 12 }}>
+      <label className="checkbox">
+        <input type="checkbox" checked={v.privateUsed} onChange={(e) => set({ privateUsed: e.target.checked })} />
+        Fahrrad oder E-Bike, auch privat genutzt
+      </label>
+      {v.privateUsed && (
         <div className="form-grid">
           <Field
-            label="Bruttolistenpreis (€)"
-            hint="Inländischer Listenpreis bei Erstzulassung inklusive Sonderausstattung und Umsatzsteuer, nicht der Kaufpreis."
+            label="Unverbindliche Preisempfehlung (€)"
+            hint="Preisempfehlung des Herstellers bei Inbetriebnahme inklusive Umsatzsteuer, nicht der Kaufpreis."
             error={error("listPrice")}
           >
             {(control) => <input {...control} inputMode="decimal" value={v.listPrice} onChange={(e) => set({ listPrice: e.target.value })} />}
           </Field>
-          <Field label="Antrieb">
-            {(control) => <Select {...control} value={v.drive} options={DRIVE_OPTIONS} onChange={(drive) => set({ drive: drive as CarDrive })} />}
-          </Field>
-          <Field label="Satz je Monat">
-            {(control) => (
-              <Select
-                {...control}
-                value={String(effectiveRate)}
-                options={rateOptions(suggestion, v.acquisitionDate)}
-                onChange={(rate) => set({ rate: Number(rate) as PrivateUseRate, rateTouched: true })}
-              />
-            )}
-          </Field>
-          <label className="checkbox" style={{ alignSelf: "end" }}>
-            <input type="checkbox" checked={v.vat} onChange={(e) => set({ vat: e.target.checked })} />
-            Umsatzsteuer auf die Privatnutzung
-          </label>
-          {monthly && (
-            <p className="small muted" style={{ gridColumn: "1 / -1", margin: 0 }}>
-              Je Monat {formatEuro(monthly.withdrawal)} Entnahme
-              {monthly.vat ? `, Umsatzsteuer ${formatEuro(monthly.vat)} auf ${formatEuro(monthly.vatBase)} (1 % des Listenpreises abzüglich 20 %)` : ""}. Die
-              Umsatzsteuer kommt in die Voranmeldung, gebucht wird mit der AfA zum Jahresende. Ohne Vorsteuerabzug beim Kauf oder als Kleinunternehmer fällt
-              keine Umsatzsteuer an.
-            </p>
-          )}
+          <div className="stack" style={{ gap: 8, alignSelf: "end" }}>
+            <label className="checkbox">
+              <input type="checkbox" checked={v.vat} onChange={(e) => set({ vat: e.target.checked })} />
+              Umsatzsteuer auf die Privatnutzung
+            </label>
+            <label className="checkbox">
+              <input type="checkbox" checked={v.withCostDeduction} onChange={(e) => set({ withCostDeduction: e.target.checked })} />
+              20&nbsp;% Abschlag für Kosten ohne Vorsteuer
+            </label>
+          </div>
+          <p className="small muted" style={{ gridColumn: "1 / -1", margin: 0 }}>
+            Keine Entnahme für die Einkommensteuer.
+            {monthly?.vat
+              ? ` Je Monat Umsatzsteuer ${formatEuro(monthly.vat)} auf ${formatEuro(monthly.vatBase)} (1\u00a0% der Preisempfehlung${v.withCostDeduction ? " abzüglich 20\u00a0%" : ""}); sie kommt in die Voranmeldung, gebucht wird mit der AfA zum Jahresende.`
+              : ""}{" "}
+            Ohne Vorsteuerabzug beim Kauf oder als Kleinunternehmer fällt keine Umsatzsteuer an. Nur bei mehr als 50&nbsp;% betrieblicher Nutzung und für Räder
+            ohne Kennzeichen-, Versicherungs- und Führerscheinpflicht; ein S-Pedelec ist ein Fahrzeug.
+          </p>
         </div>
       )}
     </fieldset>

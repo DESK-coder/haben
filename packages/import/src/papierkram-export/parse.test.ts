@@ -21,6 +21,7 @@ import {
 } from "./csv.ts";
 import { PapierkramExportError } from "./errors.ts";
 import { matchDeliveryNotePdf, matchDunningPdf, matchExpensePdf, matchInvoicePdf, matchOfferPdf } from "./pdfs.ts";
+import { mergePapierkramContacts } from "./kontakte.ts";
 import { papierkramExportSummary, readPapierkramExport } from "./source.ts";
 import { mapPapierkramTimes, minutesOfHhMm } from "./zeiten.ts";
 
@@ -64,7 +65,8 @@ describe("Papierkram-Export CSV", () => {
     expect(contacts[0]).toMatchObject({
       name: "Muster Consulting",
       art: "kunde",
-      nummer: "10001",
+      kundennummer: "10001",
+      lieferantennummer: "",
       land: "DE",
       email: "info@muster-consulting.example",
     });
@@ -411,5 +413,224 @@ describe("Papierkram-Export ZIP", () => {
     const beleg401 = preview.vouchers.find((v) => v.voucher.number === "401")!.voucher;
     expect(beleg401.taxes).toEqual([{ rate: 1900, net: 588, tax: 112 }]);
     expect(beleg401.categories).toEqual([{ categoryId: "Software/EDV", net: 588, tax: 112, rate: 1900 }]);
+  });
+
+  it("setzt stornierte und gelöschte Dokumente auf cancelled und behält ihre Zahlungszeilen (#3020)", () => {
+    const beleg = (nummer: string, status: string) =>
+      `${nummer};Einkauf;Elektromarkt;10.12.2025;24.12.2025;;${status};-84,03;-15,97;-100,00;0;domestic;Software/EDV;;;;;`;
+    const belege = strToU8([BELEG_KOPF, beleg("B-0001", "canceled"), beleg("B-0002", "deleted"), beleg("B-0003", "deleted")].join("\n"));
+    const rechnungen = strToU8(
+      [
+        "Rechnungsnr.;Betreff;Kunde;Land;Projekt;Kundennummer;Datum;Fälligkeitsdatum;Status;Typ;Netto;USt.;Brutto;Skonto;Bezahlt;letztes Bezahldatum;Notiz;Mahnungsdatum;Waren & Dienstleistungen",
+        "2201;;Muster Consulting;Deutschland;;10001;10.12.2025;24.12.2025;Storniert;Rechnung;100,00;19,00;119,00;0,00;0,00;;;;",
+        // Nur was der Belegstatus als storniert kennt, wird cancelled: Rechnungen tragen im Export deutsche Status
+        "2202;;Muster Consulting;Deutschland;;10001;10.12.2025;24.12.2025;deleted;Rechnung;100,00;19,00;119,00;0,00;0,00;;;;",
+      ].join("\n"),
+    );
+    const zahlungen = strToU8(
+      [
+        "Buchung;Kundennummer;Rechnungsnummer;Belegnummer;Datum;Betrag",
+        "Zahlung zu B-0001;;;B-0001;2025-12-12;-100,00",
+        "Zahlung zu B-0001 (storniert);;;B-0001;2026-01-13;100,00",
+        "Zahlung zu B-0002;;;B-0002;2025-12-12;-100,00",
+        "Zahlung zu 2201;10001;2201;;2026-01-12;119,00",
+        "Zahlung zu 2201 (storniert);10001;2201;;2026-01-13;-119,00",
+        "Zahlung zu 2202;10001;2202;;2025-12-12;119,00",
+        "Zahlung zu 2202 (storniert);10001;2202;;2026-01-13;-119,00",
+      ].join("\n"),
+    );
+    const preview = readPapierkramExport(
+      zipSync({
+        "CSVs/Kontakte.csv": fixture("Kontakte.csv"),
+        "CSVs/Rechnungen.csv": rechnungen,
+        "CSVs/Belege.csv": belege,
+        "CSVs/Zahlungseingaenge.csv": zahlungen,
+      }),
+    );
+    const dokument = (nummer: string) => preview.vouchers.find((v) => v.voucher.number === nummer)!;
+    const zeilen = (nummer: string) => dokument(nummer).payment.items.map((i) => [i.date, i.amount]);
+    for (const nummer of ["B-0001", "B-0002", "B-0003", "2201"]) {
+      expect(dokument(nummer).voucher.status).toBe("voided");
+      expect(dokument(nummer).payment).toMatchObject({ status: "cancelled", openAmount: 0, paidDate: null });
+    }
+    expect(dokument("2202").voucher.status).toBe("unknown");
+    expect(dokument("2202").payment).toMatchObject({ status: "open", openAmount: 11_900 });
+    expect(zeilen("B-0001")).toEqual([
+      ["2025-12-12", -10_000],
+      ["2026-01-13", 10_000],
+    ]);
+    expect(zeilen("B-0002")).toEqual([["2025-12-12", -10_000]]);
+    expect(zeilen("B-0003")).toEqual([]);
+    expect(zeilen("2201")).toEqual([
+      ["2026-01-12", 11_900],
+      ["2026-01-13", -11_900],
+    ]);
+  });
+
+  it("legt gleichnamige Kontakte nur zusammen, wenn sich ihre Nummern nicht widersprechen (#3024)", () => {
+    const preview = readPapierkramExport(
+      sampleZip({
+        "CSVs/Kontakte.csv": strToU8(
+          [
+            "Name;Kontaktart;Kunden-/Lieferantennr.;Straße (Post);E-Mail",
+            "Doppel GmbH;Lieferant;L-0007;Lagerweg 2;",
+            "Zwilling Beratung;Kunde;K-0020;Nordstraße 1;",
+            "doppel gmbh ;Kunde;K-0012;;rechnung@doppel.example",
+            "Zwilling Beratung;Kunde;K-0021;Südstraße 9;",
+            "Einzeln KG;Kunde;K-0030;;",
+          ].join("\n"),
+        ),
+      }),
+    );
+    expect(preview.contacts.map((c) => [c.name, c.art, c.kundennummer, c.lieferantennummer])).toEqual([
+      ["Doppel GmbH", "beide", "K-0012", "L-0007"],
+      ["Zwilling Beratung", "kunde", "K-0020", ""],
+      ["Zwilling Beratung", "kunde", "K-0021", ""],
+      ["Einzeln KG", "kunde", "K-0030", ""],
+    ]);
+    // Die zusammengelegte Zeile ergänzt, was der ersten fehlt, und überschreibt nichts
+    expect(preview.contacts[0]).toMatchObject({ strasse: "Lagerweg 2", email: "rechnung@doppel.example" });
+    expect(preview.contacts[2]).toMatchObject({ strasse: "Südstraße 9" });
+    expect(papierkramExportSummary(preview).contacts).toBe(4);
+    expect(preview.warnings).toContain(
+      "Kontakte.csv: 2 Namen stehen mehrfach darin. Zu einem Kontakt zusammengelegt: Doppel GmbH. Getrennt angelegt, weil Nummer, USt-IdNr. oder IBAN verschieden sind: Zwilling Beratung.",
+    );
+  });
+
+  it("warnt nicht, wenn jeder Name in Kontakte.csv einmal vorkommt", () => {
+    expect(readPapierkramExport(sampleZip()).warnings.filter((w) => w.startsWith("Kontakte.csv"))).toEqual([]);
+  });
+});
+
+describe("Papierkram-Export: Kontakte gleichen Namens (#3024)", () => {
+  const KOPF = "Name;Kontaktart;Kunden-/Lieferantennr.;Straße (Post);PLZ (Post);Stadt (Post);Land (Post);E-Mail;UStID;IBAN;Telefon;Notiz";
+  const lies = (...zeilen: string[]) => mergePapierkramContacts(readKontakteCsv(strToU8([KOPF, ...zeilen].join("\n"))));
+  const kurz = (ergebnis: ReturnType<typeof lies>) => ergebnis.contacts.map((c) => [c.name, c.art, c.kundennummer, c.lieferantennummer]);
+
+  it("liest die Nummer je Rolle: Kunde und Lieferant in beiden, ohne Kontaktart als Kundennummer", () => {
+    const rows = readKontakteCsv(strToU8([KOPF, "Beides OHG;Kunde, Lieferant;77", "Offen e. K.;;X-1", "Nur Lieferant;Lieferant;L-3"].join("\n")));
+    expect(rows.map((c) => [c.art, c.kundennummer, c.lieferantennummer])).toEqual([
+      ["beide", "77", "77"],
+      ["unbekannt", "X-1", ""],
+      ["lieferant", "", "L-3"],
+    ]);
+  });
+
+  it("nimmt die Anschrift samt Land als Ganzes aus der ersten Zeile, die eine hat", () => {
+    const ohne = lies("Alpenholz GmbH;Lieferant;L-0007", "Alpenholz GmbH;Kunde;K-0012;Bergweg 3;6020;Innsbruck;Österreich");
+    expect(ohne.contacts).toHaveLength(1);
+    expect(ohne.contacts[0]).toMatchObject({ strasse: "Bergweg 3", plz: "6020", ort: "Innsbruck", land: "AT" });
+    const beide = lies("Hafenkontor;Lieferant;L-1;Nordstraße 1;;Hamburg;Deutschland", "Hafenkontor;Kunde;K-1;Südstraße 9;80331;München;Deutschland");
+    expect(beide.contacts[0]).toMatchObject({ strasse: "Nordstraße 1", plz: "", ort: "Hamburg", land: "DE" });
+  });
+
+  it("ergänzt leere Felder aus der späteren Zeile und überschreibt keins", () => {
+    const [kontakt] = lies(
+      "Doppel GmbH;Lieferant;L-0007;;;;;einkauf@doppel.example;;",
+      "Doppel GmbH;Kunde;K-0012;;;;;rechnung@doppel.example;DE123456789;",
+    ).contacts;
+    expect(kontakt).toMatchObject({ email: "einkauf@doppel.example", ustId: "DE123456789" });
+  });
+
+  it("legt nicht zusammen, wenn sich USt-IdNr. oder IBAN widersprechen", () => {
+    expect(kurz(lies("Namensvetter;Lieferant;L-1;;;;;;DE123456789;", "Namensvetter;Kunde;K-1;;;;;;NL123456789B01;"))).toEqual([
+      ["Namensvetter", "lieferant", "", "L-1"],
+      ["Namensvetter", "kunde", "K-1", ""],
+    ]);
+    expect(lies("Namensvetter;Lieferant;L-1;;;;;;;DE02120300000000202051", "Namensvetter;Kunde;K-1;;;;;;;DE02500105170137075030").contacts).toHaveLength(2);
+  });
+
+  it("lässt alle Zeilen eines Namens getrennt, sobald sich zwei widersprechen, in jeder Reihenfolge", () => {
+    const getrennt = [
+      ["Trio AG", "kunde", "K-1", ""],
+      ["Trio AG", "kunde", "K-2", ""],
+      ["Trio AG", "lieferant", "", "L-1"],
+    ];
+    expect(kurz(lies("Trio AG;Kunde;K-1", "Trio AG;Kunde;K-2", "Trio AG;Lieferant;L-1"))).toEqual(getrennt);
+    expect(kurz(lies("Trio AG;Lieferant;L-1", "Trio AG;Kunde;K-2", "Trio AG;Kunde;K-1")).sort()).toEqual([...getrennt].sort());
+    expect(kurz(lies("Zwilling Beratung;Lieferant;L-0020", "Zwilling Beratung;Lieferant;L-0021"))).toEqual([
+      ["Zwilling Beratung", "lieferant", "", "L-0020"],
+      ["Zwilling Beratung", "lieferant", "", "L-0021"],
+    ]);
+  });
+
+  it("legt zwei Zeilen derselben Rolle zusammen, wenn nur eine eine Nummer hat", () => {
+    const ergebnis = lies("Zwilling Beratung;Kunde;;Nordstraße 1", "Zwilling Beratung;Kunde;K-0020");
+    expect(kurz(ergebnis)).toEqual([["Zwilling Beratung", "kunde", "K-0020", ""]]);
+    expect(ergebnis.warnings).toEqual(["Kontakte.csv: 1 Namen stehen mehrfach darin. Zu einem Kontakt zusammengelegt: Zwilling Beratung."]);
+  });
+
+  it("nennt in der Warnung höchstens fünf Namen je Art", () => {
+    const zeilen = ["A", "B", "C", "D", "E", "F", "G"].flatMap((n) => [`${n} GmbH;Kunde;K-${n}1`, `${n} GmbH;Kunde;K-${n}2`]);
+    expect(lies(...zeilen).warnings).toEqual([
+      "Kontakte.csv: 7 Namen stehen mehrfach darin. Getrennt angelegt, weil Nummer, USt-IdNr. oder IBAN verschieden sind: A GmbH, B GmbH, C GmbH, D GmbH, E GmbH und 2 weitere.",
+    ]);
+  });
+
+  it("leitet die Rollen des zusammengelegten Kontakts aus allen Zeilen ab", () => {
+    expect(kurz(lies("X;Kunde, Lieferant;77", "X;Kunde;77"))).toEqual([["X", "beide", "77", "77"]]);
+    expect(kurz(lies("X;Kunde, Lieferant;77", "X;Kunde;78"))).toHaveLength(2);
+    expect(kurz(lies("X;Kunde;77", "X;Lieferant;77"))).toEqual([["X", "beide", "77", "77"]]);
+    expect(kurz(lies("X;;", "X;;N1"))).toEqual([["X", "unbekannt", "N1", ""]]);
+    expect(kurz(lies("X;;", "X;Kunde;N1"))).toEqual([["X", "kunde", "N1", ""]]);
+    expect(kurz(lies("X;;N1", "X;Lieferant;L1"))).toEqual([["X", "beide", "N1", "L1"]]);
+    expect(kurz(lies("X;Lieferant;", "X;Lieferant;L1"))).toEqual([["X", "lieferant", "", "L1"]]);
+  });
+
+  it("ergänzt Telefon, IBAN und Notiz aus der ersten Zeile, die sie hat", () => {
+    const [kontakt] = lies(
+      "Doppel GmbH;Lieferant;L-7;;;;;;;;;",
+      "Doppel GmbH;Kunde;K-12;;;;;;;DE02120300000000202051;+49 40 555 01;zweite Notiz",
+      "Doppel GmbH;Kunde;;;;;;;;DE02120300000000202051;+49 40 555 02;dritte Notiz",
+    ).contacts;
+    expect(kontakt).toMatchObject({ iban: "DE02120300000000202051", telefon: "+49 40 555 01", notiz: "zweite Notiz" });
+  });
+
+  it("zählt eine Zeile nur mit PLZ und Ort als Anschrift", () => {
+    const [kontakt] = lies("Hafenkontor;Lieferant;L-1;;20457;Hamburg;Deutschland", "Hafenkontor;Kunde;K-1;Bergweg 3;6020;Innsbruck;Österreich").contacts;
+    expect(kontakt).toMatchObject({ strasse: "", plz: "20457", ort: "Hamburg", land: "DE" });
+  });
+
+  it("setzt eine Stornorechnung wie ihr storniertes Original auf voided und cancelled (#3022)", () => {
+    const kopf =
+      "Rechnungsnr.;Betreff;Kunde;Land;Projekt;Kundennummer;Datum;Fälligkeitsdatum;Status;Typ;Netto;USt.;Brutto;Skonto;Bezahlt;letztes Bezahldatum;Notiz;Mahnungsdatum;Waren & Dienstleistungen";
+    const zeile = (nummer: string, status: string, typ: string, netto: string, ust: string, brutto: string) =>
+      `${nummer};;Muster Consulting;Deutschland;;10001;10.12.2025;24.12.2025;${status};${typ};${netto};${ust};${brutto};0,00;0,00;;;;`;
+    const preview = (rechnungen: string[], zahlungen: string[] = []) =>
+      readPapierkramExport(
+        zipSync({
+          "CSVs/Kontakte.csv": fixture("Kontakte.csv"),
+          "CSVs/Rechnungen.csv": strToU8([kopf, ...rechnungen].join("\n")),
+          "CSVs/Belege.csv": fixture("Belege.csv"),
+          "CSVs/Zahlungseingaenge.csv": strToU8(["Buchung;Kundennummer;Rechnungsnummer;Belegnummer;Datum;Betrag", ...zahlungen].join("\n")),
+        }),
+      );
+    const dokument = (p: ReturnType<typeof preview>, nummer: string) => p.vouchers.find((v) => v.voucher.number === nummer)!;
+
+    // Die Nummer der Stornorechnung folgt keinem belegten Muster; erkannt wird sie am Typ, in beliebiger Schreibweise
+    const storno = preview(
+      [
+        zeile("R-0001", "Bezahlt", "Rechnung", "1.000,00", "190,00", "1.190,00"),
+        zeile("R-0002", "Storniert", "Rechnung", "500,00", "95,00", "595,00"),
+        zeile("S-77", "Bezahlt", "Stornorechnung", "-500,00", "-95,00", "-595,00"),
+        zeile("S-78", "Bezahlt", "STORNORECHNUNG", "-100,00", "-19,00", "-119,00"),
+      ],
+      ["Zahlung zu R-0001;10001;R-0001;;2026-01-12;1190,00", "Zahlung zu S-77;10001;S-77;;2026-01-12;-595,00"],
+    );
+    expect(dokument(storno, "R-0001").voucher.status).toBe("paid");
+    expect(dokument(storno, "R-0001").payment).toMatchObject({ status: "balanced", openAmount: 0 });
+    for (const nummer of ["R-0002", "S-77", "S-78"]) {
+      expect(dokument(storno, nummer).voucher.status).toBe("voided");
+      expect(dokument(storno, nummer).payment).toMatchObject({ status: "cancelled", openAmount: 0, paidDate: null });
+    }
+    expect(dokument(storno, "S-77").voucher.type).toBe("creditnote");
+    expect(dokument(storno, "S-77").voucher.net).toBe(-50_000);
+    expect(dokument(storno, "S-77").payment.items).toHaveLength(1);
+
+    // Eine gewöhnliche Gutschrift mit negativem Betrag bleibt gültig und zählt weiter
+    const gutschrift = preview([zeile("G-1", "Bezahlt", "Gutschrift", "-100,00", "-19,00", "-119,00")]);
+    expect(dokument(gutschrift, "G-1").voucher.status).toBe("paid");
+    expect(dokument(gutschrift, "G-1").voucher.type).toBe("creditnote");
+    expect(dokument(gutschrift, "G-1").payment).toMatchObject({ status: "balanced", openAmount: 0 });
   });
 });

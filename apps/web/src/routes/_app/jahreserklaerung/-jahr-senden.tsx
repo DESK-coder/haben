@@ -59,9 +59,11 @@ export function SubmitPanel({
       busy={busy}
       notice={notice}
       lockedHint={sent && !berichtigung ? "Schon übermittelt. Eine Berichtigung geht über das ELSTER-Portal." : undefined}
-      confirmTitle={berichtigung ? `Berichtigte Anlage EÜR ${data.year} verbindlich senden?` : `${FORM_LABEL[form]} ${data.year} verbindlich senden?`}
-      confirmFacts={[{ label: form === "euer" ? "Meldung" : "Steuerart", value: FORM_LABEL[form] }, { label: "Zeitraum", value: String(data.year) }, ergebnis]}
-      confirmText={`Die ${FORM_LABEL[form]} ${data.year} geht verbindlich an das Finanzamt.`}
+      bestaetigung={{
+        titel: berichtigung ? `Berichtigte Anlage EÜR ${data.year} verbindlich senden?` : `${FORM_LABEL[form]} ${data.year} verbindlich senden?`,
+        text: `Die ${FORM_LABEL[form]} ${data.year} geht verbindlich an das Finanzamt.`,
+        fakten: [{ label: form === "euer" ? "Meldung" : "Steuerart", value: FORM_LABEL[form] }, { label: "Zeitraum", value: String(data.year) }, ergebnis],
+      }}
       footer="Erst mit „Nur prüfen“ oder einer Testübermittlung prüft ERiC die Daten gegen die Vorgaben des Jahres. Die PIN wird nicht gespeichert."
       onSubmit={(kind, pin) =>
         run(async () => {
@@ -80,7 +82,7 @@ export function SubmitPanel({
     <div className="stack sticky-panel">
       {!ohneSenden && senden}
       {meinElster}
-      <VermerkAbschnitt art={form} year={data.year} today={data.today} berechnet={berechnet} vermerkt={submitted} />
+      <VermerkAbschnitt art={form} year={data.year} berechnet={berechnet} vermerkt={submitted} />
       {ohneSenden && senden}
     </div>
   );

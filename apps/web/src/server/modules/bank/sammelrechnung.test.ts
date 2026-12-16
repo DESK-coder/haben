@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Sammelrechnung des Monats an einer Gebührenzeile (Refs #680): Etsy bucht jede Gebühr als eigene Zeile, die
@@ -49,17 +50,21 @@ describe.skipIf(!testDatabaseUrl)("Sammelrechnung an einer Gebührenzeile (Postg
 
   async function beleg(nr: number, supplierName: string, documentDate: string, net: number) {
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, nr]), filename: `beleg-${nr}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName,
-      supplierUstId: "",
-      invoiceNumber: `R-${nr}`,
-      documentDate,
-      dueDate: null,
-      category: "sonstiges",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 0, net, tax: 0 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName,
+        supplierUstId: "",
+        invoiceNumber: `R-${nr}`,
+        documentDate,
+        dueDate: null,
+        category: "sonstiges",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 0, net, tax: 0 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

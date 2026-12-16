@@ -5,7 +5,6 @@ import {
   documentPosting,
   einzigeKontierung,
   positionenAusSaetzen,
-  privatanteilDerPositionen,
   restLautBeleg,
   verweisIssues,
   belegPrivat,
@@ -166,41 +165,6 @@ describe("einzigeKontierung", () => {
     ];
     expect(einzigeKontierung(zeilen, (z) => `${z.category}|${z.konto}`)).toBeNull();
     expect(einzigeKontierung(zeilen)?.category).toBe("software");
-  });
-});
-
-describe("privatanteilDerPositionen", () => {
-  it("findet den Prozentsatz, aus dem die Positionen entstanden sind", () => {
-    const amounts = [
-      { taxRate: 1900, net: 3360, tax: 638 },
-      { taxRate: 700, net: 853, tax: 60 },
-    ];
-    for (const prozent of [0, 1, 25, 40, 99, 100]) {
-      expect(privatanteilDerPositionen(positionenAusSaetzen("telefon", prozent, amounts))).toBe(prozent);
-    }
-  });
-
-  it("nimmt bei mehreren passenden Sätzen zuerst den Vorschlag", () => {
-    // Bei 0,10 € ergeben 24 % und 25 % dieselben Positionen
-    const zeilen = positionenAusSaetzen("telefon", 25, [{ taxRate: 1900, net: 10, tax: 2 }]);
-    expect(privatanteilDerPositionen(zeilen, [25])).toBe(25);
-    expect(privatanteilDerPositionen(zeilen)).not.toBeNull();
-  });
-
-  it("ist null, wenn keine Prozentzahl die Positionen ergibt", () => {
-    expect(
-      privatanteilDerPositionen([
-        { category: "telefon", taxRate: 1900, net: 1000, tax: 190 },
-        { category: "privatentnahme", taxRate: 1900, net: 333, tax: 1 },
-      ]),
-    ).toBeNull();
-    // Zwei betriebliche Positionen im selben Satz sind keine Form „Kategorie und Privatanteil“
-    expect(
-      privatanteilDerPositionen([
-        { category: "telefon", taxRate: 1900, net: 1000, tax: 190 },
-        { category: "telefon", taxRate: 1900, net: 1000, tax: 190 },
-      ]),
-    ).toBeNull();
   });
 });
 

@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * USt-Umrechnungskurs eines Belegs nach dem Monat der Leistung (§ 16 Abs. 6 Satz 1 UStG, #2093). Fall aus dem Issue:
@@ -68,7 +69,7 @@ describe.skipIf(!testDatabaseUrl)("Belege: Kurs nach dem Monat der Leistung (Pos
   async function beleg(input: ReturnType<typeof eingabe>) {
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, seq % 256, Math.floor(seq / 256), 93]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `kurs-${seq}.jpg` });
-    await documents.updateDocument(actor, id, input);
+    await documents.updateDocument(actor, id, mitKontierung(input));
     return id;
   }
 
@@ -165,10 +166,10 @@ describe.skipIf(!testDatabaseUrl)("Belege: Kurs nach dem Monat der Leistung (Pos
     await stammdaten.storeExchangeRates(actor, [OKTOBER], "bmf");
     expect(await documents.applyPublishedRates(actor)).toBe(1);
     // Das Formular stand noch mit „1,15“ offen; es schickt den unveränderten übernommenen Kurs nicht mit (kursFuerSpeichern)
-    await documents.updateDocument(actor, id, { ...eingabe(), exchangeRate: null });
+    await documents.updateDocument(actor, id, mitKontierung({ ...eingabe(), exchangeRate: null }));
     expect((await documents.getDocument(id))!.document).toMatchObject({ exchangeRate: "1.120200", exchangeRateSource: "ust", net: NETTO_OKTOBER });
     // Ein Kurs im Feld zählt dagegen als eigener Kurs: deshalb darf das Formular den alten nicht schicken
-    await documents.updateDocument(actor, id, { ...eingabe(), exchangeRate: "1,15" });
+    await documents.updateDocument(actor, id, mitKontierung({ ...eingabe(), exchangeRate: "1,15" }));
     expect((await documents.getDocument(id))!.document).toMatchObject({ exchangeRate: "1.150000", exchangeRateSource: "manuell" });
   });
 

@@ -186,30 +186,22 @@ export async function ownAccountAssignmentProblem(
   return null;
 }
 
-/** Eigenes Konto und Kategorie eines Belegs oder einer Zeile seiner Aufteilung */
+/** Eigenes Konto und Kategorie einer Position eines Belegs */
 export interface OwnAccountUse {
   ownAccountId: string | null;
   category: string | null;
 }
 
 /**
- * Probleme der eigenen Konten eines Belegs und seiner Zeilen (ownAccountAssignmentProblem), der Beleg zuerst, dann die Zeilen in
- * ihrer Reihenfolge. Ein archiviertes Konto nimmt der Beleg nur, wenn es `bisher.beleg` ist, eine Zeile nur, wenn eine der
- * bisherigen Zeilen es hatte; beim Buchen ist „bisher“ der gespeicherte Stand.
+ * Probleme der eigenen Konten in den Positionen eines Belegs (ownAccountAssignmentProblem), in ihrer Reihenfolge. Ein
+ * archiviertes Konto nimmt eine Position nur, wenn eine der `bisher` gespeicherten Positionen es hatte; beim Buchen ist
+ * das der gespeicherte Stand.
  */
-export async function documentOwnAccountProblems(
-  q: Db | Tx,
-  beleg: OwnAccountUse,
-  zeilen: readonly OwnAccountUse[],
-  bisher: { beleg: string | null; zeilen: readonly (string | null)[] },
-): Promise<string[]> {
-  const bisherZeilen = new Set(bisher.zeilen);
-  const pruefungen = [
-    [beleg, bisher.beleg] as const,
-    ...zeilen.map((z) => [z, z.ownAccountId !== null && bisherZeilen.has(z.ownAccountId) ? z.ownAccountId : null] as const),
-  ];
+export async function documentOwnAccountProblems(q: Db | Tx, zeilen: readonly OwnAccountUse[], bisher: readonly (string | null)[]): Promise<string[]> {
+  const bisherZeilen = new Set(bisher);
   const problems: string[] = [];
-  for (const [{ ownAccountId, category }, current] of pruefungen) {
+  for (const { ownAccountId, category } of zeilen) {
+    const current = ownAccountId !== null && bisherZeilen.has(ownAccountId) ? ownAccountId : null;
     const problem = await ownAccountAssignmentProblem(q, ownAccountId, category, current);
     if (problem) problems.push(problem);
   }

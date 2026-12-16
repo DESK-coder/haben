@@ -116,7 +116,7 @@ export function deliveryNotePdfData(doc: DeliveryNoteDocument) {
   ];
   if (showsCustomerNumber(doc)) meta.push({ label: t.customerNumber, value: buyer.kundennummer! });
   meta.push(...referenceMeta(doc.references, t));
-  const delivery = deliveryAddressData(doc.deliveryAddress, t);
+  const delivery = deliveryAddressData(doc.deliveryAddress, seller.land, t);
   meta.push(...delivery.meta);
   return {
     docTitle: [t.deliveryNote, doc.number ?? doc.reference?.number].filter(Boolean).join(" "),
@@ -125,7 +125,7 @@ export function deliveryNotePdfData(doc: DeliveryNoteDocument) {
     labels: templateLabels(t),
     reference: null,
     senderLine: senderLine(seller),
-    recipient: recipientLines(buyer, t),
+    recipient: recipientLines(buyer, seller.land, t),
     deliveryAddress: delivery.deliveryAddress,
     meta,
     noPrices: true,

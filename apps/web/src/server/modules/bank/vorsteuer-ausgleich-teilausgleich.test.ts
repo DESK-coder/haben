@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Teilausgleich über die Verrechnung, Aufhebung, Storno und 0 % (#786).
@@ -55,18 +56,22 @@ describe.skipIf(!testDatabaseUrl)("Teilausgleich, Aufhebung und Storno einer Gut
     lauf++;
     const bytes = new Uint8Array([...JPEG, lauf % 251]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `beleg-${lauf}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Stadtwerke Beispiel GmbH",
-      supplierUstId: "",
-      invoiceNumber: `B-${lauf}`,
-      documentDate: input.datum,
-      dueDate: null,
-      category: "software",
-      payment: "bank",
-      note: "",
-      erstattetBezahltes: input.erstattetBezahltes ?? false,
-      amounts: [{ taxRate: input.tax === 0 && input.net < 0 ? 0 : 1900, net: input.net, tax: input.tax }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Stadtwerke Beispiel GmbH",
+        supplierUstId: "",
+        invoiceNumber: `B-${lauf}`,
+        documentDate: input.datum,
+        dueDate: null,
+        category: "software",
+        payment: "bank",
+        note: "",
+        erstattetBezahltes: input.erstattetBezahltes ?? false,
+        amounts: [{ taxRate: input.tax === 0 && input.net < 0 ? 0 : 1900, net: input.net, tax: input.tax }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

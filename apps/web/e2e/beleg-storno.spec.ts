@@ -69,10 +69,10 @@ async function receipt(
     invoiceNumber: number,
     documentDate: date,
     dueDate: null,
-    category,
     payment: "bank",
     note,
     amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+    positions: [{ category, taxRate: 1900, net: 10_000 }],
   });
   if (book) await documents.bookDocument("e2e-storno", id);
   return id;
@@ -239,11 +239,11 @@ test("gebuchtes Anlagegut verspricht keinen Storno zum Aufteilen", async ({ brow
     invoiceNumber: "A-900",
     documentDate: currentDay(),
     dueDate: null,
-    category: "anlage",
     asset: { name: "Notebook", kind: "edv", method: "digital", usefulLifeMonths: null },
     payment: "bank",
     note: "",
     amounts: [{ taxRate: 1900, net: 100_000, tax: 19_000 }],
+    positions: [{ category: "anlage", taxRate: 1900, net: 100_000 }],
   });
   await documents.bookDocument("e2e-storno", id);
   await page.goto(`/belege/${id}`);
@@ -319,7 +319,7 @@ test("Belegliste: Status sortiert nach dem angezeigten Status, Storniert und Geb
   await documents.cancelDocument("e2e-storno", storniert, { reason: "", allocationIds: [] }, currentDay());
   await receipt(browser, "Statuswerk Dritter", "ST-3");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/belege?sort=status&dir=auf");
+  await page.goto("/belege?status=alle&sort=status&dir=auf");
   const zeilen = page.locator("a.table-row.document-cols");
   await expect(zeilen.filter({ hasText: "ST-3" })).toHaveCount(1);
   const status = (await zeilen.locator(":scope > div:nth-child(5) .status-label").allInnerTexts()).map((t) => t.trim());
@@ -399,7 +399,7 @@ test("Belegliste: ohne Sortierung der zuletzt hochgeladene oben und so benannt, 
   // Ein ungebuchter Beleg aus dem Vorjahr, zuletzt hochgeladen: Nach Datum stünde er unten
   await receipt(browser, "Altpapier Ahrens", "A-1", `${Number(currentDay().slice(0, 4)) - 1}-01-15`, false);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/belege");
+  await page.goto("/belege?status=alle");
   const zeilen = page.locator("a.table-row.document-cols");
   // Ohne Sortierung nach dem Hochladen, der neueste oben, gleich ob gebucht oder nicht (docs/belege.md, „Liste und Status“, #1735)
   const hochgeladen = (await sql`select id from documents order by uploaded_at desc, id desc`).map((d) => `/belege/${d.id}`);
@@ -445,7 +445,11 @@ test("Belegliste: Filter „Zu prüfen“ und „Gebucht“ stehen in der Adress
 }) => {
   await receipt(browser, "Filterwerk Offen", "FI-1", currentDay(), false);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/belege");
+  // Ohne Filter in der Adresse öffnet die Liste mit „Zu prüfen“, solange Belege warten (#2872); Sortierung bleibt
+  await page.goto("/belege?sort=lieferant");
+  await expect(page).toHaveURL(/status=pruefen/);
+  await expect(page).toHaveURL(/sort=lieferant/);
+  await page.goto("/belege?status=alle");
   const zeilen = page.locator("a.table-row.document-cols");
   const filter = page.getByRole("navigation", { name: "Filter" });
   const offen = Number((await sql`select count(*) from documents where status = 'neu'`)[0]!.count);
@@ -453,7 +457,7 @@ test("Belegliste: Filter „Zu prüfen“ und „Gebucht“ stehen in der Adress
   // Gebuchte Belege stammen aus den Tests davor; hier lässt sich nichts mehr buchen, weil das Jahr weiter oben abgeschlossen ist
   expect(offen).toBeGreaterThan(0);
   expect(gebucht).toBeGreaterThan(0);
-  // Ohne Filter alle, „Alle“ ist gewählt und „Zu prüfen“ trägt die Zahl der ungebuchten
+  // Mit „alle“ in der Adresse alle, „Alle“ ist gewählt und „Zu prüfen“ trägt die Zahl der ungebuchten
   await expect(zeilen).toHaveCount(offen + gebucht);
   await expect(filter.getByRole("link", { name: "Alle", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(filter.getByRole("link", { name: `Zu prüfen · ${offen}`, exact: true })).toBeVisible();
@@ -487,15 +491,15 @@ test("Belegliste: Filter „Zu prüfen“ und „Gebucht“ stehen in der Adress
   await expect(zaehler).toHaveText(`0 von ${offen + gebucht} Belegen`);
 
   await filter.getByRole("link", { name: "Alle", exact: true }).click();
-  await expect(page).not.toHaveURL(/status=/);
+  await expect(page).toHaveURL(/status=alle/);
   await expect(zeilen.filter({ hasText: "FI-1" })).toHaveCount(1);
 
   // „Filter zurücksetzen“ nimmt Filter und getippte Suche weg, die Sortierung bleibt (DESIGN.md › Filter über Listen)
   await gehe(page, "/belege?status=gebucht&sort=lieferant&dir=auf");
   await page.getByLabel("Belege durchsuchen").fill("FI-1");
   await page.getByRole("region", { name: "Belegliste" }).getByRole("link", { name: "Filter zurücksetzen" }).click();
-  await expect(page).not.toHaveURL(/status=/);
-  await expect(page).toHaveURL(/sort=lieferant&dir=auf/);
+  await expect(page).toHaveURL(/status=alle/);
+  await expect(page).toHaveURL(/sort=lieferant/);
   await expect(page.getByLabel("Belege durchsuchen")).toHaveValue("");
   await expect(zeilen).toHaveCount(offen + gebucht);
   await expect(zaehler).toHaveText(`${offen + gebucht} Belege`);
@@ -629,7 +633,7 @@ test("Belegliste: höchstens 500 Zeilen, die Suche findet auch ältere Belege, d
   try {
     const gesamt = Number((await sql`select count(*) from documents`)[0]!.count);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/belege");
+    await page.goto("/belege?status=alle");
     const liste = page.getByRole("region", { name: "Belegliste" });
     const zeilen = liste.locator("a.table-row.document-cols");
     await expect(zeilen).toHaveCount(500);
@@ -713,8 +717,12 @@ test("Belegliste über 500 Belegen: zurück zur Liste zeigt nicht kurz die Treff
     await verzoegert();
     await page.locator(".eyebrow").getByRole("link", { name: "Belege" }).click();
     await expect(feld).toHaveValue("");
-    expect(await zeilen.count()).toBe(500);
+    // /belege öffnet mit „Zu prüfen“, solange Belege warten; die 500 gebuchten stehen unter „Alle“
+    await expect(page).toHaveURL(/status=(pruefen|alle)/);
+    expect(await page.getByText("Grenzwerk Uralt").count()).toBe(0);
     await page.unroute(listenAbruf);
+    await page.getByRole("navigation", { name: "Filter" }).getByRole("link", { name: "Alle", exact: true }).click();
+    await expect(zeilen).toHaveCount(500);
 
     // Aus der Schnellsuche mit anderer Suche: nicht die 500 Zeilen ohne Suche
     await zeilen.first().click();

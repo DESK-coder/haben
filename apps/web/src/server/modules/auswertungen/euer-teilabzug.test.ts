@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 function dkbCsv(date: string, amount: string) {
   const columns = [
@@ -63,20 +64,24 @@ describe.skipIf(!testDatabaseUrl)("EÜR-Teilabzug: Journal und Nebenbücher (Pos
       bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, seq % 256, Math.floor(seq / 256), 27]),
       filename: `euer-teil-${seq}.jpg`,
     });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Lieferant",
-      supplierUstId: options.reverseCharge === "ig_erwerb" ? "ATU12345675" : "",
-      invoiceNumber: `ET-${seq}`,
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: "software",
-      note: "",
-      payment: options.payment ?? "bank",
-      vorsteuerAnteil: options.vorsteuerAnteil ?? 5_000,
-      privateShare: options.privateShare ?? 0,
-      reverseCharge: options.reverseCharge ?? null,
-      amounts: options.amounts ?? [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Lieferant",
+        supplierUstId: options.reverseCharge === "ig_erwerb" ? "ATU12345675" : "",
+        invoiceNumber: `ET-${seq}`,
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: "software",
+        note: "",
+        payment: options.payment ?? "bank",
+        vorsteuerAnteil: options.vorsteuerAnteil ?? 5_000,
+        privateShare: options.privateShare ?? 0,
+        reverseCharge: options.reverseCharge ?? null,
+        amounts: options.amounts ?? [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

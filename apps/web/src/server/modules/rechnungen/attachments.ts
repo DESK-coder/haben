@@ -15,6 +15,7 @@ export type InvoiceAttachment = Attachment;
 export { attachmentFileIssue, attachmentFileProblem, attachmentFilename, removeFiles, storeAttachmentFile, unusedFiles } from "./attachment-store.ts";
 
 const store = attachmentStore({
+  kind: "rechnung",
   table: schema.invoiceAttachments,
   owner: schema.invoiceAttachments.invoiceId,
   ownerValues: (invoiceId) => ({ invoiceId }),

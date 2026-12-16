@@ -10,6 +10,7 @@ import { ItemNumberField, LineNameField } from "./LineFields.tsx";
 import { ZeroHint } from "./LineErrors.tsx";
 import { LineActions, LineHeader } from "./LineHeader.tsx";
 import { lineLayoutActions } from "./LineLayout.tsx";
+import type { ActionMenuItem } from "./MoreActionsMenu.tsx";
 import { KindTag } from "./QuoteLines.tsx";
 
 export type { LineState } from "../lib/editor-lines.ts";
@@ -69,29 +70,33 @@ export function parseLine(line: LineState, special: boolean): ParsedLine {
 }
 
 type RowProps = {
-  line: LineState;
+  zeile: {
+    line: LineState;
+    parsed: ParsedLine;
+    /** Nummer wie auf dem Blatt, gegliedert 2.1 (#2259) */
+    nummer: string;
+    /** Fehler je Feld der Position aus der Prüfung beim Speichern */
+    meldung: (feld: PositionsFeld) => string | undefined;
+    /** Griff zum Verschieben vorn in der Linie (#358); null, solange es nur eine Position gibt */
+    griff: ReactNode;
+  };
+  aktionen: {
+    update: (patch: Partial<LineState>) => void;
+    /** Ohne weitere Position fehlt „Entfernen“, eine Vorlage braucht eine (DESIGN.md, Gesperrte Knöpfe) */
+    remove: (() => void) | null;
+    duplicateActions?: ActionMenuItem[];
+  };
   catalog?: { articles: ArticleOption[]; onPick: (article: ArticleOption) => void } | undefined;
-  parsed: ParsedLine;
-  /** Nummer wie auf dem Blatt, gegliedert 2.1 (#2259) */
-  nummer: string;
   special: boolean;
   /** Einzelpreise brutto (Name über dem Preis) */
   grossPrices: boolean;
   /** Name über dem Betrag: „Gesamt netto“ oder „Gesamt brutto“ */
   amountLabel: string;
   units: readonly string[];
-  /** Fehler je Feld der Position aus der Prüfung beim Speichern */
-  meldung: (feld: PositionsFeld) => string | undefined;
-  /** Ohne weitere Position fehlt „Entfernen“, eine Vorlage braucht eine (DESIGN.md, Gesperrte Knöpfe) */
-  removable: boolean;
-  /** Griff zum Verschieben vorn in der Linie (#358); null, solange es nur eine Position gibt */
-  griff: ReactNode;
   /** Auswahl „Material oder Arbeit“ zeigen (§ 35a EStG) */
   arbeitskosten: boolean;
   /** Unter „Preis ausblenden“: was die E-Rechnung dann nennt; nur, wo eine Rechnung entsteht */
   preisHinweis?: string;
-  update: (patch: Partial<LineState>) => void;
-  remove: () => void;
 };
 
 /**
@@ -100,7 +105,11 @@ type RowProps = {
  * (`data-breite` an `.positionen-beleg-rahmen`)
  */
 export function RecurringLineRow(props: RowProps) {
-  const { line, nummer, meldung, removable, griff, update, remove, catalog } = props;
+  const {
+    zeile: { line, nummer, meldung, griff, parsed },
+    aktionen: { update, remove, duplicateActions = [] },
+    catalog,
+  } = props;
   return (
     <div className="line-row with-discount" data-line-key={line.key}>
       <LineHeader
@@ -112,8 +121,8 @@ export function RecurringLineRow(props: RowProps) {
           <LineActions
             art="Position"
             nummer={nummer}
-            menue={lineLayoutActions(line, update, line.hidePrice ? undefined : props.preisHinweis)}
-            entfernen={removable ? remove : null}
+            menue={[...duplicateActions, ...lineLayoutActions(line, update, line.hidePrice ? undefined : props.preisHinweis)]}
+            entfernen={remove}
           />
         }
       />
@@ -143,7 +152,7 @@ export function RecurringLineRow(props: RowProps) {
       </div>
       <LineZahlen
         line={line}
-        parsed={props.parsed}
+        parsed={parsed}
         nummer={nummer}
         zelle={meldung}
         units={props.units}
@@ -154,7 +163,7 @@ export function RecurringLineRow(props: RowProps) {
         mitRabatt={!!catalog}
         update={update}
       />
-      {nullPosition(props.parsed) && <ZeroHint lineKey={line.key} />}
+      {nullPosition(parsed) && <ZeroHint lineKey={line.key} />}
     </div>
   );
 }

@@ -110,14 +110,14 @@ async function retrievePdf(
   if (!after) failure ??= new OrderArchiveError("Nachkontrolle des PDF-Abrufs nicht möglich.");
   if (!failure && (!pdf || pdf.bytes.byteLength > 20 * 1024 * 1024 || !Buffer.from(pdf.bytes.subarray(0, 5)).equals(Buffer.from("%PDF-"))))
     failure = new OrderArchiveError("sevDesk hat kein gültiges PDF mit höchstens 20 MB geliefert.");
-  if (!failure && pdf) {
-    try {
-      await storeFile(pdf.bytes);
-    } catch (error) {
-      failure = error;
-    }
-  }
   const added = await withActor(actor, async (tx) => {
+    if (!failure && pdf) {
+      try {
+        await storeFile(pdf.bytes, tx);
+      } catch (error) {
+        failure = error;
+      }
+    }
     await tx
       .insert(schema.legacyOrderPdfAttempts)
       .values({ orderId: document.id, bookkeepingVersion: version, before, after, error: failure ? message(failure) : null });

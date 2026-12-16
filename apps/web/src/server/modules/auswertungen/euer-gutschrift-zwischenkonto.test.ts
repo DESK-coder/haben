@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * EÜR einer Gutschrift „erstattet bereits Bezahltes“ (#786) neben der Vorsteuer nach Leistungsdatum (#930): Beide
@@ -63,21 +64,25 @@ describe.skipIf(!testDatabaseUrl)("EÜR: Gutschrift „erstattet bereits Bezahlt
       bytes: new Uint8Array([...JPEG, lauf % 251, Math.floor(lauf / 251)]),
       filename: `gutschrift-${lauf}.jpg`,
     });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Stadtwerke Beispiel GmbH",
-      supplierUstId: "",
-      invoiceNumber: `G-${lauf}`,
-      documentDate: o.datum ?? "2026-09-15",
-      dueDate: null,
-      ...(o.von ? { serviceFrom: o.von, serviceTo: o.bis ?? o.von } : {}),
-      category: o.kategorie ?? "software",
-      payment: "bank",
-      note: "",
-      privateShare: 0,
-      erstattetBezahltes: o.erstattetBezahltes ?? true,
-      vorsteuerAnteil: o.vorsteuerAnteil ?? null,
-      amounts: [{ taxRate: 1900, net: netto, tax: Math.round((netto * 1_900) / 10_000) }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Stadtwerke Beispiel GmbH",
+        supplierUstId: "",
+        invoiceNumber: `G-${lauf}`,
+        documentDate: o.datum ?? "2026-09-15",
+        dueDate: null,
+        ...(o.von ? { serviceFrom: o.von, serviceTo: o.bis ?? o.von } : {}),
+        category: o.kategorie ?? "software",
+        payment: "bank",
+        note: "",
+        privateShare: 0,
+        erstattetBezahltes: o.erstattetBezahltes ?? true,
+        vorsteuerAnteil: o.vorsteuerAnteil ?? null,
+        amounts: [{ taxRate: 1900, net: netto, tax: Math.round((netto * 1_900) / 10_000) }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

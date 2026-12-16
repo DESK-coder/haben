@@ -2,6 +2,7 @@ import { parseDatevBuchungsstapel } from "@haben/import";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * § 13b mit Aufteilung (#508). Erfundene Sammelrechnung eines Zahlungsdienstleisters, alles zu 19 % nach § 13b:
@@ -77,7 +78,6 @@ describe.skipIf(!testDatabaseUrl)("§ 13b mit Aufteilung (Postgres)", () => {
     splits?: Split[];
     category?: Category;
     reverseCharge?: "eu" | "drittland" | "bau" | "ig_erwerb";
-    privateShare?: number;
     currency?: string;
     documentDate?: string;
   };
@@ -86,24 +86,27 @@ describe.skipIf(!testDatabaseUrl)("§ 13b mit Aufteilung (Postgres)", () => {
     fileSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, fileSeq % 256, Math.floor(fileSeq / 256), 13]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `rc-split-${fileSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Beispiel Payments Ltd.",
-      supplierUstId: options.reverseCharge === "ig_erwerb" ? "ATU12345675" : "",
-      invoiceNumber: `BP-${fileSeq}`,
-      documentDate: options.documentDate ?? "2026-09-15",
-      dueDate: null,
-      category: options.category ?? "sonstiges",
-      payment: options.payment ?? "bank",
-      note: "",
-      privateShare: options.privateShare ?? 0,
-      reverseCharge: options.reverseCharge ?? "eu",
-      currency: options.currency ?? "EUR",
-      exchangeRate: options.currency ? "1,1" : null,
-      amounts: (options.amounts ?? [{ taxRate: 1900, net: 25_000, tax: 4_750 }]).map((a) =>
-        options.currency ? { ...a, net: 0, tax: 0, originalNet: a.net, originalTax: a.tax } : a,
-      ),
-      splits: options.splits === undefined ? GEBUEHREN : options.splits,
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Beispiel Payments Ltd.",
+        supplierUstId: options.reverseCharge === "ig_erwerb" ? "ATU12345675" : "",
+        invoiceNumber: `BP-${fileSeq}`,
+        documentDate: options.documentDate ?? "2026-09-15",
+        dueDate: null,
+        category: options.category ?? "sonstiges",
+        payment: options.payment ?? "bank",
+        note: "",
+        reverseCharge: options.reverseCharge ?? "eu",
+        currency: options.currency ?? "EUR",
+        exchangeRate: options.currency ? "1,1" : null,
+        amounts: (options.amounts ?? [{ taxRate: 1900, net: 25_000, tax: 4_750 }]).map((a) =>
+          options.currency ? { ...a, net: 0, tax: 0, originalNet: a.net, originalTax: a.tax } : a,
+        ),
+        positions: options.splits === undefined ? GEBUEHREN : options.splits,
+      }),
+    );
     return id;
   }
 
@@ -323,14 +326,12 @@ describe.skipIf(!testDatabaseUrl)("§ 13b mit Aufteilung (Postgres)", () => {
     }, 30_000);
   }
 
-  it("lehnt weiter ab: innergemeinschaftlicher Erwerb, Privatanteil und Fremdwährung mit Aufteilung, § 13b auf Wareneinkauf", async () => {
+  it("lehnt weiter ab: innergemeinschaftlicher Erwerb und Fremdwährung mit Aufteilung, § 13b auf Wareneinkauf", async () => {
     await reset("SKR03", "soll");
     // Zwei Kategorien: Zeilen einer Kategorie sind keine Aufteilung mehr, sondern ein Beleg mit einer Kategorie (#1975)
     const zweiKategorien = GEBUEHREN.map((s, i) => ({ ...s, category: i === 0 ? ("software" as const) : ("werbung" as const) }));
     const ige = await draft({ reverseCharge: "ig_erwerb", splits: zweiKategorien });
     await expect(documents.bookDocument(actor, ige)).rejects.toThrow(/Innergemeinschaftlicher Erwerb mit Aufteilung wird nicht unterstützt/);
-    // Der Privatanteil steht nur noch als Zeile (#1975): Mit Aufteilung lehnt schon das Speichern ihn ab
-    await expect(draft({ reverseCharge: "eu", privateShare: 20 })).rejects.toThrow(/Privatanteil mit Aufteilung/);
     const usd = await draft({ reverseCharge: "drittland", currency: "USD" });
     await expect(documents.bookDocument(actor, usd)).rejects.toThrow(/Fremdwährung mit Aufteilung/);
     const ware = await draft({

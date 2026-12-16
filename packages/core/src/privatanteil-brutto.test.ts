@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { belegPrivat } from "./beleg-anteile.ts";
-import { positionenAusSaetzen, privatanteilDerPositionen } from "./beleg-positionen.ts";
+import { positionenAusSaetzen } from "./beleg-positionen.ts";
 import { allocateSplitTax, documentSplitPosting, privatanteilAbspalten, splitIssues, type AllocatedSplitLine } from "./document-split.ts";
 import { documentPosting } from "./document-posting.ts";
 import { totalsFromTaxes } from "./invoice.ts";
@@ -132,7 +132,7 @@ describe("Privatanteil vom Brutto (Regel der Steuerberatung, #1975)", () => {
     expect(splitIssues(allocated, satz)).toContain("Aufteilung 19 %: Zeilen mit Plus und Minus gemischt; eine Gutschrift hat nur negative Zeilen");
   });
 
-  describe("über den Prozentsatz (bisheriges Formular, Firmendaten, Dauerbelege)", () => {
+  describe("über den Prozentsatz (Kontierung mit Privatanteil, Firmendaten, Dauerbelege)", () => {
     // 25 % von 10,02 € netto und 1,90 € Steuer: vom Brutto 11,92 € sind es 2,98 €. Netto und Steuer getrennt gerundet
     // ergäben 2,51 € + 0,48 € = 2,99 €
     const saetze = [{ taxRate: 1900, net: 1_002, tax: 190 }];
@@ -156,15 +156,5 @@ describe("Privatanteil vom Brutto (Regel der Steuerberatung, #1975)", () => {
         expect(kennzahlenAusJournal(kontenrahmen, versteuerung, [buchung]).kz66).toBe(142);
       });
     }
-
-    it("erkennt den Prozentsatz an den Positionen wieder, auch an solchen mit der früheren Rundung", () => {
-      expect(privatanteilDerPositionen(positionenAusSaetzen("telefon", 25, saetze), [25])).toBe(25);
-      // So hat die Migration 0352 offene Belege überführt: Netto und Steuer je für sich gerundet
-      const frueher = [
-        { category: "telefon", taxRate: 1900, net: 751, tax: 142 },
-        { category: PRIVATENTNAHME, taxRate: 1900, net: 251, tax: 48 },
-      ];
-      expect(privatanteilDerPositionen(frueher, [25])).toBe(25);
-    });
   });
 });

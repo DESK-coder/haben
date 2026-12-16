@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * GWG über einen Beleg der Kategorie „Anlagegut“ (#1397): Der Beleg bucht auf das GWG-Konto (SKR03 0480, SKR04 0670), das
@@ -51,20 +52,24 @@ describe.skipIf(!testDatabaseUrl)("EÜR: GWG über einen Beleg der Kategorie Anl
     docSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq % 256, Math.floor(docSeq / 256), 97]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `g${docSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Händler",
-      supplierUstId: "",
-      invoiceNumber: `G${docSeq}`,
-      documentDate: "2026-11-04",
-      dueDate: null,
-      category: "anlage",
-      payment,
-      note: "",
-      privateShare: 0,
-      reverseCharge: null,
-      amounts: [{ taxRate: 1900, net: 40_000, tax: 7_600 }],
-      asset: { name: "Monitor", kind: "sonstiges", method: "gwg", usefulLifeMonths: null },
-    } as never);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Händler",
+        supplierUstId: "",
+        invoiceNumber: `G${docSeq}`,
+        documentDate: "2026-11-04",
+        dueDate: null,
+        category: "anlage",
+        payment,
+        note: "",
+        privateShare: 0,
+        reverseCharge: null,
+        amounts: [{ taxRate: 1900, net: 40_000, tax: 7_600 }],
+        asset: { name: "Monitor", kind: "sonstiges", method: "gwg", usefulLifeMonths: null },
+      } as never),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

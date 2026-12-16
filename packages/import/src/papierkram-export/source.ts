@@ -19,6 +19,7 @@ import {
   type InvoiceCsvRow,
 } from "./csv.ts";
 import { PapierkramExportError } from "./errors.ts";
+import { mergePapierkramContacts } from "./kontakte.ts";
 import { mapExpense, mapInvoice, paymentsForExpense, paymentsForInvoice } from "./map.ts";
 import { indexPdfs, isSepaPath, type PapierkramPdfIndex } from "./pdfs.ts";
 import type { ImportedTimeResult } from "../zeiten.ts";
@@ -170,7 +171,8 @@ function appendPreviewWarnings(
 export function readPapierkramExport(archive: Uint8Array): PapierkramExportPreview {
   const files = unzipPapierkramExport(archive);
   const pflicht = requirePflichtCsv(files);
-  const contacts = readKontakteCsv(pflicht.kontakte.bytes).filter((c) => c.name);
+  const kontakte = mergePapierkramContacts(readKontakteCsv(pflicht.kontakte.bytes).filter((c) => c.name));
+  const contacts = kontakte.contacts;
   const invoiceRows = readRechnungenCsv(pflicht.rechnungen.bytes);
   const expenseRows = readBelegeCsv(pflicht.belege.bytes);
   const paymentRows = readZahlungseingaengeCsv(pflicht.zahlungen.bytes);
@@ -183,7 +185,7 @@ export function readPapierkramExport(archive: Uint8Array): PapierkramExportPrevi
   const times = zeitCsv ? mapPapierkramTimes(readZeiteintraegeCsv(zeitCsv.bytes)) : [];
   const articles = warenCsv ? mapPapierkramArticles(readWarenCsv(warenCsv.bytes)) : [];
   const pdfs = indexPdfs(files);
-  const warnings = [...pdfs.warnings];
+  const warnings = [...kontakte.warnings, ...pdfs.warnings];
   const { orders, dunnings } = ordersAndDunningsOf(files, pdfs, warnings);
   const { vouchers, draftsSkipped } = vouchersOf(invoiceRows, expenseRows, paymentRows, pdfs, warnings);
   const { withFile, withoutFile } = appendPreviewWarnings(warnings, vouchers, orders, dunnings, paymentRows, times, articles);

@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 // Umsatzsteuer-Verprobung (#1230) über echte Buchungswege: Teilabzug der Vorsteuer (§ 15 Abs. 4 UStG) neben Positionen zu
 // 0 % bleibt ohne Hinweis. Erfundene Belege.
@@ -38,21 +39,25 @@ describe.skipIf(!testDatabaseUrl)("Verprobung bei Teilabzug (Postgres, #1230)", 
       bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, seq % 256, 91]),
       filename: `verprobung-${seq}.jpg`,
     });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Lieferant GmbH",
-      supplierUstId: "",
-      invoiceNumber: `V-${seq}`,
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: options.splits ? "sonstiges" : "buero",
-      payment: "bank",
-      note: "",
-      vorsteuerAnteil: 6_000,
-      privateShare: options.privateShare ?? 0,
-      reverseCharge: options.reverseCharge ?? null,
-      amounts: options.amounts,
-      splits: options.splits ?? [],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Lieferant GmbH",
+        supplierUstId: "",
+        invoiceNumber: `V-${seq}`,
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: options.splits ? "sonstiges" : "buero",
+        payment: "bank",
+        note: "",
+        vorsteuerAnteil: 6_000,
+        privateShare: options.privateShare ?? 0,
+        reverseCharge: options.reverseCharge ?? null,
+        amounts: options.amounts,
+        positions: options.splits ?? [],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

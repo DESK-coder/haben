@@ -314,7 +314,7 @@ export function ustIdBestaetigungPruefen(getPage: () => Page, durchlauf: Durchla
 
       // Nicht buchen: Beleg löschen, damit die folgenden Tests unverändert rechnen
       await belegLoeschen(page);
-      await page.waitForURL(/\/belege$/);
+      await page.waitForURL(/\/belege(\?.*)?$/);
     } finally {
       await sql.begin(async (tx) => {
         await tx`select set_config('haben.actor', 'e2e', true)`;

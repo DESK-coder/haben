@@ -1,8 +1,8 @@
 ---
-title: "REST-API für Kontakte, Artikel, Rechnungsentwürfe, Angebote, Aufträge, Lieferscheine und Bankumsätze"
+title: "REST-API für Kontakte, Artikel, Rechnungsentwürfe, Angebote, Aufträge, Lieferscheine, Bankumsätze und Übersicht"
 description: >-
   Kontakte, Artikel, Rechnungs-, Angebots- und Lieferscheinentwürfe aus eigenen Werkzeugen über die REST-API in Haben
-  pflegen, Auftragsbestätigungen festschreiben und Bankumsätze liefern.
+  pflegen, Auftragsbestätigungen festschreiben, Bankumsätze liefern und den Stand mit den offenen Posten lesen.
   Mit OpenAPI-Beschreibung.
 ---
 
@@ -22,11 +22,12 @@ Die API **bucht nichts und schreibt keine Rechnung fest**: Einen Entwurf aus der
 | Wiederkehrende Rechnungen | [Vorlagen lesen, anlegen, ändern und löschen](#wiederkehrende-rechnungen); an jeder Rechnung steht, aus welcher Vorlage sie entstand |
 | Angebote | alle lesen, auch festgeschriebene, mit [PDF](#pdf-festgeschriebener-rechnungen-und-angebote), der Antwort des Kunden und der Rechnung daraus; [Entwürfe](#angebotsentwürfe) anlegen, ändern und löschen, solange sie Entwurf sind; aus einem festgeschriebenen Angebot einen [Rechnungsentwurf](#rechnung-aus-einem-angebot) anlegen |
 | Auftragsbestätigungen | [festschreiben, suchen, lesen und PDF herunterladen](#auftragsbestätigungen); [Rechnungsentwürfe](#rechnung-zur-auftragsbestätigung) dazu anlegen |
-| Lieferscheine | [Entwürfe zu einer Auftragsbestätigung anlegen, ändern und löschen, alle lesen und PDF herunterladen](#lieferscheine); festgeschrieben wird in Haben |
+| Lieferscheine | [Entwürfe zu einer Auftragsbestätigung oder ohne sie anlegen, ändern und löschen, alle lesen und PDF herunterladen](#lieferscheine); festgeschrieben wird in Haben |
 | Belege | hochladen (landen als „Zu prüfen“), auflisten und lesen, ob sie schon geprüft und gebucht sind; nicht ändern oder löschen |
 | Artikel | Katalogartikel auflisten, suchen, lesen, anlegen und ändern |
 | Leistungen | Zeiteinträge je Kunde auflisten, lesen, anlegen (mit Kennung wiederholbar) und löschen, etwa aus Kimai |
 | Bank | Umsätze in eine am Konto freigegebene Quelle liefern und die Quellen mit ihrem Stand lesen; keine Umsätze lesen, nichts zuordnen |
+| Übersicht | [Stand auf einen Blick und offene Posten](api-uebersicht.md) lesen, für die Anzeige in eigenen Programmen |
 
 Die vollständige Beschreibung als OpenAPI 3.1 liefert Haben selbst unter `https://<deine Adresse>/api/v1/openapi.json`, ohne Token. Werkzeuge wie Swagger UI, Bruno oder Postman lesen sie ein.
 
@@ -61,6 +62,7 @@ Es sind dieselben Tokens wie für die [KI-Assistenten](ki-assistenten.md); was e
 | `leistungen:lesen` | `GET /leistungen`, `GET /leistungen/{id}` |
 | `leistungen:schreiben` | dazu `POST /leistungen`, `DELETE /leistungen/{id}` |
 | `bank:importieren` | `GET /bankquellen`, `POST /bankimporte` |
+| `uebersicht:lesen` | `GET /uebersicht`, `GET /offene-posten` |
 | `haben:lesen` | nur die Werkzeuge über [MCP](ki-assistenten.md), nicht die REST-API |
 
 „Dazu“ bedeutet, dass das Recht auch die Lesezugriffe der Zeile darüber erlaubt. Ein Token ohne das nötige Recht bekommt `403`.
@@ -405,15 +407,23 @@ Ist nichts mehr zu berechnen, wird das Angebot der Bestätigung schon am Angebot
 
 Eine Integration, die die Auslieferung führt, legt je Paket einen [Lieferschein](angebote.md#lieferscheine) zu einer festgeschriebenen Auftragsbestätigung an. `POST /lieferscheine` legt einen Entwurf an; festgeschrieben wird er in Haben.
 
-- `orderConfirmationId`: die Auftragsbestätigung.
+- `orderConfirmationId`: die Auftragsbestätigung (ohne sie siehe [Ohne Auftragsbestätigung](#ohne-auftragsbestätigung)).
 - `lines`: je Position `position` (wie `lines[].position` aus `GET /auftragsbestaetigungen/{id}`), `quantity` in Tausendsteln und optional `detail`, ein Text, den Haben in einer neuen Zeile an den Positionstext der Bestätigung hängt, etwa Seriennummern. Nicht genannte Positionen stehen nicht auf dem Lieferschein. Ohne `lines` nimmt der Entwurf jede Position mit ihrer offenen Menge.
-- `deliveryDate`, `issueDate` und `note`; ohne Angabe wie beim Anlegen in Haben.
+- `deliveryDate`, `issueDate` und `note` (der Fußtext); ohne Angabe wie beim Anlegen in Haben.
 - `deliveryAddress` wie bei Rechnungsentwürfen; fehlt das Feld, gilt die der Bestätigung, `null` heißt wie Rechnungsanschrift.
 - `externalSource` und `externalId`: Ein zweiter Aufruf mit derselben Kombination liefert den vorhandenen Lieferschein mit `200`, auch festgeschrieben.
 
 Mehr als offen ist erlaubt: Die Antwort kommt mit `201` und nennt die Position unter `warnings` mit der Restmenge. Eine unbekannte Auftragsbestätigung, eine unbekannte oder doppelte Position und ein `detail`, mit dem der Text der Position länger als 2000 Zeichen würde, ergeben `422`; `issues` nennt das Feld. `PATCH` ändert nur die genannten Felder eines Entwurfs, `lines` ersetzt alle Positionen; `DELETE` löscht ihn. Ein festgeschriebener Lieferschein bleibt, wie er ist: `PATCH` und `DELETE` geben `409`. `GET /lieferscheine` filtert nach `orderConfirmationId`, `status` (`draft`, `final`) und externer Referenz. Jeder Lieferschein nennt unter `url` seine Seite in Haben.
 
-Einen [Lieferschein ohne Auftragsbestätigung](angebote.md#lieferscheine) liest `GET` mit `orderConfirmationId` und `orderConfirmationNumber` als `null` und dem Namen des Empfängers unter `customer`; kommt er aus einer Rechnung, stehen deren ID und Nummer unter `invoiceId` und `invoiceNumber`, sonst `null`. `detail` einer Position ist ihre ganze Beschreibung. Anlegen und ändern lässt er sich nur in Haben: `PATCH` gibt `422`, `DELETE` löscht den Entwurf wie jeden anderen.
+### Ohne Auftragsbestätigung
+
+Für ein Leih- oder Vorführgerät legt `POST /lieferscheine` ohne `orderConfirmationId` einen [Lieferschein ohne Auftragsbestätigung](angebote.md#lieferscheine) an, mit:
+
+- `contactId` (Kunde aus den Kontakten) oder `recipient` (Empfänger nur für diesen Lieferschein, Felder wie `deliveryAddress`), genau eins davon;
+- `lines`, Pflicht: je Position `description`, `quantity` in Tausendsteln (über 0), `unit` (eine Einheit aus Haben, siehe [Beispiele](#beispiele)), optional `itemNumber` (etwa aus `GET /artikel`) und `detail` als zweite Zeile, ohne `position`;
+- optional `issueDate` (fehlt = heute), `deliveryDate` (fehlt = `issueDate`), `note` (fehlt = der Standard-Textbaustein), `deliveryAddress` (fehlt = die des Empfängers) und die externe Referenz wie oben.
+
+Felder der einen Art bei der anderen (`contactId` zur Auftragsbestätigung, `unit` an einer Position mit `position`) ergeben `422`, ebenso eine Menge `0`, eine unbekannte Einheit oder ein unbekannter Kontakt. Beim `PATCH` ersetzt `contactId` den `recipient` und umgekehrt; ohne `lines` bleiben die Positionen samt Gliederung eines Lieferscheins aus einer Rechnung. Die Antwort nennt `orderConfirmationId` als `null` und je Position `itemNumber` und `detail`. Im Entwurf steht der Empfänger unter `contactId` oder `recipient`, festgeschrieben ist `recipient` immer `null` und der Name steht unter `customer`. Kommt der Lieferschein aus einer Rechnung, nennen `invoiceId` und `invoiceNumber` sie, sonst sind beide `null`.
 
 ## Artikelkatalog
 
@@ -601,7 +611,11 @@ Die Antwort (`201`):
 ## Sicherheit
 
 - Der Zugang ist standardmäßig aus. Tokens laufen nach 30, 90 oder 365 Tagen ab und lassen sich einzeln widerrufen. Gespeichert ist nur ihr SHA-256-Hash.
-- Jedes Token hat nur die Rechte, die du ihm gibst. Keines kann stornieren oder etwas an ELSTER schicken, und keines sieht Zertifikat, Passwörter, API-Schlüssel oder Steuer-ID. Gebucht wird über die API nur beim [Festschreiben](#festschreiben-und-versenden) mit `rechnungen:festschreiben`; von Hand angelegte Entwürfe fasst es nicht an. Ein Token mit `rechnungen:extern` liefert Ausgangsrechnungen nur zum Übernehmen ein und liest nur deren Stand, nicht `GET /rechnungen`. Ein Token mit `belege:anlegen` kann Belege nur hinzufügen, nicht ändern, löschen oder herunterladen. Ein Token mit `bank:importieren` liefert nur in Quellen, die du am Konto freigegeben hast, und liest keine Umsätze.
+- Jedes Token hat nur die Rechte, die du ihm gibst. Keines kann stornieren oder etwas an ELSTER schicken, und keines sieht Zertifikat, Passwörter, API-Schlüssel oder Steuer-ID. Gebucht wird über die API nur beim [Festschreiben](#festschreiben-und-versenden) mit `rechnungen:festschreiben`; von Hand angelegte Entwürfe fasst es nicht an.
+    - `rechnungen:extern` liefert Ausgangsrechnungen nur zum Übernehmen ein und liest nur deren Stand, nicht `GET /rechnungen`.
+    - `belege:anlegen` kann Belege nur hinzufügen, nicht ändern, löschen oder herunterladen.
+    - `bank:importieren` liefert nur in Quellen, die du am Konto freigegeben hast, und liest keine Umsätze.
+    - `uebersicht:lesen` liest nur, was die [Übersicht](api-uebersicht.md) nennt, keine PDFs und keine einzelnen Bankumsätze.
 - Die API meldet sich nur mit dem Token an, nie mit dem Sitzungscookie. Eine fremde Webseite, die du im selben Browser öffnest, kann sie deshalb nicht in deinem Namen aufrufen.
 - Ein Token ist so viel wert wie seine Rechte. Halte es in den Zugangsdaten deines Werkzeugs, nicht im Klartext in Skripten oder Workflows, und erreichst du Haben aus dem Internet, dann nur über HTTPS.
 - Im SSO-Modus hat jedes Token einen verantwortlichen Inhaber; verliert er die Inhaberrolle, deaktiviert Haben seine Tokens, siehe [Tokens nach Gruppenentzug](installation-sso.md#tokens-nach-gruppenentzug).

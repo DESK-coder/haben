@@ -103,6 +103,7 @@ export async function ausstehendeFreigaben(heute: string): Promise<PreflightIssu
       tone: "warn",
       text: `${n} fällige ${n === 1 ? "Umbuchung vom Zwischenkonto steht" : "Umbuchungen vom Zwischenkonto stehen"} noch aus; ihre Steuer fehlt in der Voranmeldung, bis der stündliche Lauf sie bucht oder der Inhaber die Voranmeldung öffnet.`,
       link: "/belege",
+      belegFilter: "gebucht",
     },
   ];
 }
@@ -119,6 +120,7 @@ export async function freigabenVorDerVoranmeldung(heute: string, lauf = runDueFr
     tone: "warn",
     text: `Eine fällige Umbuchung vom Zwischenkonto ließ sich nicht buchen (${text}); ihre Steuer fehlt in der Voranmeldung.`,
     link: "/belege",
+    belegFilter: "gebucht",
   }));
 }
 
@@ -152,6 +154,7 @@ export async function kuenftigeFreigaben(von: string, bis: string, heute: string
       tone: "info",
       text: `${n === 1 ? "Ein Beleg wartet" : `${n} Belege warten`} auf die Umbuchung vom Zwischenkonto an einem Tag in diesem Zeitraum; Haben bucht sie an diesem Tag, bis dahin fehlt ihre Steuer in den Kennzahlen.`,
       link: "/belege",
+      belegFilter: "gebucht",
     },
   ];
 }

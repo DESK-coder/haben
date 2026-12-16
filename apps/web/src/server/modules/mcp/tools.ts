@@ -195,7 +195,7 @@ export const MCP_TOOLS: McpTool[] = [
             : {}),
         // Gesendet: Kz 83 wie gemeldet, bei einem Vermerk laut Protokoll (#2646)
         ...ustvaAusfuellliste(sent ? gemeldeteKennzahlen(sent) : computeUstva(values), (draft ?? sent)?.berichtigt ?? false),
-        vorpruefung: issues.map((i) => ({ hinweis: i.text, art: i.tone, link: link(i.link) })),
+        vorpruefung: issues.map((i) => ({ hinweis: i.text, art: i.tone, link: link(i.belegFilter ? `${i.link}?status=${i.belegFilter}` : i.link) })),
         regeln: [
           "Felder über die Kennzahl finden, nicht über die Position; bei Unklarheit den Nutzer fragen statt raten.",
           "Nach „Prüfen“ in Mein ELSTER die Werte unter zumVergleich abgleichen und jede Fehlermeldung oder Abweichung dem Nutzer nennen.",

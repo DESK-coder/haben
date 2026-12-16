@@ -21,10 +21,6 @@ function wiederOeffnen(positionen: PositionState[], basis: Basis = "brutto") {
   const amounts = saetzeDerPositionen(positionen, {}, basis)!.map((s) => ({ ...s, originalNet: null, originalTax: null, vorsteuerAnteil: null }));
   const eingabe = {
     currency: "EUR",
-    category: null,
-    ownAccountId: null,
-    privateShare: 0,
-    splits: [],
     amounts,
     positions: positionInputSchema.array().parse(positionenFuerSpeichern(positionen, basis)),
   };

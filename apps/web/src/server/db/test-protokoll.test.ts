@@ -18,7 +18,9 @@ describe.skipIf(!testDatabaseUrl)("Zurückdatierte Einträge für Tests (Postgre
       { at: "2023-06-01T12:00:00Z", tableName: "company", rowId: "1", action: "UPDATE", newValue: { kleinunternehmer: true } },
       { at: "2023-07-01T12:00:00Z", tableName: "company", rowId: "1", action: "UPDATE", newValue: { kleinunternehmer: false } },
     ]);
-    const eintraege = await sql<{ at: string; actor: string; new_value: unknown }[]>`select at, actor, new_value from audit_log order by seq desc limit 2`;
+    const eintraege = await sql<
+      { at: string; actor: string; new_value: unknown }[]
+    >`select at, actor, new_value from audit_log where table_name = 'company' order by seq desc limit 2`;
     expect(eintraege.map((e) => [new Date(e.at).toISOString(), e.actor, e.new_value])).toEqual([
       ["2023-07-01T12:00:00.000Z", "test", { kleinunternehmer: false }],
       ["2023-06-01T12:00:00.000Z", "test", { kleinunternehmer: true }],

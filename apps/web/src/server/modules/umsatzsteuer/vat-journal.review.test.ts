@@ -3,6 +3,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 function dkbCsv(rows: string[][]) {
   const header = `"Girokonto";"DE12 1203 0000 1234 5678 90"\n""\n`;
@@ -96,19 +97,23 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldung aus dem Journal in Sonderfällen
     docSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq % 256, Math.floor(docSeq / 256), 7]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `rc${docSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Lieferant EU",
-      supplierUstId: reverseCharge === "drittland" ? "" : "ATU12345678",
-      invoiceNumber: `RC${docSeq}`,
-      documentDate: date,
-      dueDate: null,
-      category: (category ?? (reverseCharge === "ig_erwerb" ? "wareneinkauf" : "edv")) as never,
-      payment: "privat",
-      note: "",
-      amounts: [{ taxRate: 1900, net, tax }],
-      privateShare,
-      reverseCharge,
-    } as never);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Lieferant EU",
+        supplierUstId: reverseCharge === "drittland" ? "" : "ATU12345678",
+        invoiceNumber: `RC${docSeq}`,
+        documentDate: date,
+        dueDate: null,
+        category: (category ?? (reverseCharge === "ig_erwerb" ? "wareneinkauf" : "edv")) as never,
+        payment: "privat",
+        note: "",
+        amounts: [{ taxRate: 1900, net, tax }],
+        privateShare,
+        reverseCharge,
+      } as never),
+    );
     await documents.bookDocument(actor, id);
   }
 

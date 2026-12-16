@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Innergemeinschaftlicher Erwerb (§ 1a UStG) am Eingangsbeleg, innergemeinschaftliche Lieferung (§ 4 Nr. 1 Buchst. b, § 6a
@@ -107,19 +108,23 @@ describe.skipIf(!testDatabaseUrl)("Innergemeinschaftlicher Erwerb, Lieferung und
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `erwerb-${fileSeq}.jpg` });
     const net = options.net ?? 50_000;
     const rate = options.rate ?? 1900;
-    await documents.updateDocument(actor, id, {
-      supplierName: "Hollandse Hardware B.V.",
-      supplierUstId: options.supplierUstId ?? "NL123456789B01",
-      invoiceNumber: `NL-${fileSeq}`,
-      documentDate: options.date ?? "2026-09-15",
-      dueDate: null,
-      category: options.category ?? "wareneinkauf",
-      payment: "bank",
-      note: "",
-      reverseCharge: "ig_erwerb",
-      asset: options.category === "anlage" ? { name: "Server", kind: "edv", method: "linear", usefulLifeMonths: 36 } : null,
-      amounts: [{ taxRate: rate, net, tax: Math.round((net * rate) / 10_000) }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Hollandse Hardware B.V.",
+        supplierUstId: options.supplierUstId ?? "NL123456789B01",
+        invoiceNumber: `NL-${fileSeq}`,
+        documentDate: options.date ?? "2026-09-15",
+        dueDate: null,
+        category: options.category ?? "wareneinkauf",
+        payment: "bank",
+        note: "",
+        reverseCharge: "ig_erwerb",
+        asset: options.category === "anlage" ? { name: "Server", kind: "edv", method: "linear", usefulLifeMonths: 36 } : null,
+        amounts: [{ taxRate: rate, net, tax: Math.round((net * rate) / 10_000) }],
+      }),
+    );
     if (options.book !== false) await documents.bookDocument(actor, id);
     return id;
   }
@@ -308,17 +313,21 @@ describe.skipIf(!testDatabaseUrl)("Innergemeinschaftlicher Erwerb, Lieferung und
     await reset("SKR03", "soll");
     fileSeq++;
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, fileSeq, 99]), filename: "de.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Hollandse Hardware B.V.",
-      supplierUstId: "NL123456789B01",
-      invoiceNumber: "DE-1",
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: "wareneinkauf",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 50_000, tax: 9_500 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Hollandse Hardware B.V.",
+        supplierUstId: "NL123456789B01",
+        invoiceNumber: "DE-1",
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: "wareneinkauf",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 50_000, tax: 9_500 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     const sep = await figures.computeVatFigures({ year: 2026, month: 9 });
     expect(sep).toMatchObject({ kz66: 9_500, kz89: 0, kz61: 0 });

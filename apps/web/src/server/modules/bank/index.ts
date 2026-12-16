@@ -45,6 +45,8 @@ export {
   uebernommeneAmazonSettlements,
 } from "./amazon-protokoll.ts";
 export { countOpenTransactions, listTransactions, listenGrenze, UMSATZ_LISTENLIMIT } from "./transaction-list.ts";
+export { addAllocationFile, allocationFile } from "./allocation-files.ts";
+export { gemeldeteUstJahre } from "./direkt-kategorie.ts";
 export { transactionDetail } from "./transaction-detail.ts";
 export { openItems } from "./offene-posten.ts";
 export { learnedDirectSuggestions } from "./learned-suggestions.ts";
@@ -143,6 +145,7 @@ export {
   type UmsatzEintragenInput,
   type VonHand,
 } from "./von-hand.ts";
+export { letzterEintragVonHand } from "./datei-von-hand.ts";
 export { vonHandVorlage, type VonHandVorlage, type ZahlungsZiel, zahlungsZielSchema } from "./von-hand-zahlung.ts";
 export { cashIncomeInputSchema, createCashIncome, type CashIncomeInput } from "./cash-income.ts";
 export {

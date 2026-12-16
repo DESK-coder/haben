@@ -19,6 +19,8 @@ import { saetzeOhnePosition } from "./-beleg-pruefung.ts";
 import { istAusgelesen, summenBetrag } from "./-beleg-satz-vom-beleg.ts";
 import { OhnePositionHinweise, OhnePositionZeilen } from "./-beleg-satz-vom-beleg.tsx";
 import { restErgaenzen } from "./-beleg-steuer-gehalten.ts";
+import { abgleichZustand, saetzeOhnePositionMitBetrag } from "./-beleg-abgleich.ts";
+import { AbrechnungBetrag, AbrechnungProben, KostenZeile } from "./-beleg-abrechnung.tsx";
 import type { Detail } from "./-beleg-vorschau.tsx";
 import type { DocumentFormState } from "./-beleg-zustand.ts";
 import type { PositionBlattSteuerung } from "./-beleg-positionen-handy.tsx";
@@ -63,6 +65,7 @@ export function BelegSummen({ f, data, blatt = OHNE_BLATT }: { f: DocumentFormSt
           Gestrichelt und getönt: so ausgelesen, mit dem Beleg vergleichen.
         </p>
       ) : null}
+      <AbrechnungBetrag f={f} />
       <div className="summen-ergebnis">
         <OhnePositionHinweise f={f} />
         <RestBox f={f} blatt={blatt} />
@@ -137,9 +140,12 @@ function SatzZeilen({ f, data, satz }: { f: DocumentFormState; data: Detail; sat
 }
 
 function GesamtZeile({ f, data }: { f: DocumentFormState; data: Detail }) {
-  const { reverseCharge, gross, gesamt, setGesamt, setDirty, error, foreign, euroGross } = f;
+  const { reverseCharge, gross, gesamt, setGesamt, setDirty, error, foreign, euroGross, abrechnung } = f;
   // Ein Rest hält das Buchen an; der Fokus springt dann hierher, die Box darunter sagt warum
   const fehler = error("gesamt") ?? error("rest");
+  // Abrechnung über einen Zeitraum (#3005): Hier stehen die Kosten des Zeitraums gegen die Zahl, die der Beleg nennt; der
+  // Betrag hat sein eigenes Feld im Block darunter — sonst müsste man ihn hier auf die Kostensumme setzen
+  if (abrechnung) return <KostenZeile f={f} />;
   return (
     <tr className="summen-gesamt">
       <th scope="row">
@@ -174,27 +180,12 @@ function GesamtZeile({ f, data }: { f: DocumentFormState; data: Detail }) {
   );
 }
 
-/** Sätze ohne Position, in denen ein Betrag steht; an ihnen hält das Buchen an */
-const saetzeOhnePositionMitBetrag = (f: DocumentFormState) => saetzeOhnePosition(f, Boolean(f.reverseCharge)).filter((satz) => f.steuerLautBeleg[satz]?.trim());
-
-/** Zustand des Abgleichs für den Live-Bereich, ohne Betrag; leer, solange nichts zu vergleichen ist */
-function abgleichZustand(f: DocumentFormState): string {
-  const { rest, gesamt, error, saetze } = f;
-  const fehler = error("gesamt");
-  if (fehler) return fehler;
-  if (!gesamt.trim()) return "Ohne Gesamt vom Beleg prüft Haben nichts nach.";
-  if (rest === null || saetze === null) return "";
-  // Wie RestBox: Ein Satz ohne Position mit Betrag hält das Buchen an, dann stimmt es nicht
-  const ohne = saetzeOhnePositionMitBetrag(f);
-  if (rest === 0 && ohne.length > 0) return ohne.map((satz) => `${formatTaxRate(satz)} hat keine Position`).join(", ");
-  if (rest === 0) return "Stimmt mit dem Beleg";
-  return restFehlt(rest, gesamtLautBeleg(gesamt) ?? 0) ? "Noch nicht alles verteilt" : "Zu viel verteilt";
-}
-
 const OHNE_BLATT: PositionBlattSteuerung = { zeigen: () => {}, schliessen: () => {} };
 
 /** Ergebnis des Abgleichs: stimmt, Rest offen, zu viel verteilt oder kein Gesamt laut Beleg */
 function RestBox({ f, blatt }: { f: DocumentFormState; blatt: PositionBlattSteuerung }) {
+  // Abrechnung über einen Zeitraum (#3005): zwei Proben, jede mit ihrer eigenen Bezugsgröße
+  if (f.abrechnung) return <AbrechnungProben f={f} />;
   const { rest, gesamt, readOnly, error, saetze } = f;
   const fehler = error("gesamt");
   if (fehler) {
@@ -274,7 +265,7 @@ export function InputTaxPreview({ f }: { f: DocumentFormState }) {
   const betrieb = betrieblichJeSatz(f);
   return (
     <VorsteuerAnteil
-      {...vorsteuerBeleg}
+      beleg={vorsteuerBeleg}
       privateShare={privatanteilDerVorschau(f)}
       ohneEntnahmen={entnahmen !== null && entnahmen.size > 0}
       asset={category === "anlage"}
@@ -289,7 +280,7 @@ export function InputTaxPreview({ f }: { f: DocumentFormState }) {
         confirmed: isConfirmed(f),
         reverseCharge: Boolean(f.reverseCharge),
         date: taxRateDate(f),
-        rows: parsed.map((p) => ({ taxRate: p.taxRate, deductible: zeilenAnteil(f.vorsteuerBeleg, vorsteuerAnteile[p.taxRate] ?? "", p.taxRate) > 0 })),
+        rows: parsed.map((p) => ({ taxRate: p.taxRate, deductible: zeilenAnteil(vorsteuerBeleg, vorsteuerAnteile[p.taxRate] ?? "", p.taxRate) > 0 })),
       })}
       rows={parsed.map((p, index) => ({
         key: p.taxRate,
@@ -311,10 +302,12 @@ export const privatanteilDerVorschau = (f: Pick<DocumentFormState, "entnahmen" |
   f.entnahmen === null ? null : f.vorsteuerBeleg.prozentAmBeleg ? f.privateShareAmBeleg : 0;
 
 /**
- * Netto und Steuer je Satz ohne die Entnahmen, in Euro. Bei Fremdwährung teilt Haben die Euro-Beträge des Satzes nach dem
- * Netto laut Beleg wie der Server (inEuro, allocateSplitTax); ohne Kurs gibt es keine Vorschau
+ * Netto und Steuer je Satz ohne die Entnahmen, in Euro. Bei Fremdwährung wird nur für Sätze ohne verknüpfte
+ * Entnahmen nach dem Netto laut Beleg geteilt. Ohne Kurs gibt es keine Vorschau.
  */
-export function betrieblichJeSatz(f: Pick<DocumentFormState, "parsed" | "foreign" | "euroRows" | "entnahmen">): ({ net: Cents; tax: Cents } | null)[] {
+export function betrieblichJeSatz(
+  f: Pick<DocumentFormState, "parsed" | "foreign" | "euroRows" | "entnahmen" | "entnahmenInEuro">,
+): ({ net: Cents; tax: Cents } | null)[] {
   const { parsed, foreign, euroRows, entnahmen } = f;
   return parsed.map((p, index) => {
     const privat = entnahmen?.get(p.taxRate) ?? { net: 0, tax: 0 };
@@ -325,6 +318,8 @@ export function betrieblichJeSatz(f: Pick<DocumentFormState, "parsed" | "foreign
     }
     const euro = euroRows?.[index];
     if (!euro) return null;
+    const inEuro = f.entnahmenInEuro?.get(p.taxRate);
+    if (inEuro) return { net: euro.net - inEuro.net, tax: euro.tax - inEuro.tax };
     if (privat.net === 0 || p.net === 0) return { net: euro.net, tax: euro.tax };
     const [, privatNetto] = distribute(euro.net, [p.net - privat.net, privat.net]);
     const [, privatSteuer] = distribute(euro.tax, [euro.net - privatNetto!, privatNetto!]);

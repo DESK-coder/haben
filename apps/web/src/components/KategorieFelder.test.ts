@@ -14,6 +14,24 @@ const render = (kleinunternehmer: boolean, value: KategorieWahl) =>
   );
 
 describe("KategorieFelder", () => {
+  it("warnt für den Leistungsmonat und das Leistungsjahr, unabhängig vom Zahlungstag", () => {
+    const feld = (serviceDate: string) =>
+      renderToStaticMarkup(
+        createElement(KategorieFelder, {
+          options: { kategorien: direktKategorienFuer(), kleinunternehmer: false, gemeldeteMonate: ["2025-12", "2026-01"], gemeldeteUstJahre: [2025] },
+          value: { kategorie: "steuerfrei", steuersatz: 0, serviceDate },
+          buchungstag: "2026-03-01",
+          amount: 150_00,
+          onChange: () => undefined,
+        }),
+      );
+    expect(feld("2025-12-01")).toContain('value="01.12.2025"');
+    expect(feld("2025-12-01")).toContain("Voranmeldung und Jahreserklärung sind");
+    expect(feld("2025-11-30")).toContain("Die Jahreserklärung ist");
+    expect(feld("2026-01-30")).toContain("Die Voranmeldung ist");
+    expect(feld("2026-02-01")).not.toContain("Berichtigung");
+  });
+
   it.each([
     [false, "nichtSteuerbar", "Nicht steuerbare Einnahme (z. B. Schadenersatz)"],
     [true, "nichtSteuerbar", "Nicht steuerbare Einnahme (z. B. Schadenersatz)"],

@@ -40,7 +40,7 @@ Typische Ordner (Namen können leicht abweichen; Haben sucht die Dateien rekursi
 
 **Erkennung:** ZIP gilt als Papierkram-Export, wenn alle vier Pflicht-CSVs (Kontakte, Rechnungen, Belege, Zahlungseingänge) irgendwo im Archiv liegen. Fehlt eine, bricht der Testlauf ab. Grenze: 100 MB je Upload.
 
-**Mehrere Jahre:** Eine ZIP je Geschäftsjahr nacheinander. Kontakte (Nummer/Name), Belege, Aufträge, Mahnungen, Kontoumsätze, Zeiteinträge (Fingerprint) und Artikel (Nummer bzw. Bezeichnung) werden nicht verdoppelt.
+**Mehrere Jahre:** Eine ZIP je Geschäftsjahr nacheinander. Kontakte (Nummer/Name), Belege, Aufträge, Mahnungen, Kontoumsätze, Zeiteinträge (Fingerprint) und Artikel (Nummer bzw. Bezeichnung) werden nicht verdoppelt. Zahlungszeilen zu Rechnungen oder Belegen eines früheren Jahres-ZIPs (Zahlung oder Storno im Folgejahr) hängt Haben beim Import an die schon archivierten Belege; der Testlauf warnt nur bezogen auf das aktuelle ZIP.
 
 ## CSV-Formate
 
@@ -67,6 +67,8 @@ Trennzeichen `;`, Beträge deutsch (`1.234,56`), UTF-8.
 | Netto und USt. (das CSV nennt keinen Satz) | Steuersatz 19, 7, 16 oder 5 %, wenn die USt. auf einen Cent zu genau einem dieser Sätze passt. Passt keiner (mehrere Sätze in einem Beleg) oder passen bei wenigen Cent mehrere, bleibt USt. ÷ Netto, und der Beleg ist bei der Übernahme zu prüfen. Ohne USt. 0 %, ebenso wenn die USt. ein anderes Vorzeichen hat als das Netto oder es übersteigt. Schon importierte Belege behalten ihren Satz |
 | Status bezahlt / `paid` | Zahlungsstand `balanced` |
 | `partially_paid` bzw. mehrere Zahlungszeilen | `partlyPaid`, offener Rest = \|Brutto\| − Summe \|Zahlungen\| |
+| Beleg `canceled` oder `deleted`, Rechnung „Storniert“ | Beleg `voided`, Zahlungsstand `cancelled`, nichts offen; Zahlung und Stornozeile bleiben am Beleg sichtbar. Unter „Offene Posten übernehmen“ steht er gesperrt mit „Original storniert“, auch ohne Zahlungszeilen und auch, wenn 0.18.0 ihn als offen importiert hat: [nichts zu tun](umzug.md#was-nicht-übernommen-wird). Ist er nach dem Stichtag ausgestellt, steht dort stattdessen „nach dem Stichtag ausgestellt“; auch dann ist nichts zu tun |
+| `Typ` „Stornorechnung“ | Wie das stornierte Original `voided` mit Zahlungsstand `cancelled`: Im [Abgleich je Jahr](umzug.md#schritt-5-abgleich-je-jahr) zählen beide nicht, die Einnahmen stimmen auch, wenn Original und Stornorechnung in verschiedenen Jahres-ZIPs liegen. Die Belegliste zeigt beide. Eine Gutschrift mit anderem `Typ` zählt weiter |
 | Privatanteil, Herkunftsort, Kategorie | Rohdaten / Bemerkung; **keine** Privatanteil-Buchung |
 
 Prüfe bei ausländischen Steuersätzen den Originalbeleg. Bei 1,37 € netto und 0,27 € USt. erkennt Haben wegen der Toleranz von einem Cent 19 %. Tatsächlich könnten es 20 % sein.
@@ -78,6 +80,16 @@ Jede Zeile hängt an `Rechnungsnummer` oder `Belegnummer`. Mehrere Zeilen = Teil
 ### Kontakte
 
 Aus `Kontakte.csv`: Name, Rolle (Kunde/Lieferant), Nummer, Anschrift, E-Mail, Telefon (wenn syntaktisch gültig), USt-IdNr., IBAN. Landestext → ISO-2 (`Deutschland` → `DE`). Vorhandene Kontakte: Treffer über Kunden-/Lieferantennummer, sonst eindeutiger Name. Lieferanten nur auf Belegen, die nicht in `Kontakte.csv` stehen, bleiben ohne `contactId` (Name am Beleg).
+
+Steht ein Name mehrfach in `Kontakte.csv`, etwa weil Papierkram Kunde und Lieferant derselben Firma als zwei Zeilen führt:
+
+- **Ein Kontakt**, wenn sich die Zeilen in Kundennummer, Lieferantennummer, USt-IdNr. und IBAN nicht widersprechen: mit beiden Rollen und beiden Nummern. Die erste Zeile gilt, spätere ergänzen leere Felder; die Anschrift kommt als Ganzes aus der ersten Zeile, die eine hat.
+- **Je Zeile ein Kontakt**, sobald sich zwei widersprechen, etwa zwei Kunden mit eigener Nummer.
+- Der Testlauf nennt die Namen beider Fälle und zählt die Kontakte danach.
+- Getrennt angelegte Kontakte findet der nächste Import über ihre Nummer wieder, nicht über den Namen. Eine Zeile ohne Nummer findet er über den Namen am Kontakt ohne Nummer mit derselben USt-IdNr. und IBAN; Zeilen ohne Nummer, die darin gleich sind, teilen sich einen Kontakt. Stand der Name schon ohne Nummer in Haben, kommt für jede Zeile mit Nummer ein Kontakt dazu.
+- Ein Beleg hängt am ersten gleichnamigen Lieferanten der Datei; Rechnungen, Angebote, Lieferscheine und Mahnungen ohne Kundennummer und Zeiteinträge am ersten gleichnamigen Kunden.
+
+Eine Kundennummer trifft nur Kundennummern, eine Lieferantennummer nur Lieferantennummern: Kunde 31 und Lieferant 31 sind zwei Kontakte.
 
 ### Kontoumsätze
 

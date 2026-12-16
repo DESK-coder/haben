@@ -3,6 +3,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "./test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Umsatzsteuer-Vorauszahlung für Dezember bzw. das vierte Quartal in den zehn Tagen nach dem Jahreswechsel 2026/2027 (#583).
@@ -135,19 +136,23 @@ describe.skipIf(!testDatabaseUrl)("Jahreswechsel 2026/2027: Umsatzsteuer-Vorausz
   async function belegImMonat(date: string, payDate: string) {
     seq++;
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, seq % 256, 31, 7]), filename: `b${seq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Lieferant",
-      supplierUstId: "",
-      invoiceNumber: `R${seq}`,
-      documentDate: date,
-      dueDate: null,
-      category: "edv",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-      privateShare: 0,
-      reverseCharge: null,
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Lieferant",
+        supplierUstId: "",
+        invoiceNumber: `R${seq}`,
+        documentDate: date,
+        dueDate: null,
+        category: "edv",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+        privateShare: 0,
+        reverseCharge: null,
+      }),
+    );
     await documents.bookDocument(actor, id);
     const tx = await umsatzVom(payDate, "-119,00");
     await bank.allocate(actor, { kind: "document", documentId: id, transactionId: tx.id, amount: tx.amount } as never);

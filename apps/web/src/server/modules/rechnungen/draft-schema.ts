@@ -1,3 +1,4 @@
+import { BELEG_POSITIONEN_MAX } from "../../../lib/belegpositionsgrenze.ts";
 import {
   CURRENCY_CODE,
   discountSchema,
@@ -26,6 +27,13 @@ const isoDate = z.iso.date();
 
 /** Währung eines Belegs; Preise und Summen stehen in dieser Währung */
 export const currencyFieldSchema = z.string().trim().toUpperCase().regex(CURRENCY_CODE, "Währung als dreistelliger Code, z. B. USD").default("EUR");
+
+/** Die Auswahl nennt nur Zeilen der Originalrechnung. Beträge und Rabatte ermittelt der Server. */
+export const correctionSelectionSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("positionen"), lineIds: z.array(z.uuid()).min(1).max(200) }),
+  z.object({ kind: z.literal("rest") }),
+]);
+export type CorrectionSelection = z.infer<typeof correctionSelectionSchema>;
 
 export const draftSchema = z
   .object({
@@ -86,7 +94,7 @@ export const draftSchema = z
           confirmationPosition: z.int().min(1).max(10_000).nullable().default(null),
         }),
       )
-      .max(200),
+      .max(BELEG_POSITIONEN_MAX),
     /** Gesamtrabatt in Prozent oder als fester Betrag im Preismodus; null = keiner */
     discount: z.nullable(discountSchema).default(null),
     paymentMethod: z.enum(INVOICE_PAYMENT_METHODS).default("ueberweisung"),

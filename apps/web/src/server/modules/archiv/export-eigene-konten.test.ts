@@ -2,6 +2,7 @@ import { unzipSync } from "fflate";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 // Keine KI-Auslesung im Test
 vi.mock("../belege/extraction.ts", async (importOriginal) => ({
@@ -37,25 +38,29 @@ describe.skipIf(!testDatabaseUrl)("Jahresarchiv mit eigenen Konten (Postgres, #2
       seq++;
       const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, seq, 1, 2, 3, 0xff, 0xd9]);
       const { id } = await documents.uploadDocument(actor, { bytes, filename: `beleg-${seq}.jpg` });
-      await documents.updateDocument(actor, id, {
-        supplierName: supplier,
-        supplierUstId: "",
-        invoiceNumber: `R-${seq}`,
-        documentDate: "2026-09-15",
-        dueDate: null,
-        payment: "privat",
-        note: "",
-        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-        splits: [],
-        category: null,
-        ...extra,
-      } as never);
+      await documents.updateDocument(
+        actor,
+        id,
+        mitKontierung({
+          supplierName: supplier,
+          supplierUstId: "",
+          invoiceNumber: `R-${seq}`,
+          documentDate: "2026-09-15",
+          dueDate: null,
+          payment: "privat",
+          note: "",
+          amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+          positions: [],
+          category: null,
+          ...extra,
+        } as never),
+      );
       await documents.bookDocument(actor, id);
     };
     await beleg("Mobilfunk Nord", { category: "telefon", ownAccountId: telefon });
     await beleg("Ohne Konto", { category: "buero" });
     await beleg("Aufgeteilt AG", {
-      splits: [
+      positions: [
         { category: "software", ownAccountId: software, taxRate: 1900, net: 6_000 },
         { category: "buero", taxRate: 1900, net: 4_000 },
       ],

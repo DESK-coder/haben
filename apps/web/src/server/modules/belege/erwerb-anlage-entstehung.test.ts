@@ -2,6 +2,7 @@ import { ebilanzPruefen } from "@haben/elster";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Anlage als innergemeinschaftlicher Erwerb, Lieferung am 20.11.2026, Rechnung vom 10.01.2027, über die Bank (#2139,
@@ -35,24 +36,28 @@ describe.skipIf(!testDatabaseUrl)("Erwerb einer Anlage mit später Rechnung (#21
       values (1, 'Nordlicht GmbH', 'Hafenallee 3', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY',
               ${kontenrahmen}, 'soll', 'gmbh', 2026)`;
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 21, 46]), filename: "erwerb-anlage.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Wiener Maschinen GmbH",
-      supplierUstId: "ATU12345675",
-      invoiceNumber: "WM-1",
-      documentDate: "2027-01-10",
-      dueDate: null,
-      serviceFrom: "2026-11-20",
-      serviceTo: null,
-      category: "anlage",
-      payment: "bank",
-      note: "",
-      reverseCharge: "ig_erwerb",
-      vorsteuerAnteil: null,
-      currency: "EUR",
-      exchangeRate: null,
-      amounts: [{ taxRate: 1900, net: 500_000, tax: 0 }],
-      asset: { name: "Fräse", kind: "sonstiges", method: "linear", usefulLifeMonths: 60 },
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Wiener Maschinen GmbH",
+        supplierUstId: "ATU12345675",
+        invoiceNumber: "WM-1",
+        documentDate: "2027-01-10",
+        dueDate: null,
+        serviceFrom: "2026-11-20",
+        serviceTo: null,
+        category: "anlage",
+        payment: "bank",
+        note: "",
+        reverseCharge: "ig_erwerb",
+        vorsteuerAnteil: null,
+        currency: "EUR",
+        exchangeRate: null,
+        amounts: [{ taxRate: 1900, net: 500_000, tax: 0 }],
+        asset: { name: "Fräse", kind: "sonstiges", method: "linear", usefulLifeMonths: 60 },
+      }),
+    );
     await documents.bookDocument(actor, id);
 
     const [buchung] = await sql`select date::text as date from journal_entries where source_type = 'document' and source_id = ${id}`;
@@ -77,24 +82,28 @@ describe.skipIf(!testDatabaseUrl)("Erwerb einer Anlage mit später Rechnung (#21
       values (1, 'Nordlicht GmbH', 'Hafenallee 3', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY',
               'SKR04', 'soll', 'gmbh', 2025)`;
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 22, 47]), filename: "erwerb-degressiv.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Wiener Maschinen GmbH",
-      supplierUstId: "ATU12345675",
-      invoiceNumber: "WM-2",
-      documentDate: "2025-07-15",
-      dueDate: null,
-      serviceFrom: "2025-05-10",
-      serviceTo: null,
-      category: "anlage",
-      payment: "bank",
-      note: "",
-      reverseCharge: "ig_erwerb",
-      vorsteuerAnteil: null,
-      currency: "EUR",
-      exchangeRate: null,
-      amounts: [{ taxRate: 1900, net: 500_000, tax: 0 }],
-      asset: { name: "Fräse", kind: "sonstiges", method: "degressiv", usefulLifeMonths: 60 },
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Wiener Maschinen GmbH",
+        supplierUstId: "ATU12345675",
+        invoiceNumber: "WM-2",
+        documentDate: "2025-07-15",
+        dueDate: null,
+        serviceFrom: "2025-05-10",
+        serviceTo: null,
+        category: "anlage",
+        payment: "bank",
+        note: "",
+        reverseCharge: "ig_erwerb",
+        vorsteuerAnteil: null,
+        currency: "EUR",
+        exchangeRate: null,
+        amounts: [{ taxRate: 1900, net: 500_000, tax: 0 }],
+        asset: { name: "Fräse", kind: "sonstiges", method: "degressiv", usefulLifeMonths: 60 },
+      }),
+    );
     await expect(documents.bookDocument(actor, id)).rejects.toThrow(/^Noch nicht bereit: .*degressiv/i);
   });
   // Lässt sich am Tag der Entstehung nicht buchen (Jahr 2027 abgeschlossen), bucht Haben zum Belegdatum und schafft die Anlage
@@ -108,24 +117,28 @@ describe.skipIf(!testDatabaseUrl)("Erwerb einer Anlage mit später Rechnung (#21
               'SKR03', 'soll', 'gmbh', 2027)`;
     await sql`insert into year_closings (year) values (2027)`;
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 23, 48]), filename: "erwerb-rueckfall.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Wiener Maschinen GmbH",
-      supplierUstId: "ATU12345675",
-      invoiceNumber: "WM-3",
-      documentDate: "2028-01-10",
-      dueDate: null,
-      serviceFrom: "2027-11-20",
-      serviceTo: null,
-      category: "anlage",
-      payment: "bank",
-      note: "",
-      reverseCharge: "ig_erwerb",
-      vorsteuerAnteil: null,
-      currency: "EUR",
-      exchangeRate: null,
-      amounts: [{ taxRate: 1900, net: 500_000, tax: 0 }],
-      asset: { name: "Fräse", kind: "sonstiges", method: "degressiv", usefulLifeMonths: 60 },
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Wiener Maschinen GmbH",
+        supplierUstId: "ATU12345675",
+        invoiceNumber: "WM-3",
+        documentDate: "2028-01-10",
+        dueDate: null,
+        serviceFrom: "2027-11-20",
+        serviceTo: null,
+        category: "anlage",
+        payment: "bank",
+        note: "",
+        reverseCharge: "ig_erwerb",
+        vorsteuerAnteil: null,
+        currency: "EUR",
+        exchangeRate: null,
+        amounts: [{ taxRate: 1900, net: 500_000, tax: 0 }],
+        asset: { name: "Fräse", kind: "sonstiges", method: "degressiv", usefulLifeMonths: 60 },
+      }),
+    );
     await expect(documents.bookDocument(actor, id)).rejects.toThrow(/^Noch nicht bereit: .*degressiv/i);
   });
 });

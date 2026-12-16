@@ -1,4 +1,5 @@
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { land as installationsland } from "../lib/land.ts";
 import { useServerFn } from "@tanstack/react-start";
 import {
   amountError,
@@ -35,7 +36,7 @@ const EMPTY: ContactInput = {
   strasse: "",
   plz: "",
   ort: "",
-  land: "DE",
+  land: installationsland.inland,
   email: "",
   telefon: "",
   ustId: "",
@@ -368,7 +369,7 @@ function textFields(text: (name: keyof ContactInput) => string) {
     strasse: text("strasse"),
     plz: text("plz"),
     ort: text("ort"),
-    land: text("land").toUpperCase() || "DE",
+    land: text("land").toUpperCase() || installationsland.inland,
     ustId: formatiereUstId(text("ustId")),
     iban: text("iban").replace(/\s/g, "").toUpperCase(),
     leitwegId: text("leitwegId"),

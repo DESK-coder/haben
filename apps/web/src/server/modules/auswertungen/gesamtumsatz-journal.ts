@@ -1,4 +1,13 @@
-import { ACCOUNTS, heutigesKonto, istBankSachkonto, settlementTaxShares, type InvoiceTotals, type Kontenrahmen, type TaxShare } from "@haben/core";
+import {
+  ACCOUNTS,
+  heutigesKonto,
+  istBankSachkonto,
+  istForderungskonto,
+  settlementTaxShares,
+  type InvoiceTotals,
+  type Kontenrahmen,
+  type TaxShare,
+} from "@haben/core";
 import { and, asc, eq, gte, inArray, lt, type SQL } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { externalSettlementLinks } from "./import-zahlungsbezuege.ts";
@@ -57,15 +66,16 @@ async function journalRows(q: Db | Tx, where: SQL) {
   return [...result.values()];
 }
 
+/** Saldo auf Forderungen, auch auf einem Debitor aus einem Belegimport (#2777) */
 const receivable = (entry: Journal) =>
-  entry.lines.filter((l) => l.account === ACCOUNTS[entry.kontenrahmen].forderungen).reduce((sum, l) => sum + l.debit - l.credit, 0);
+  entry.lines.filter((l) => istForderungskonto(entry.kontenrahmen, l.account)).reduce((sum, l) => sum + l.debit - l.credit, 0);
 
 /** Nur Beträge aus dem ausdrücklich verknüpften Ausgangsposten; keine EÜR-Zeile oder Gewinnsumme. */
 function originalTotals(entry: Journal): InvoiceTotals | null {
   const accounts = ACCOUNTS[entry.kontenrahmen];
   const taxes = new Map<number, { rate: number; base: number; tax: number }>();
   for (const line of entry.lines) {
-    if (!line.taxCode || !outgoingCodes.has(line.taxCode) || line.account === accounts.forderungen) continue;
+    if (!line.taxCode || !outgoingCodes.has(line.taxCode) || istForderungskonto(entry.kontenrahmen, line.account)) continue;
     const rate = line.taxCode === "USt19" ? 1900 : line.taxCode === "USt7" ? 700 : 0;
     const row = taxes.get(rate) ?? { rate, base: 0, tax: 0 };
     const taxAccounts = [...Object.values(accounts.ust), ...Object.values(accounts.ustNichtFaellig)];

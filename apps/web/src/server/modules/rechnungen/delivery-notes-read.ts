@@ -71,6 +71,7 @@ function draftNote(draft: DraftRow, confirmation: ConfirmationRow, delivered: Ma
   const lines = confirmation.document.lines.map((line) => ({
     position: line.position,
     description: line.description,
+    itemNumber: line.itemNumber ?? "",
     unit: line.unit,
     ordered: line.quantity,
     delivered: delivered.get(`${confirmation.id}:${line.position}`) ?? 0,
@@ -93,7 +94,7 @@ function draftNote(draft: DraftRow, confirmation: ConfirmationRow, delivered: Ma
     confirmation: { id: confirmation.id, number: confirmation.number, customer: confirmation.document.buyer.name, land: confirmation.document.buyer.land },
     invoice: null,
     customer: confirmation.document.buyer.name,
-    contactId: null,
+    contactId: confirmation.contactId,
     recipient: null,
     replaces,
     lines,

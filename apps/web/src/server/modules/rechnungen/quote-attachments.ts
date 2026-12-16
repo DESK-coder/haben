@@ -13,6 +13,7 @@ import { lockDraft } from "./quote-lock.ts";
 export type QuoteAttachment = Attachment;
 
 const store = attachmentStore({
+  kind: "angebot",
   table: schema.quoteAttachments,
   owner: schema.quoteAttachments.quoteId,
   ownerValues: (quoteId) => ({ quoteId }),

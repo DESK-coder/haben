@@ -1,6 +1,7 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 describe.skipIf(!testDatabaseUrl)("Anlagenverzeichnis (Postgres)", () => {
   let assets: typeof import("./assets.ts");
@@ -45,21 +46,31 @@ describe.skipIf(!testDatabaseUrl)("Anlagenverzeichnis (Postgres)", () => {
       where e.source_id = ${sourceId} order by e.date, e.created_at, l.debit desc, l.credit desc`
     ).map((r) => ({ ...r }));
 
-  it("Beleg mit Kategorie Anlagegut: Anlagekonto statt Aufwand, AfA in der EÜR", async () => {
+  async function bookCar(documentDate: string, serviceFrom: string | null = null) {
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 7]), filename: "auto.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Autohaus",
-      supplierUstId: "",
-      invoiceNumber: "A-1",
-      documentDate: "2026-03-15",
-      dueDate: null,
-      category: "anlage",
-      payment: "privat",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 3_600_000, tax: 684_000 }],
-      asset: { name: "Tesla Model 3", kind: "kfz", method: "linear", usefulLifeMonths: 72 },
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Autohaus",
+        supplierUstId: "",
+        invoiceNumber: "A-1",
+        documentDate,
+        serviceFrom,
+        dueDate: null,
+        category: "anlage",
+        payment: "privat",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 3_600_000, tax: 684_000 }],
+        asset: { name: "Tesla Model 3", kind: "kfz", method: "linear", usefulLifeMonths: 72 },
+      }),
+    );
     await documents.bookDocument(actor, id);
+    return id;
+  }
+
+  it("Beleg mit Kategorie Anlagegut: Anlagekonto statt Aufwand, AfA in der EÜR", async () => {
+    const id = await bookCar("2026-03-15");
     expect(await linesOf(id)).toEqual([
       { date: "2026-03-15", account: "0320", debit: 3_600_000, credit: 0 },
       { date: "2026-03-15", account: "1576", debit: 684_000, credit: 0 },
@@ -75,20 +86,47 @@ describe.skipIf(!testDatabaseUrl)("Anlagenverzeichnis (Postgres)", () => {
     expect(amount("ausgabe:anlage")).toBe(0);
   });
 
+  it("prüft den Satz nach der Lieferung im Vorjahr und lässt den Buchungstag der Anlage stehen", async () => {
+    const id = await bookCar("2024-01-02", "2023-12-29");
+    const car = (await assets.listAssets(2024)).find((a) => a.documentId === id)!;
+    const privateUse = { listPrice: 6_500_000, drive: "elektro" as const, rate: 50 as const, vat: true };
+    const updated = await assets.updateAsset(actor, car.id, { name: car.name, privateUse });
+    expect(updated).toMatchObject({ acquisitionDate: "2024-01-02", privateUse });
+    await expect(assets.updateAsset(actor, car.id, { name: car.name, privateUse: { ...privateUse, rate: 25 } })).rejects.toThrow("0,5 %");
+  });
+
+  it.each([
+    ["2022-12-30", "2023-01-02", 2022, false],
+    ["2023-01-02", "2022-12-30", 2023, true],
+  ] as const)("Batterieabschlag beim Plug-in-Hybrid mit Beleg vom %s und Lieferung am %s", async (beleg, lieferung, jahr, zulaessig) => {
+    const id = await bookCar(beleg, lieferung);
+    const car = (await assets.listAssets(jahr)).find((a) => a.documentId === id)!;
+    expect(await assets.getAsset(car.id)).toMatchObject({ privateUseDate: lieferung });
+    const battery = { capacity: 9_800, firstRegistrationYear: 2022 };
+    const privateUse = { listPrice: 4_500_000, drive: "hybrid" as const, rate: 100 as const, vat: true, battery };
+    const update = assets.updateAsset(actor, car.id, { name: car.name, privateUse });
+    if (zulaessig) await expect(update).resolves.toMatchObject({ acquisitionDate: beleg, privateUse });
+    else await expect(update).rejects.toThrow("Batterieabschlag nur mit 1 %");
+  });
+
   it("Beleg als Anlage braucht die Angaben zur Anlage", async () => {
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 8]), filename: "x.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Händler",
-      supplierUstId: "",
-      invoiceNumber: "",
-      documentDate: "2026-03-15",
-      dueDate: null,
-      category: "anlage",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 90_000, tax: 17_100 }],
-      asset: { name: "Monitor", kind: "edv", method: "gwg", usefulLifeMonths: null },
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Händler",
+        supplierUstId: "",
+        invoiceNumber: "",
+        documentDate: "2026-03-15",
+        dueDate: null,
+        category: "anlage",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 90_000, tax: 17_100 }],
+        asset: { name: "Monitor", kind: "edv", method: "gwg", usefulLifeMonths: null },
+      }),
+    );
     await expect(documents.bookDocument(actor, id)).rejects.toThrow("bis 800 €");
   });
 
@@ -234,6 +272,91 @@ describe.skipIf(!testDatabaseUrl)("Anlagenverzeichnis (Postgres)", () => {
     }
   }, 30_000);
 
+  it("lehnt bei der Übernahme eines Elektroautos 1 % ab und nennt den zulässigen Satz", async () => {
+    const privateUse = { listPrice: 7_000_000, drive: "elektro" as const, rate: 100 as const, vat: true };
+    const input = assets.assetInputSchema.parse({ ...takeover, privateUse });
+    await expect(assets.createAsset(actor, input)).rejects.toThrow("Für dieses Elektroauto gilt ein Satz von 0,25 % je Monat.");
+  });
+
+  it("2019 angeschafft und bis Jahresende abgegeben: Der Viertelansatz galt noch nicht", async () => {
+    const car = { ...takeover, acquisitionDate: "2019-01-01", openingDate: "2019-01-01", openingBookValue: takeover.cost, disposalDate: "2019-12-31" };
+    const privateUse = { listPrice: 6_000_000, drive: "elektro" as const, rate: 50 as const, vat: true };
+    const created = await assets.createAsset(actor, { ...car, privateUse });
+    await expect(assets.updateAsset(actor, created.id, { name: car.name, privateUse: { ...privateUse, rate: 25 } })).rejects.toThrow("0,5 %");
+  });
+
+  it("2019 angeschafft, ab 2020 übernommen: Erst der erste Tag in Haben entscheidet, ob 2019 mitgerechnet wird", async () => {
+    const car = { ...takeover, acquisitionDate: "2019-01-01", openingDate: "2019-01-01", openingBookValue: takeover.cost };
+    const privateUse = { listPrice: 6_000_000, drive: "elektro" as const, rate: 100 as const, vat: true };
+    await expect(assets.createAsset(actor, { ...car, privateUse })).rejects.toThrow("2019 monatlich 0,5 % und ab 2020 monatlich 0,25 %");
+    const created = await assets.createAsset(actor, { ...car, privateUse: { ...privateUse, rate: 50 } });
+    const change = assets.assetUpdateSchema.parse({ name: car.name, openingDate: "2020-01-01" });
+    await expect(assets.updateAsset(actor, created.id, change)).rejects.toThrow("0,25 %");
+  });
+
+  it("prüft den gespeicherten Satz auch bei einer Änderung allein des Anschaffungsdatums", async () => {
+    const privateUse = { listPrice: 7_000_000, drive: "elektro" as const, rate: 25 as const, vat: true };
+    const car = await assets.createAsset(actor, { ...takeover, privateUse });
+    const change = assets.assetUpdateSchema.parse({ name: car.name, acquisitionDate: "2023-12-31" });
+    await expect(assets.updateAsset(actor, car.id, change)).rejects.toThrow("0,5 %");
+    expect((await assets.getAsset(car.id))?.asset.acquisitionDate).toBe(takeover.acquisitionDate);
+  });
+
+  it("verlangt beim Wechsel der Anlagenart, die Privatnutzung ausdrücklich zu entfernen", async () => {
+    const privateUse = { listPrice: 7_000_000, drive: "elektro" as const, rate: 25 as const, vat: true };
+    const car = await assets.createAsset(actor, { ...takeover, privateUse });
+    const change = assets.assetUpdateSchema.parse({ name: "Schreibtisch", kind: "buero" });
+    await expect(assets.updateAsset(actor, car.id, change)).rejects.toThrow("nur für Fahrzeuge");
+    const updated = await assets.updateAsset(actor, car.id, { ...change, privateUse: null });
+    expect(updated).toMatchObject({ kind: "buero", privateUse: null });
+  });
+
+  async function carWithOldRate() {
+    const car = await assets.createAsset(actor, takeover);
+    await sql`update assets set private_use = '{"listPrice":4000000,"drive":"elektro","rate":100,"vat":true}' where id = ${car.id}`;
+    return car;
+  }
+
+  it("liest einen alten Satz unverändert, verlangt beim Speichern die Korrektur und lässt sie zu", async () => {
+    const car = await carWithOldRate();
+    expect((await assets.getAsset(car.id))?.asset.privateUse).toMatchObject({ rate: 100 });
+    await expect(assets.updateAsset(actor, car.id, assets.assetUpdateSchema.parse({ name: "Neuer Name" }))).rejects.toThrow("0,25 %");
+    const privateUse = { listPrice: 4_000_000, drive: "elektro" as const, rate: 25 as const, vat: true };
+    const corrected = await assets.updateAsset(actor, car.id, assets.assetUpdateSchema.parse({ name: car.name, privateUse }));
+    expect(corrected.privateUse).toEqual(privateUse);
+    const renamed = await assets.updateAsset(actor, car.id, assets.assetUpdateSchema.parse({ name: "Neuer Name" }));
+    expect(renamed.privateUse).toEqual(privateUse);
+    const removed = await assets.updateAsset(actor, car.id, assets.assetUpdateSchema.parse({ name: renamed.name, privateUse: null }));
+    expect(removed.privateUse).toBeNull();
+  });
+
+  it("ein gesperrter alter Satz bleibt gebucht und blockiert die Änderung der Bezeichnung nicht", async () => {
+    const car = await carWithOldRate();
+    await assets.bookDepreciation(actor, 2026, "2026-12-05");
+    const updated = await assets.updateAsset(actor, car.id, assets.assetUpdateSchema.parse({ name: "Umbenannt" }));
+    expect(updated.privateUse).toMatchObject({ rate: 100 });
+    const [row] = await sql`select private_use from asset_depreciations where asset_id = ${car.id}`;
+    expect(row?.private_use).toBe(12 * 40_000);
+    const removal = assets.assetUpdateSchema.parse({ name: updated.name, privateUse: null });
+    await expect(assets.updateAsset(actor, car.id, removal)).rejects.toThrow("schon gebucht");
+  });
+
+  it("Sonder-AfA behält die Privatnutzung vor und nach der ersten Buchung (#3191)", async () => {
+    const privateUse = { listPrice: 4_000_000, drive: "elektro", rate: 25, vat: true } as const;
+    const car = await assets.createAsset(actor, { ...takeover, privateUse });
+    const speichern = (jahr: number) =>
+      assets.updateAsset(actor, car.id, assets.assetUpdateSchema.parse({ name: car.name, specialDepreciation: [{ year: jahr, amount: 10_000 }] }));
+    expect((await speichern(2027)).privateUse).toEqual(privateUse);
+    await assets.bookDepreciation(actor, 2026, "2026-12-05");
+    expect((await speichern(2028)).privateUse).toEqual(privateUse);
+  });
+
+  it("Vor der ersten Buchung lässt sich die Privatnutzung ausdrücklich abwählen (#3191)", async () => {
+    const car = await assets.createAsset(actor, { ...takeover, privateUse: { listPrice: 4_000_000, drive: "elektro", rate: 25, vat: true } });
+    const ohne = await assets.updateAsset(actor, car.id, assets.assetUpdateSchema.parse({ name: car.name, privateUse: null }));
+    expect(ohne.privateUse).toBeNull();
+  });
+
   it("Elektroauto mit 0,25 %: Entnahme in EÜR, Umsatzsteuer vom vollen Listenpreis in der Voranmeldung, Buchung je Monat", async () => {
     const figures = await import("../umsatzsteuer/vat-figures.ts");
     const car = await assets.createAsset(actor, {
@@ -318,18 +441,22 @@ describe.skipIf(!testDatabaseUrl)("Anlagenverzeichnis (Postgres)", () => {
     const figures = await import("../umsatzsteuer/vat-figures.ts");
     await sql`update company set private_shares = '{"telefon": 20}'::jsonb`;
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9]), filename: "telekom.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Telekom",
-      supplierUstId: "",
-      invoiceNumber: "T-1",
-      documentDate: "2026-10-05",
-      dueDate: null,
-      category: "telefon",
-      payment: "privat",
-      note: "",
-      privateShare: 20,
-      amounts: [{ taxRate: 1900, net: 4_000, tax: 760 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Telekom",
+        supplierUstId: "",
+        invoiceNumber: "T-1",
+        documentDate: "2026-10-05",
+        dueDate: null,
+        category: "telefon",
+        payment: "privat",
+        note: "",
+        privateShare: 20,
+        amounts: [{ taxRate: 1900, net: 4_000, tax: 760 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     expect(await linesOf(id)).toEqual([
       { date: "2026-10-05", account: "4920", debit: 3_200, credit: 0 },

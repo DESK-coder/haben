@@ -1,6 +1,7 @@
 import { installedEricVersion } from "@haben/elster";
 import pkg from "../../../../../../package.json" with { type: "json" };
 import { formatSize } from "../../../lib/format.ts";
+import { lastFileCheck } from "../../db/file-checks.ts";
 import { env } from "../../env.ts";
 import { type BackupOverview, backupOverview } from "./backup-status.ts";
 import { ericHome } from "../elster/index.ts";
@@ -39,6 +40,8 @@ export interface BetriebsStatus {
     datenbankBytes: number;
     /** Summe der Dateien unter DOCUMENTS_DIR: Belege, Vorlagen und ihre Pakete */
     belegeBytes: number;
+    /** Ergebnis der letzten Vollprüfung, null solange sie noch keine verwaisten Dateien gezählt hat */
+    verwaist: { dateien: number; bytes: number; stand: string } | null;
   };
   /** Kurzfassung für Menschen; das Werkzeug zeigt sie in seiner Tabelle, ohne die Regeln dahinter zu kennen */
   summary: { eric: string; backup: string; speicher: string };
@@ -73,8 +76,17 @@ export async function betriebsStatus(options: BetriebsStatusOptions = {}): Promi
     lastBackup: overview.lastBackup?.at.toISOString() ?? null,
     failed: overview.failed.map(({ kind, run }) => ({ kind, at: run.at.toISOString() })),
   };
-  const [datenbank, belege, zeichen] = await Promise.all([datenbankBytes(), verzeichnisBytes(options.belegeVerzeichnis ?? env().DOCUMENTS_DIR), readNavMark()]);
-  const speicher: BetriebsStatus["speicher"] = { datenbankBytes: datenbank, belegeBytes: belege };
+  const [datenbank, belege, zeichen, lauf] = await Promise.all([
+    datenbankBytes(),
+    verzeichnisBytes(options.belegeVerzeichnis ?? env().DOCUMENTS_DIR),
+    readNavMark(),
+    lastFileCheck(options.now),
+  ]);
+  const verwaist =
+    lauf && lauf.orphanCount !== null && lauf.orphanBytes !== null
+      ? { dateien: lauf.orphanCount, bytes: lauf.orphanBytes, stand: lauf.at.toISOString() }
+      : null;
+  const speicher = { datenbankBytes: datenbank, belegeBytes: belege, verwaist };
   return {
     schema: 1,
     version: pkg.version,
@@ -89,7 +101,10 @@ export async function betriebsStatus(options: BetriebsStatusOptions = {}): Promi
 
 /** Speicher kurz, in KB, MB oder GB wie die Dateigrößen in der App */
 function speicherKurz(speicher: BetriebsStatus["speicher"]): string {
-  return `Datenbank ${formatSize(speicher.datenbankBytes)}, Belege ${formatSize(speicher.belegeBytes)}`;
+  const gesamt = `Datenbank ${formatSize(speicher.datenbankBytes)}, Belege ${formatSize(speicher.belegeBytes)}`;
+  if (!speicher.verwaist) return gesamt;
+  const { dateien, bytes, stand } = speicher.verwaist;
+  return `${gesamt}, ${dateien} verwaiste ${dateien === 1 ? "Datei" : "Dateien"} (${formatSize(bytes)}, Stand ${berlinerZeit(stand)})`;
 }
 
 const BERLIN = new Intl.DateTimeFormat("sv-SE", {

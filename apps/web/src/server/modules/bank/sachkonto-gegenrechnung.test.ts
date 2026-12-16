@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { testDatabaseUrl } from "../../test-db.ts";
 import { actor, firma, rechnung, umgebung, umsatz, type Umgebung } from "../auswertungen/test-korrektur-ausbuchung.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Gegenrechnung für #1853 je Kontenrahmen und Versteuerung: Ein Bankkonto auf dem Bank-Sachkonto 1201 bzw. 1801 und PayPal
@@ -75,19 +76,23 @@ async function beleg(netto: number): Promise<string> {
   const documents = await import("../belege/index.ts");
   const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...crypto.getRandomValues(new Uint8Array(16)), 0xff, 0xd9]);
   const { id } = await documents.uploadDocument(actor, { bytes, filename: `beleg-${netto}.jpg` });
-  await documents.updateDocument(actor, id, {
-    supplierName: "Bürobedarf Schmidt KG",
-    supplierUstId: "",
-    invoiceNumber: `B-${netto}`,
-    documentDate: "2026-09-15",
-    dueDate: null,
-    category: "buero",
-    payment: "bank",
-    note: "",
-    amounts: [{ taxRate: 1900, net: netto, tax: (netto * 19) / 100 }],
-    privateShare: 0,
-    reverseCharge: null,
-  } as never);
+  await documents.updateDocument(
+    actor,
+    id,
+    mitKontierung({
+      supplierName: "Bürobedarf Schmidt KG",
+      supplierUstId: "",
+      invoiceNumber: `B-${netto}`,
+      documentDate: "2026-09-15",
+      dueDate: null,
+      category: "buero",
+      payment: "bank",
+      note: "",
+      amounts: [{ taxRate: 1900, net: netto, tax: (netto * 19) / 100 }],
+      privateShare: 0,
+      reverseCharge: null,
+    } as never),
+  );
   await documents.bookDocument(actor, id);
   return id;
 }

@@ -103,6 +103,8 @@ Der Zeilenbetrag ist Menge mal Einzelpreis, kaufmännisch auf Cent gerundet. Er 
 
 Über jeder Position steht eine Linie mit ihrer Nummer. Die Reihenfolge änderst du am Griff davor: ziehen oder anklicken und **Nach oben** bzw. **Nach unten** wählen. Am Ende der Linie stehen das Menü `⋯` und der Mülleimer.
 
+In einer Rechnung, einem Angebot und einer Vorlage für wiederkehrende Rechnungen kopierst du eine Position über **⋯ → Duplizieren**. Die Kopie lässt sich getrennt bearbeiten. Alternativen bleiben bei ihrer Hauptposition. Endet die ursprüngliche Position mit einer Zwischensumme, steht die Kopie dahinter.
+
 ### Überschriften, Zwischensummen und Paketpreise
 
 **Überschrift** und **Zwischensumme** unter den Positionen hängen eine Überschrift mit neuer Position bzw. eine Zwischensumme ans Ende. Mitten in der Liste gliedert das Menü `⋯` an jeder Position die Rechnung, etwa für ein Paket, das der Kunde nur zusammen bezahlt:
@@ -159,9 +161,10 @@ Der Editor listet auf, was noch fehlt:
 - Firmendaten: Name, Anschrift, E-Mail-Adresse, IBAN, Steuernummer oder USt-IdNr.
 - Kunde gewählt, mindestens eine Position.
 - Umsatzsteuer passt (siehe [Umsatzsteuer](rechnungen-umsatzsteuer.md#sonderfälle-was-du-prüfst-und-wo-es-gemeldet-wird)), auch zum Kleinunternehmerstatus.
-- Als Kleinunternehmer fragt Haben nach, wenn die Rechnung die [Umsatzgrenze](einrichtung.md#kleinunternehmer) überschreiten könnte; bei Abbruch bleibt der Entwurf. Eine wiederkehrende Rechnung mit **Sofort festschreiben** wartet dann als Entwurf auf deine Bestätigung.
+- Als Kleinunternehmer fragt Haben nach, wenn die Rechnung die [Umsatzgrenze](einrichtung.md#kleinunternehmer) überschreiten könnte; ein [Verkauf aus dem Anlagevermögen](auswertungen.md#gesamtumsatz-nach--19-ustg) zählt dabei nicht mit. Bei Abbruch bleibt der Entwurf. Eine wiederkehrende Rechnung mit **Sofort festschreiben** wartet dann als Entwurf auf deine Bestätigung.
 - Eine Rechnung braucht einen positiven Gesamtbetrag, eine Rechnungskorrektur einen negativen. Eine Rechnung nur aus Positionen zu 0,00 € lässt sich deshalb nicht festschreiben.
 - GmbH und UG: Fehlen [Pflichtangaben](#pflichtangaben-einer-gmbh-oder-ug), zeigt der Editor einen Hinweis; festschreiben geht trotzdem.
+- Festgeschrieben wird der Stand, den der Editor zeigt. Hat ihn inzwischen etwas anderes geändert, etwa ein zweiter Tab, die REST-API oder der Abruf eines Wechselkurses, bleibt der Entwurf; lade die Seite neu und prüfe ihn. Das gilt auch für Angebot und Lieferschein.
 - Pflichtangaben je Format:
 
 | Angabe | ZUGFeRD | XRechnung |

@@ -223,7 +223,7 @@ describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche nach Rolle (Postgres)", 
 
   it("durchsucht bei Mitarbeitern nur Name und Personalnummer, nie Steuer-ID, SV-Nummer, IBAN oder Geburtsdatum", async () => {
     await sql`insert into employees (personalnummer, vorname, nachname, geburtsdatum, steuer_id, sv_nummer, art, monatsgehalt, eintritt, iban)
-      values (42, 'Erika', 'Mustermann', '1988-05-12', '12345678901', '65120588M001', 'beschaeftigt', 450000, '2026-01-01', 'DE02120300000000202051')`;
+      values (42, 'Erika', 'Mustermann', '1988-05-12', '12345678901', '65120588M001', 'minijob', 45000, '2026-01-01', 'DE02120300000000202051')`;
 
     expect((await search.runCommandPaletteSearch("Mustermann", "inhaber")).employees.hits).toHaveLength(1);
     expect((await search.runCommandPaletteSearch("42", "inhaber")).employees.hits).toHaveLength(1);
@@ -247,7 +247,7 @@ describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche nach Rolle (Postgres)", 
   });
   it("liefert der Steuerberatung aus Stufe 2 nur Buchungen und Konten", async () => {
     await sql`insert into employees (personalnummer, vorname, nachname, geburtsdatum, steuer_id, sv_nummer, art, monatsgehalt, eintritt, iban)
-      values (77, 'Berta', 'Bergblick', '1990-01-01', '98765432109', '65010190B002', 'beschaeftigt', 300000, '2026-01-01', 'DE02120300000000202051')`;
+      values (77, 'Berta', 'Bergblick', '1990-01-01', '98765432109', '65010190B002', 'minijob', 30000, '2026-01-01', 'DE02120300000000202051')`;
     await sql`insert into articles (number, description, unit, unit_price, tax_rate) values ('ART-1', 'Bergblick Lizenz', 'Stk.', 1000, 1900)`;
     const stb = await search.runCommandPaletteSearch("Bergblick", "steuerberatung");
     const erlaubt = new Set(["invoices", "documents", "bookings", "accounts"]);

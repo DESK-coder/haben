@@ -2,11 +2,12 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { formatDecimal, privatanteilInProzent, verweisIssues } from "@haben/core";
+import { alsBeleg, mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Belege aus Positionen (#1975, docs/adr/belege-positionen.md): Jeder Beleg speichert seine Kontierung als Positionen,
- * die Beträge je Satz folgen daraus. Das bisherige Formular schickt weiter Kategorie und Privatanteil und sieht sie
- * unverändert (formularansicht). Telefon-Beispiel aus dem Issue: Internet 33,60 € netto zu 25 % privat, Telefon 8,53 €
+ * die Beträge je Satz folgen daraus. Ein Beleg mit einer Kategorie für alle Sätze kommt über mitKontierung als
+ * Positionen. Telefon-Beispiel aus dem Issue: Internet 33,60 € netto zu 25 % privat, Telefon 8,53 €
  * netto zu 40 % privat; gebucht 30,32 € Aufwand, 5,76 € Vorsteuer, 14,06 € Entnahme.
  */
 
@@ -18,7 +19,6 @@ const KONTEN = {
 describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () => {
   let documents: typeof import("./documents.ts");
   let belegliste: typeof import("./belegliste.ts");
-  let eingabe: typeof import("./beleg-eingabe.ts");
   let duplizieren: typeof import("./duplizieren.ts");
   let stammdaten: typeof import("../stammdaten/index.ts");
   let positionenModul: typeof import("./positionen.ts");
@@ -30,7 +30,6 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
     sql = await setupTestDb();
     documents = await import("./documents.ts");
     belegliste = await import("./belegliste.ts");
-    eingabe = await import("./beleg-eingabe.ts");
     duplizieren = await import("./duplizieren.ts");
     stammdaten = await import("../stammdaten/index.ts");
     positionenModul = await import("./positionen.ts");
@@ -51,17 +50,21 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
     fileSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, fileSeq % 256, Math.floor(fileSeq / 256), 41]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `pos-${fileSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Telekom Deutschland GmbH",
-      supplierUstId: "",
-      invoiceNumber: `TK-${fileSeq}`,
-      documentDate: "2026-09-15",
-      dueDate: null,
-      payment: "bank",
-      note: "",
-      amounts: [],
-      ...felder,
-    } as never);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Telekom Deutschland GmbH",
+        supplierUstId: "",
+        invoiceNumber: `TK-${fileSeq}`,
+        documentDate: "2026-09-15",
+        dueDate: null,
+        payment: "bank",
+        note: "",
+        amounts: [],
+        ...felder,
+      } as never),
+    );
     return id;
   }
 
@@ -239,13 +242,8 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
       const geladen = (await documents.getDocument(id))!;
       expect(geladen.amounts.map(({ taxRate, net, tax }) => ({ taxRate, net, tax }))).toEqual([{ taxRate: 1900, net: 4_213, tax: 801 }]);
       expect(geladen.document).toMatchObject({ category: null, ownAccountId: null, privateShare: 0, gross: 5_014 });
-      // Das bisherige Formular sieht die Positionen als Aufteilung, mit Beschreibung
-      expect(eingabe.formularansicht(geladen.document, geladen.positionen).splits.map((p) => p.description)).toEqual([
-        "Internet",
-        "25 % von Internet",
-        "Telefon",
-        "40 % von Telefon",
-      ]);
+      // Jede Position behält ihre Beschreibung
+      expect(geladen.positionen.map((p) => p.description)).toEqual(["Internet", "25 % von Internet", "Telefon", "40 % von Telefon"]);
       await documents.bookDocument(actor, id);
       expect(await salden(id)).toEqual({
         [k.internet]: 2_520,
@@ -291,7 +289,7 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
       });
     });
 
-    it(`${kontenrahmen}, ${versteuerung}: der Privatanteil des bisherigen Formulars wird vom Brutto gerechnet`, async () => {
+    it(`${kontenrahmen}, ${versteuerung}: ein Privatanteil in Prozent wird vom Brutto gerechnet`, async () => {
       await reset(kontenrahmen, versteuerung);
       const k = KONTEN[kontenrahmen];
       // 25 % von 11,92 € brutto = 2,98 €; Netto und Steuer je für sich gerundet wären 2,51 € + 0,48 € = 2,99 €
@@ -300,8 +298,6 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
         ["telefon", 752, 142],
         ["privatentnahme", 250, 48],
       ]);
-      const geladen = (await documents.getDocument(id))!;
-      expect(eingabe.formularansicht(geladen.document, geladen.positionen).document.privateShare).toBe(25);
       await documents.bookDocument(actor, id);
       expect(await salden(id)).toEqual({ [k.telefon]: 752, [k.vorsteuer]: 142, [k.entnahme]: 298, [k.verbindlichkeiten]: -1_192 });
     });
@@ -372,11 +368,15 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
     const anzeige = anteil.privatBetrag ?? formatDecimal(basis === "brutto" ? privat.net + privat.tax : privat.net);
     const vorher = await positionen(id);
     const wieder = aenderePositionen(zeilen, anteil.key, { privatBetrag: anzeige }, basis);
-    await documents.updateDocument(actor, id, {
-      ...daten,
-      invoiceNumber: detail.document.invoiceNumber,
-      positions: positionenFuerSpeichern(wieder, basis),
-    } as Parameters<typeof documents.updateDocument>[2]);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        ...daten,
+        invoiceNumber: detail.document.invoiceNumber,
+        positions: positionenFuerSpeichern(wieder, basis),
+      } as never),
+    );
     expect.soft(anzeige).toBe(basis === "brutto" ? "7,55" : "6,34");
     expect.soft(await positionen(id)).toEqual(vorher);
     expect((await documents.getDocument(id))!.document.statedGross).toBe(1006);
@@ -412,7 +412,7 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
         [183, 34],
       ]);
       const { invoiceNumber } = (await documents.getDocument(id))!.document;
-      await documents.updateDocument(actor, id, { ...daten, invoiceNumber } as Parameters<typeof documents.updateDocument>[2]);
+      await documents.updateDocument(actor, id, mitKontierung({ ...daten, invoiceNumber } as never));
       expect(await positionen(id)).toEqual(betraege);
       await documents.bookDocument(actor, id);
       expect((await salden(id))[KONTEN[rahmen].vorsteuer]).toBe(52);
@@ -456,7 +456,7 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
     ]);
   }, 60_000);
 
-  it("speichert Kategorie und Privatanteil des bisherigen Formulars als Positionen und zeigt sie dort wie vorher", async () => {
+  it("speichert eine Kategorie mit Privatanteil als Position und Entnahme und lädt sie so wieder", async () => {
     await reset("SKR03", "soll");
     const id = await beleg({
       category: "telefon",
@@ -474,39 +474,10 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
     ]);
     const geladen = (await documents.getDocument(id))!;
     expect(geladen.document).toMatchObject({ category: null, privateShare: 0 });
-    expect(eingabe.formularansicht(geladen.document, geladen.positionen)).toMatchObject({
-      document: { category: "telefon", ownAccountId: null, privateShare: 40 },
-      splits: [],
-    });
+    expect(alsBeleg(geladen)).toMatchObject({ category: "telefon", ownAccountId: null });
     // Liste und REST-API nennen die eine Kategorie; als „aufgeteilt“ gilt der Beleg nicht
     const [zeile] = (await belegliste.listDocuments()).filter((d) => d.id === id);
     expect(zeile).toMatchObject({ category: "telefon", splitCount: 0, ownAccount: null });
-  });
-
-  it("nimmt bei kleinen Beträgen den Privatanteil der Firmendaten, wenn mehrere passen", async () => {
-    await reset("SKR03", "soll");
-    // 24 % und 25 % von 0,10 € ergeben dieselben Positionen
-    const id = await beleg({ category: "telefon", privateShare: 25, amounts: [{ taxRate: 1900, net: 10, tax: 2 }] });
-    const geladen = (await documents.getDocument(id))!;
-    const vorgabe = (category: string | null) => (category === "telefon" ? 25 : undefined);
-    expect(eingabe.formularansicht(geladen.document, geladen.positionen, vorgabe).document.privateShare).toBe(25);
-  });
-
-  it("lehnt einen Privatanteil neben einer Aufteilung beim Speichern ab", async () => {
-    await reset("SKR03", "soll");
-    await expect(
-      beleg({
-        privateShare: 20,
-        amounts: [{ taxRate: 1900, net: 3_000, tax: 570 }],
-        splits: [
-          { category: "telefon", taxRate: 1900, net: 1_000 },
-          { category: "internet", taxRate: 1900, net: 2_000 },
-        ],
-      }),
-    ).rejects.toThrow(/Privatanteil mit Aufteilung/);
-    await expect(beleg({ category: "telefon", positions: [{ category: "telefon", taxRate: 1900, net: 1_000 }], amounts: [] })).rejects.toThrow(
-      /Mit Positionen stehen Kategorie/,
-    );
   });
 
   it("Zeilen einer Kategorie über zwei Sätze sind ein Beleg mit einer Kategorie, auch beim Erwerb", async () => {
@@ -514,7 +485,7 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
     const id = await beleg({
       supplierUstId: "NL123456789B01",
       reverseCharge: "ig_erwerb",
-      splits: [
+      positions: [
         { category: "buero", taxRate: 1900, net: 10_000 },
         { category: "buero", taxRate: 700, net: 5_000 },
       ],
@@ -524,7 +495,7 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
       ],
     });
     const geladen = (await documents.getDocument(id))!;
-    expect(eingabe.formularansicht(geladen.document, geladen.positionen)).toMatchObject({ document: { category: "buero" }, splits: [] });
+    expect(alsBeleg(geladen).category).toBe("buero");
     await documents.bookDocument(actor, id);
     const s = await salden(id);
     expect(s[KONTEN.SKR04.buero]).toBe(15_000);
@@ -544,8 +515,6 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
       { category: "software", taxRate: 0, net: 0, tax: 0, description: "", originalNet: 7_999 },
       { category: "privatentnahme", taxRate: 0, net: 0, tax: 0, description: "", originalNet: 2_000 },
     ]);
-    const ohneKurs = (await documents.getDocument(id))!;
-    expect(eingabe.formularansicht(ohneKurs.document, ohneKurs.positionen).document).toMatchObject({ category: "software", privateShare: 20 });
     await stammdaten.storeExchangeRates(actor, [{ currency: "USD", month: "2026-09", rate: "1.0812" }], "bmf");
     expect(await documents.applyPublishedRates(actor)).toBe(1);
     // 99,99 USD sind 92,48 €; 20 % davon wie beim Prozentsatz am Beleg gerundet
@@ -555,24 +524,20 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
     ]);
   });
 
-  it("Fremdwährung mit Aufteilung aus dem bisherigen Formular: die Positionen bleiben, auch mit dem Kurs", async () => {
+  it("Fremdwährung mit Aufteilung aus dem früheren Formular: die Positionen bleiben, auch mit dem Kurs", async () => {
     await reset("SKR03", "soll");
-    // Das bisherige Formular behält eine Aufteilung, wenn die Währung danach umgestellt wird; ihre Zeilen haben kein
-    // Netto laut Beleg
     const id = await beleg({
       currency: "USD",
       exchangeRate: null,
       amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 10_000, originalTax: 1_900 }],
-      splits: [
+      positions: [
         { category: "telefon", taxRate: 1900, net: 7_500 },
         { category: "privatentnahme", taxRate: 1900, net: 2_500 },
       ],
     });
-    const geladen = (await documents.getDocument(id))!;
-    // Ohne Netto laut Beleg ergibt keine Prozentzahl diese Positionen: Das Formular zeigt sie als Aufteilung wie vorher
-    const ansicht = eingabe.formularansicht(geladen.document, geladen.positionen);
-    expect(ansicht.document.privateShare).toBe(0);
-    expect(ansicht.splits.map((p) => p.category)).toEqual(["telefon", "privatentnahme"]);
+    // Stand eines offenen Belegs aus dem früheren Formular: Die Aufteilung blieb, als die Währung danach umgestellt wurde;
+    // ihre Zeilen haben kein Netto laut Beleg, ihr Netto ist das eingegebene
+    await sql`update document_splits set original_net = null, net = case category when 'telefon' then 7500 else 2500 end where document_id = ${id}`;
     // Mit dem Kurs folgen die Positionen dem Euro-Netto im Verhältnis ihrer Beträge, statt zu einem Privatanteil zu werden
     await stammdaten.storeExchangeRates(actor, [{ currency: "USD", month: "2026-09", rate: "1.25" }], "bmf");
     expect(await documents.applyPublishedRates(actor)).toBe(1);
@@ -582,37 +547,61 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
     ]);
   });
 
+  it("lehnt Kategorie, Konto und Privatanteil am ganzen Beleg ab, statt sie still fallen zu lassen; leer gehen sie durch", async () => {
+    await reset("SKR03", "soll");
+    const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 41, 41, 1]), filename: "alt.jpg" });
+    const alt: Parameters<typeof documents.updateDocument>[2] = {
+      supplierName: "Telekom Deutschland GmbH",
+      supplierUstId: "",
+      invoiceNumber: "TK-ALT",
+      documentDate: "2026-09-15",
+      dueDate: null,
+      payment: "bank",
+      note: "",
+      amounts: [{ taxRate: 1900, net: 1_000, tax: 190 }],
+      positions: [{ category: "telefon", taxRate: 1900, net: 1_000 }],
+    };
+    for (const feld of [{ category: "telefon" }, { privateShare: 25 }, { ownAccountId: crypto.randomUUID() }, { splits: [{ category: "telefon" }] }]) {
+      await expect(documents.updateDocument(actor, id, { ...alt, ...feld } as never)).rejects.toThrow(/stehen in den Positionen/);
+    }
+    // Ein Formular von davor schickt sie leer mit
+    await documents.updateDocument(actor, id, { ...alt, category: null, ownAccountId: null, privateShare: 0, splits: [] });
+    expect((await positionen(id)).map((p) => p.category)).toEqual(["telefon"]);
+  });
+
   it("ein Entwurf ohne Kategorie hat Positionen ohne Kategorie und lässt sich erst mit einer buchen", async () => {
     await reset("SKR03", "soll");
     const id = await beleg({ category: null, amounts: [{ taxRate: 1900, net: 1_000, tax: 190 }] });
     expect(await positionen(id)).toEqual([{ category: null, taxRate: 1900, net: 1_000, tax: 190, description: "", originalNet: null }]);
     const geladen = (await documents.getDocument(id))!;
     expect(documents.bookingIssues(geladen.document, geladen.amounts, "2026-09-20", geladen.positionen)).toContain("Kategorie fehlt");
-    expect(eingabe.formularansicht(geladen.document, geladen.positionen)).toMatchObject({ document: { category: null }, splits: [] });
+    expect(alsBeleg(geladen).category).toBeNull();
     const [zeile] = (await belegliste.listDocuments()).filter((d) => d.id === id);
     expect(zeile).toMatchObject({ category: null, splitCount: 0 });
   });
 
-  it("ein offener Alt-Entwurf mit Aufteilung und Privatanteil am Beleg zeigt im Formular weiter seine Aufteilung", async () => {
+  it("ein offener Alt-Entwurf mit Aufteilung und Privatanteil am Beleg behält seine Aufteilung, auch im Duplikat", async () => {
     await reset("SKR03", "soll");
     const id = await beleg({
-      category: null,
       amounts: [{ taxRate: 1900, net: 3_360, tax: 638 }],
-      splits: [
+      positions: [
         { category: "internet", taxRate: 1900, net: 2_000 },
         { category: "telefon", taxRate: 1900, net: 1_360 },
       ],
     });
     // Stand aus der Zeit vor den Positionen, den Migration 0352 stehen lässt: Aufteilung und daneben ein Privatanteil am
-    // Beleg (über einen eigenen Aufruf der Serverfunktion; das Formular schickt mit Aufteilung 0 %, seit #287). Zeigte das
-    // Formular ihn als „ohne Kategorie, 25 % privat“, schriebe erneutes Speichern daraus Positionen und die Aufteilung ginge verloren.
+    // Beleg (über einen eigenen Aufruf der Serverfunktion; das Formular schickte mit Aufteilung 0 %, seit #287). Es gelten
+    // die gespeicherten Positionen; der Prozentsatz am Beleg wird keine Entnahme, auch nicht im Duplikat
     await sql`update documents set private_share = 25 where id = ${id}`;
-    const geladen = (await documents.getDocument(id))!;
-    const ansicht = eingabe.formularansicht(geladen.document, geladen.positionen);
-    expect(ansicht.splits.map(({ category, net }) => ({ category, net }))).toEqual([
+    const aufteilung = [
       { category: "internet", net: 2_000 },
       { category: "telefon", net: 1_360 },
-    ]);
+    ];
+    const kontierung = async (beleg: string) => (await positionen(beleg)).map(({ category, net }) => ({ category, net }));
+    expect(await kontierung(id)).toEqual(aufteilung);
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 7, 7, 8]);
+    const kopie = await duplizieren.duplicateDocument(actor, id, { bytes, filename: "kopie-aufteilung.jpg" });
+    expect(await kontierung(kopie.id)).toEqual(aufteilung);
   });
 
   it("Duplizieren übernimmt Kategorie und Privatanteil mit derselben Rundung", async () => {
@@ -621,6 +610,25 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 7, 7, 7]);
     const kopie = await duplizieren.duplicateDocument(actor, id, { bytes, filename: "kopie.jpg" });
     expect(await positionen(kopie.id)).toEqual(await positionen(id));
+  });
+
+  it("Duplizieren macht aus festgeschriebenem Altbestand ohne Zeilen Positionen mit Kategorie und Entnahme", async () => {
+    await reset("SKR03", "soll");
+    const id = await beleg({ category: "telefon", privateShare: 25, amounts: [{ taxRate: 1900, net: 1_001, tax: 190 }] });
+    const erwartet = await positionen(id);
+    // Stand aus der Zeit vor den Positionen: gebucht, Kategorie und Privatanteil am Beleg, keine Zeilen (Migration 0352
+    // lässt ihn so). An den Triggern vorbei hergestellt; das Duplikat liest nur
+    await sql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`delete from document_splits where document_id = ${id}`;
+      await tx`update documents set category = 'telefon', private_share = 25, locked_at = now() where id = ${id}`;
+    });
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 7, 7, 9]);
+    const kopie = await duplizieren.duplicateDocument(actor, id, { bytes, filename: "kopie-altbestand.jpg" });
+    expect(await positionen(kopie.id)).toEqual(erwartet);
+    expect(erwartet.map((p) => p.category)).toEqual(["telefon", "privatentnahme"]);
+    const geladen = (await documents.getDocument(kopie.id))!;
+    expect(geladen.document).toMatchObject({ category: null, ownAccountId: null, privateShare: 0, lockedAt: null });
   });
 
   describe("Positionen aus Belegzeilen (#1975)", () => {
@@ -702,7 +710,8 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
       // sie nach Netto (1.685 × 3.360 / 4.213 = 1.344,03 → 1.344 und 1.685 × 853 / 4.213 = 341,97 → 341), was nach B2
       // 40 % ergibt — oder, wenn der Rest anders fällt, gar keinen Wert. Mit Verweis je Zeile trägt jede Entnahme ihre
       // eigene Rechnung: 3.360 + 638 = 3.998 brutto zu 40 % = 1.599 − 255 Steuer = 1.344; 853 + 162 = 1.015 zu 40 %
-      // = 406 − 65 = 341. Beide ergeben genau 40 %.
+      // = 406 − 65 = 341. Beide ergeben genau 40 %. Seit #3035 rundet der Auslesepfad je Steuersatz aus der Summe
+      // (bruttoAnteileGruppe); hier fällt der Cent wie bisher, jede Zeile rechnet weiter auf 40 % zurück.
       const ergebnis = positionenModul.positionenAusZeilen(
         [
           { description: "Internet", taxRate: 1900 as const, net: 3360 },
@@ -723,6 +732,22 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
         ["Telefon", 853, 162],
       ]);
       expect(gesamt.map((z, i) => privatanteilInProzent(z, entnahmen[i]!))).toEqual([40, 40]);
+    });
+
+    it("rundet den Privatanteil im Auslesepfad je Steuersatz, nicht je Zeile (#3035)", () => {
+      // 13 Zeilen à 77,00 € (64,71 + 12,29) zu 19 %, zusammen 1.001,00 €; 81,25 % privat
+      // sind 81,25 % von 1.001,00 € = 813,3125 → 813,31 €. Je Zeile gerundet ergäben die 13 Entnahmen 813,28 €.
+      const zeilen = Array.from({ length: 13 }, (_, i) => ({ description: `Miete ${i + 1}`, taxRate: 1900 as const, net: 6_471 }));
+      const ergebnis = positionenModul.positionenAusZeilen(zeilen, { ...altbeleg(81.25), category: "miete" as const }, [
+        { taxRate: 1900 as const, net: 84_123, tax: 15_977 },
+      ]);
+      const entnahmen = ergebnis.filter((p) => p.category === "privatentnahme");
+      const summe = (feld: "net" | "tax") => entnahmen.reduce((s, p) => s + p[feld], 0);
+      expect(entnahmen).toHaveLength(13);
+      // Einmal aus der Summe: 683,50 € Netto und 129,81 € Steuer, zusammen 813,31 € (je Zeile 683,41 / 129,87)
+      expect([summe("net"), summe("tax")]).toEqual([68_350, 12_981]);
+      // Jede Zeile bleibt höchstens einen Cent neben ihrem genauen Anteil von 6.256,25 cent
+      expect(entnahmen.map((p) => p.net + p.tax)).toEqual([6_257, 6_257, 6_257, ...Array.from({ length: 10 }, () => 6_256)]);
     });
 
     it("50 erkannte Zeilen mit Privatanteil ergeben 100 Positionen, die sich wieder speichern lassen (Review #2467)", async () => {

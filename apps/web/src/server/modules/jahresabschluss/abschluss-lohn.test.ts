@@ -32,7 +32,7 @@ describe.skipIf(!testDatabaseUrl)("Jahresabschluss mit Lohn und Eröffnung (Post
   async function fest(month: number, year = 2026) {
     await lohn.abrechnen(actor, { year, month, zahltag: `${year}-${String(month).padStart(2, "0")}-28` });
     const [p] = await sql`select id from payslips where employee_id = ${employeeId} and year = ${year} and month = ${month}`;
-    await lohn.festschreiben(actor, { id: p!.id, gegengeprueft: true }, `${year}-12-31`);
+    await lohn.festschreiben(actor, { id: p!.id }, `${year}-12-31`);
     return p!.id as string;
   }
 
@@ -43,17 +43,17 @@ describe.skipIf(!testDatabaseUrl)("Jahresabschluss mit Lohn und Eröffnung (Post
     await lohn.abrechnen(actor, { year: 2026, month: 12, zahltag: "2026-12-31" });
     await expect(abschluss.closeYear(actor, 2026, "2027-01-10")).rejects.toThrow(/Lohn 2026.*12/);
     const [p] = await sql`select id from payslips where employee_id = ${employeeId} and month = 12`;
-    await lohn.festschreiben(actor, { id: p!.id, gegengeprueft: true }, "2026-12-31");
+    await lohn.festschreiben(actor, { id: p!.id }, "2026-12-31");
     expect(await abschluss.closeYear(actor, 2026, "2027-01-10")).toMatchObject({ intact: true });
   });
 
   it("lässt ein Storno ohne festgeschriebene Ersatzabrechnung nicht durch", async () => {
     await lohn.abrechnen(actor, { year: 2026, month: 12, zahltag: "2026-12-31" });
     const [p] = await sql`select id from payslips where employee_id = ${employeeId} and month = 12`;
-    await lohn.festschreiben(actor, { id: p!.id, gegengeprueft: true }, "2026-12-31");
+    await lohn.festschreiben(actor, { id: p!.id }, "2026-12-31");
     const { entwurf } = await lohn.stornieren(actor, { id: p!.id, grund: "Gegenprobe" }, "2027-01-05");
     await expect(abschluss.closeYear(actor, 2026, "2027-01-10")).rejects.toThrow(/Lohn 2026.*12/);
-    await lohn.festschreiben(actor, { id: entwurf!, gegengeprueft: true }, "2027-01-05");
+    await lohn.festschreiben(actor, { id: entwurf! }, "2027-01-05");
     expect(await abschluss.closeYear(actor, 2026, "2027-01-10")).toMatchObject({ intact: true });
   });
 

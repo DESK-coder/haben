@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { parseDatevBuchungsstapel } from "@haben/import";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 // § 15 Abs. 4 UStG: wirtschaftlich zugeordneter Teil der ausgewiesenen Steuer; erfundene Belege.
 describe.skipIf(!testDatabaseUrl)("Teilabzug der Vorsteuer (Postgres, #433)", () => {
@@ -51,22 +52,26 @@ describe.skipIf(!testDatabaseUrl)("Teilabzug der Vorsteuer (Postgres, #433)", ()
       bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, seq % 256, Math.floor(seq / 256)]),
       filename: `teilabzug-${seq}.jpg`,
     });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Lieferant GmbH",
-      supplierUstId: options.reverseCharge === "ig_erwerb" ? "ATU12345675" : "",
-      invoiceNumber: `T-${seq}`,
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: options.anlage ? "anlage" : "software",
-      payment: options.payment ?? "bank",
-      note: "",
-      vorsteuerAnteil: options.vorsteuerAnteil ?? null,
-      privateShare: options.privateShare ?? 0,
-      reverseCharge: options.reverseCharge ?? null,
-      erstattetBezahltes: options.erstattetBezahltes ?? false,
-      amounts: options.amounts ?? [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-      asset: options.anlage ? { name: "Testrechner", kind: "edv", method: "digital", usefulLifeMonths: null } : null,
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Lieferant GmbH",
+        supplierUstId: options.reverseCharge === "ig_erwerb" ? "ATU12345675" : "",
+        invoiceNumber: `T-${seq}`,
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: options.anlage ? "anlage" : "software",
+        payment: options.payment ?? "bank",
+        note: "",
+        vorsteuerAnteil: options.vorsteuerAnteil ?? null,
+        privateShare: options.privateShare ?? 0,
+        reverseCharge: options.reverseCharge ?? null,
+        erstattetBezahltes: options.erstattetBezahltes ?? false,
+        amounts: options.amounts ?? [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+        asset: options.anlage ? { name: "Testrechner", kind: "edv", method: "digital", usefulLifeMonths: null } : null,
+      }),
+    );
     return id;
   }
 

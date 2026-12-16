@@ -174,7 +174,7 @@ async function storeExportArchive(tx: Tx, importId: string, upload: AccountableU
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('haben.archive.datev'))`);
     await assertNoDatevOverlap(tx, upload.filename, from, to);
   }
-  await storeFile(upload.bytes);
+  await storeFile(upload.bytes, tx);
   const warnings = [...upload.export.stack.warnings, ...upload.export.warnings];
   const [row] = await tx
     .insert(schema.archiveFiles)
@@ -208,7 +208,7 @@ async function importArchiveVoucher(
 ): Promise<boolean> {
   const key = externalId(voucher);
   // Die Datei liegt unter ihrem Hash; das Schreiben hängt nicht an der Transaktion, das Einfügen schon
-  const sha256 = receipt ? await storeFile(receipt.bytes) : null;
+  const sha256 = receipt ? await storeFile(receipt.bytes, tx) : null;
   const [known] = await tx.select({ id: schema.lexofficeVouchers.id }).from(schema.lexofficeVouchers).where(eq(schema.lexofficeVouchers.lexofficeId, key));
   if (known) return false;
   const [row] = await tx

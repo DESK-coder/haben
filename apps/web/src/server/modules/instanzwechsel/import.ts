@@ -96,7 +96,7 @@ async function uebernehmen(tx: Tx, actor: string, datei: SettingsFile, today: st
   await artikelUebernehmen(tx, datei.articles);
   await bankverbindungenUebernehmen(tx, datei.bankverbindungen);
   await kontakteUebernehmen(tx, actor, datei.contacts, datei.contactPersons);
-  await textbausteineUebernehmen(tx, datei.textBlocks);
+  await textbausteineUebernehmen(tx, datei.textBlocks, datei.version);
   if (datei.company) await alteStandardEinleitungen(tx, datei.company);
   for (const raw of datei.ownAccounts) {
     const konto = geprueft(ownAccountSchema, raw, "Eigenes Konto");

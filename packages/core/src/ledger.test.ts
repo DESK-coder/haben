@@ -78,6 +78,28 @@ describe("Konten", () => {
     expect(saldoAnzeige("SKR03", "1776", -1_900)).toEqual({ betrag: 1_900, hinweis: "Schuld" });
   });
 
+  it.each(["SKR03", "SKR04"] as const)("%s: Personenkonten sind Bestandskonten, gleich mit welcher Ziffer sie beginnen (#2777)", (kr) => {
+    for (const konto of ["10001", "20001", "30001", "40001", "50001", "60001", "70001", "80001", "90001"]) {
+      expect(kontoart(kr, konto, -100), konto).toBe("bestand");
+      expect(kontoart(kr, konto, 100), konto).toBe("bestand");
+    }
+    expect(saldoAnzeige(kr, "70001", -20_000)).toEqual({ betrag: 20_000, hinweis: "Schuld" });
+    // Eine offene Rechnung auf einem Kreditor ist weder Ertrag noch Aufwand in den Kacheln
+    const kreditor = {
+      kontenrahmen: kr,
+      account: "70001",
+      name: "",
+      eroeffnung: 0,
+      vortrag: 0,
+      soll: 0,
+      haben: 20_000,
+      sollJahr: 0,
+      habenJahr: 20_000,
+      saldo: -20_000,
+    };
+    expect(kontenkennzahlen([kreditor])).toMatchObject({ ertraege: 0, aufwand: 0 });
+  });
+
   it("rechnet Kennzahlen für die Kacheln", () => {
     const row = (account: string, soll: number, haben: number) => ({
       kontenrahmen: "SKR03" as const,

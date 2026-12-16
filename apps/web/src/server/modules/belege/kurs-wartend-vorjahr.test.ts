@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Ein wartender Beleg aus dem Vorjahr: Heute ist der 10.03.2027, der Beleg vom 05.11.2026 über 1.000,00 USD (§ 13b
@@ -44,20 +45,24 @@ describe.skipIf(!testDatabaseUrl)("Belege: wartend auf einen Kurs des Vorjahres 
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY', 'einzelunternehmen', 'ist', 'SKR03')`;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x07, bild, 94]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `vorjahr-${bild}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Example Cloud Inc.",
-      supplierUstId: "",
-      invoiceNumber: `EC-${documentDate}`,
-      documentDate,
-      dueDate: null,
-      category: "fremdleistung",
-      payment: "bank",
-      note: "",
-      reverseCharge: "drittland",
-      currency: "USD",
-      exchangeRate: null,
-      amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 100_000, originalTax: 0 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Example Cloud Inc.",
+        supplierUstId: "",
+        invoiceNumber: `EC-${documentDate}`,
+        documentDate,
+        dueDate: null,
+        category: "fremdleistung",
+        payment: "bank",
+        note: "",
+        reverseCharge: "drittland",
+        currency: "USD",
+        exchangeRate: null,
+        amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 100_000, originalTax: 0 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     expect((await documents.getDocument(id))!.document.status).toBe("wartend");
     return id;

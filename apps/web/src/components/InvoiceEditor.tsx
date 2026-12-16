@@ -43,7 +43,7 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
     <>
       <InvoiceEditorDialogs editor={editor} />
       <VerlassenNachfragen geaendert={editor.geaendert} />
-      <InvoiceEditorHead editor={editor} preview={preview} replaces={props.replaces} onCopy={onCopy} />
+      <InvoiceEditorHead editor={editor} preview={preview} onCopy={onCopy} />
 
       <PreviewLayout
         preview={preview}
@@ -66,7 +66,10 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
 
             <InvoiceEditorLines editor={editor} />
 
-            <InvoiceEditorAbschnitte editor={editor} anhaenge={attachments?.(abschnitt("anhaenge"))} />
+            <InvoiceEditorAbschnitte
+              editor={editor}
+              anhaenge={attachments?.(abschnitt("anhaenge"), { version: editor.shownVersion, anhang: editor.anhangLaeuft })}
+            />
 
             {/* Beschreibt „Festschreiben“ für Tastatur und Handy; die Rückfrage sagt dann ausführlich, was folgt (#355) */}
             <span id={FINALIZE_HINT_ID} hidden>

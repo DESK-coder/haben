@@ -56,8 +56,8 @@ async function knownParts(store: Store): Promise<Set<string>> {
 
 /** Schreibt die Datei und trägt Archiv und Bericht in einer Transaktion ein; ein gleichzeitiger zweiter Abruf ändert nichts */
 async function saveReport(actor: string, store: Store, report: FetchedReport): Promise<boolean> {
-  const sha256 = await storeFile(report.bytes);
   return withActor(actor, async (tx) => {
+    const sha256 = await storeFile(report.bytes, tx);
     const archiveFileId = await archiveFetchedFile(tx, {
       bytes: report.bytes,
       sha256,

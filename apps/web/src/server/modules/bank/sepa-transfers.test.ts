@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 const ACCOUNT_IBAN = "DE89370400440532013000";
 const SUPPLIER_IBAN = "DE02120300000000202051";
@@ -82,45 +83,53 @@ describe.skipIf(!testDatabaseUrl)("SEPA-Überweisungen (Postgres)", () => {
   let counter = 0;
   async function bookedDocument(fields: { supplierName: string; invoiceNumber: string; contactId?: string; net: number; currency?: string }) {
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ++counter]), filename: `beleg-${counter}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: fields.supplierName,
-      supplierUstId: "",
-      supplierContactId: fields.contactId ?? null,
-      invoiceNumber: fields.invoiceNumber,
-      documentDate: "2026-09-10",
-      dueDate: "2026-09-24",
-      category: "buero",
-      payment: "bank",
-      note: "",
-      currency: fields.currency ?? "EUR",
-      exchangeRate: fields.currency ? "1,0812" : null,
-      // Fremdwährung: Originalbeträge, Euro rechnet Haben mit dem Kurs aus
-      amounts: [
-        fields.currency
-          ? { taxRate: 1900, net: 0, tax: 0, originalNet: fields.net, originalTax: Math.round(fields.net * 0.19) }
-          : { taxRate: 1900, net: fields.net, tax: Math.round(fields.net * 0.19) },
-      ],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: fields.supplierName,
+        supplierUstId: "",
+        supplierContactId: fields.contactId ?? null,
+        invoiceNumber: fields.invoiceNumber,
+        documentDate: "2026-09-10",
+        dueDate: "2026-09-24",
+        category: "buero",
+        payment: "bank",
+        note: "",
+        currency: fields.currency ?? "EUR",
+        exchangeRate: fields.currency ? "1,0812" : null,
+        // Fremdwährung: Originalbeträge, Euro rechnet Haben mit dem Kurs aus
+        amounts: [
+          fields.currency
+            ? { taxRate: 1900, net: 0, tax: 0, originalNet: fields.net, originalTax: Math.round(fields.net * 0.19) }
+            : { taxRate: 1900, net: fields.net, tax: Math.round(fields.net * 0.19) },
+        ],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }
 
   async function bookedEInvoice() {
     const { id } = await documents.uploadDocument(actor, { bytes: einvoice(), filename: "RE-2026-0815.xml" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Netzwerk Hosting GmbH",
-      supplierUstId: "DE987654328",
-      invoiceNumber: "RE-2026/0815",
-      documentDate: "2026-09-15",
-      dueDate: "2026-09-29",
-      category: "software",
-      payment: "bank",
-      note: "",
-      amounts: [
-        { taxRate: 1900, net: 15_432, tax: 2_932 },
-        { taxRate: 700, net: 2_990, tax: 209 },
-      ],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Netzwerk Hosting GmbH",
+        supplierUstId: "DE987654328",
+        invoiceNumber: "RE-2026/0815",
+        documentDate: "2026-09-15",
+        dueDate: "2026-09-29",
+        category: "software",
+        payment: "bank",
+        note: "",
+        amounts: [
+          { taxRate: 1900, net: 15_432, tax: 2_932 },
+          { taxRate: 700, net: 2_990, tax: 209 },
+        ],
+      }),
+    );
     await documents.bookDocument(actor, id);
     // Ohne Kontakt mit IBAN gilt die der E-Rechnung erst nach ausdrücklicher Bestätigung am Beleg (#410)
     await bank.decideDocumentIban(actor, id, { wahl: "e-rechnung", kontaktIban: null, rechnungsIban: SUPPLIER_IBAN });

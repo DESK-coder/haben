@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Beträge eines Belegs im Audit-Log (#1978): Jede Änderung an document_amounts steht mit Akteur in der Kette, auch am
@@ -40,22 +41,26 @@ describe.skipIf(!testDatabaseUrl)("Beträge eines Belegs im Audit-Log (Postgres)
   }
 
   async function save(id: string, amounts: Betrag[]) {
-    await documents.updateDocument(actor, id, {
-      supplierName: "Bürohaus Nord GmbH",
-      supplierUstId: "",
-      invoiceNumber: `BN-${fileSeq}`,
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: "buero",
-      payment: "bank",
-      note: "",
-      privateShare: 0,
-      reverseCharge: null,
-      currency: "EUR",
-      exchangeRate: null,
-      amounts,
-      splits: [],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Bürohaus Nord GmbH",
+        supplierUstId: "",
+        invoiceNumber: `BN-${fileSeq}`,
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: "buero",
+        payment: "bank",
+        note: "",
+        privateShare: 0,
+        reverseCharge: null,
+        currency: "EUR",
+        exchangeRate: null,
+        amounts,
+        positions: [],
+      }),
+    );
   }
 
   /** Einträge zu den Beträgen dieses Belegs in der Reihenfolge der Kette */

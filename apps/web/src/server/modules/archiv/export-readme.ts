@@ -72,11 +72,12 @@ kasse/kassenbuch.csv     Nur wenn vorhanden: Kassenbuch des Jahres mit fortlaufe
 bank/<IBAN>/umsaetze.csv Importierte Kontoumsätze je Konto (Zahlungsdienstleister unter ihrem Namen).
                          Bestätigte Dubletten behalten ihren Betrag und ihre Importdatei,
                          stehen als Dublette in der Liste und haben einen offenen Betrag von 0.
-bank/zuordnungen.csv     Zuordnungen der Umsätze zu Rechnungen, Belegen und Buchungen
-                         ohne Beleg; aufgehobene Zuordnungen als Gegenzeile.
-bank/verrechnungen.csv   Nur wenn vorhanden: miteinander verrechnete gegenläufige Umsätze
-                         (etwa Kartenprüfung und Rückbuchung) mit Notiz, ohne Buchung;
-                         aufgehobene als Gegenzeile.
+bank/zuordnungen.csv     Zuordnungen zu Rechnungen, Belegen und Direktbuchungen.
+                         Aufhebungen stehen als Gegenzeile in der Datei.
+bank/belege/<Zuordnungs-ID>/ Externe PDFs zu steuerfreien Direktbuchungen im Zahlungsjahr.
+                         Die Zuordnungs-ID steht in bank/zuordnungen.csv.
+bank/verrechnungen.csv   Nur bei Verrechnungen (etwa Kartenprüfung und Rückbuchung).
+                         Mit Notiz, ohne Buchung. Aufhebungen stehen als Gegenzeile.
 bank/ausbuchungen.csv    Nur wenn vorhanden: ausgebuchte Reste von Rechnungen und Belegen
                          (Skonto, Forderungsausfall); aufgehobene als Gegenzeile; bei
                          Skonto zu einer Bareinnahme die Nummer im Kassenbuch.
@@ -88,16 +89,16 @@ bank/importe.csv         Importierte Kontoauszugsdateien und Kontoabrufe mit SHA
 bank/quellen.csv         Nur wenn vorhanden: Herkunft der abgerufenen Umsätze: je
                          Ereignis (Bankabruf, Etsy, PayPal, REST-Import) die Quelle
                          mit Stichtag, der Abruf, der Umsatz, den Haben angelegt oder
-                         verbunden hat,
-                         und die gelieferten Referenzen (Anbieterreferenz,
+                         verbunden hat, und die gelieferten Referenzen (Anbieterreferenz,
                          Ereigniscode, EndToEndId, Bezug, Auszahlung, Bestellung).
 bank/klaerungen.csv      Nur wenn vorhanden: geklärte Konflikte im Abruf: bisheriger und
                          gelieferter Umsatz, die Entscheidung und ein neu angelegter
                          Umsatz; der abgelehnte Abruf steht in bank/importe.csv.
 bank/von-hand.csv        Nur wenn vorhanden: von Hand eingetragene Umsätze mit der
-                         letzten Fundstelle auf dem Kontoauszug, wer sie wann
-                         eingetragen hat und welchen Umsatz ein Storno aufhebt; jeder
-                         hat in bank/importe.csv einen Import im Format „hand“.
+                         letzten Fundstelle auf dem Kontoauszug oder in der
+                         Kontoübersicht des Anbieters, wer sie wann eingetragen hat
+                         und welchen Umsatz ein Storno aufhebt; jeder hat in
+                         bank/importe.csv einen Import im Format „hand“.
 umsatzsteuer/<JJJJ-MM>/  Voranmeldung mit den gespeicherten Kennzahlen (anmeldung.json),
                          jede Prüfung und Übermittlung (übermittlungen.csv) mit
                          ERiC-Protokoll (PDF) und gesendetem bzw. empfangenem XML;

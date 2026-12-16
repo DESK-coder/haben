@@ -22,6 +22,8 @@ export function outgoingTaxIssues(
   treatment: TaxTreatment,
   details: OutgoingTaxDetails | null | undefined,
   kleinunternehmer: boolean,
+  /** Ländercode des Inlands (`land.inland`) */
+  inland: string,
   kleinunternehmerAmLeistungstag?: boolean,
 ): string[] {
   if (treatment === "nicht_steuerbar") {
@@ -40,9 +42,9 @@ export function outgoingTaxIssues(
   const place = details?.foreignPlace;
   // Nur der ausdrücklich erfasste tatsächliche Ort zählt hier, niemals die Anschrift des Kunden.
   const territory = vatTerritory(place?.country, place?.postalCode);
-  const euForeignPlace = place && place.country !== "DE" && inEuVatArea(place.country) && !territory;
+  const euForeignPlace = place && place.country !== inland && inEuVatArea(place.country) && !territory;
   const foreignConfirmed = Boolean(
-    place && /^[A-Z]{2}$/.test(place.country) && (place.country !== "DE" || (treatment === "drittland" && territory)) && place.noForeignVat,
+    place && /^[A-Z]{2}$/.test(place.country) && (place.country !== inland || (treatment === "drittland" && territory)) && place.noForeignVat,
   );
   if (place && ((treatment === "reverse_charge" && !euForeignPlace) || (treatment === "drittland" && inEuVatArea(place.country) && !territory))) {
     issues.push("Der tatsächliche Leistungsort passt nicht zur gewählten EU-/Drittland-Behandlung");

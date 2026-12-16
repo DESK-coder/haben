@@ -8,12 +8,12 @@ import {
   depreciationSchedule,
   privateUseMonth,
   privateUseMonths,
-  type CarPrivateUse,
   type Cents,
+  type PrivateUse,
   type ScheduleYear,
   iabAbgangZuFrueh,
   nutztHandelsplan,
-  isKapitalgesellschaft,
+  leistungsdatum,
 } from "@haben/core";
 import { asc, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
@@ -26,6 +26,7 @@ import { withActor } from "../../db/actor.ts";
 export { bookDepreciation } from "./assets-buchen.ts";
 import { elektroIssues, methodValues, switchToLinearProblem } from "./asset-methoden.ts";
 import { assetOpeningIssue } from "./asset-opening.ts";
+import { privateUseIssues, privateUseProblem, samePrivateUse } from "./asset-privatnutzung.ts";
 import { documentInputVat, sameWithdrawal, withdrawalForYear, withdrawalProblem } from "./asset-entnahme.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 
@@ -95,7 +96,10 @@ export function privateUseAsBooked(use: ReturnType<typeof privateUseForYear>, bo
   return use && booked ? { ...use, withdrawal: booked.withdrawal, vat: booked.vat } : use;
 }
 
-/** Was im Jahr zu buchen ist: AfA laut Plan, Privatnutzung und Entnahme der Anlage */
+/**
+ * Was im Jahr zu buchen ist: AfA laut Plan, Privatnutzung und Entnahme der Anlage. Beim Fahrrad ist die Entnahme 0, die
+ * Umsatzsteuer darauf aber auch in einem Jahr ohne AfA zu buchen (#530).
+ */
 export function yearPlan(asset: Asset, year: number, kleinunternehmer: KleinunternehmerInMonth = () => false, tax = false, herabsetzung = 0) {
   const minderung = tax && asset.acquisitionDate.slice(0, 4) === String(year) ? herabsetzung : 0;
   const row = scheduleOf(asset, year, tax, herabsetzung).find((r) => r.year === year) ?? null;
@@ -105,7 +109,7 @@ export function yearPlan(asset: Asset, year: number, kleinunternehmer: Kleinunte
     minderung > 0 ||
     Boolean(
       (row && (row.depreciation !== 0 || (row.specialDepreciation ?? 0) !== 0 || row.disposal !== 0)) ||
-        (privateUse && privateUse.withdrawal !== 0) ||
+        (privateUse && (privateUse.withdrawal !== 0 || privateUse.vat !== 0)) ||
         (withdrawal && withdrawal.value !== 0),
     );
   return { row, privateUse, withdrawal, hasWork, minderung };
@@ -172,6 +176,7 @@ export async function getAsset(id: string) {
     asset,
     schedule: scheduleOf(asset, currentYear(), !nutztHandelsplan((await loadCompany()).rechtsform), (await iabHerabsetzungen([id])).get(id)),
     bookedYears: booked.sort((a, b) => a - b),
+    privateUseDate: asset.documentId && asset.kind === "kfz" ? await privateUseAcquisitionDate(db, asset) : null,
     documentInputVat: asset.documentId ? await documentInputVat(asset.documentId) : null,
     kleinunternehmer: asset.privateUse ? await kleinunternehmerLastUseMonth(asset.disposalDate) : false,
   };
@@ -198,7 +203,8 @@ export async function insertAsset(tx: Tx, input: AssetInput): Promise<Asset> {
   if (withdrawal) throw new AssetUserError(withdrawal);
   const openingIssue = assetOpeningIssue(values.openingDate, values.acquisitionDate);
   if (openingIssue) throw new AssetUserError(openingIssue);
-  const issues = [...assetIssues(scheduleInput({ ...values, openingEntryId: null } as Asset)), ...elektroIssues(values, company.rechtsform)];
+  const plan = scheduleInput({ ...values, openingEntryId: null } as Asset);
+  const issues = [...assetIssues(plan), ...elektroIssues(values, company.rechtsform), ...privateUseIssues(values)];
   if (issues.length > 0) throw new AssetUserError(issuesMessage(issues));
   const [created] = await tx.insert(schema.assets).values(values).returning();
   return created!;
@@ -213,9 +219,7 @@ export async function updateAsset(actor: string, id: string, input: z.infer<type
     const [asset] = await tx.select().from(schema.assets).where(eq(schema.assets.id, id)).for("update");
     if (!asset) throw new AssetUserError("Anlage nicht gefunden.");
     const company = await loadCompany(tx);
-    const years = (
-      await tx.select({ year: schema.assetDepreciations.year }).from(schema.assetDepreciations).where(eq(schema.assetDepreciations.assetId, id))
-    ).map((r) => r.year);
+    const years = (await bookedYears([id], tx)).get(id) ?? [];
     const booked = years.length > 0 || asset.openingEntryId !== null;
     const lastBooked = years.length ? Math.max(...years) : null;
 
@@ -247,7 +251,10 @@ export async function updateAsset(actor: string, id: string, input: z.infer<type
         if (input[key] !== undefined) (next as Record<string, unknown>)[key] = input[key];
       }
       Object.assign(next, methodValues(next.method, next));
-      if (input.privateUse !== undefined) next.privateUse = privateUseValue(next.kind, input.privateUse, company);
+      if (input.privateUse !== undefined || next.kind !== asset.kind) {
+        const value = input.privateUse === undefined ? asset.privateUse : input.privateUse;
+        next.privateUse = privateUseValue(next.kind, value, company);
+      }
     } else {
       if (input.privateUse !== undefined && !samePrivateUse(input.privateUse, asset.privateUse)) {
         throw new AssetUserError("Für die Anlage ist schon gebucht; die Privatnutzung lässt sich nicht mehr ändern.");
@@ -274,28 +281,7 @@ export async function updateAsset(actor: string, id: string, input: z.infer<type
     if (iab !== undefined && (next.cost !== asset.cost || next.acquisitionDate !== asset.acquisitionDate || next.openingDate !== asset.openingDate)) {
       throw new AssetUserError("Anschaffungskosten, Anschaffungsdatum und Eröffnungswert sind durch die IAB-Zuordnung gebunden.");
     }
-    if (next.specialDepreciation.length > 0) {
-      try {
-        const taxSchedule = depreciationSchedule({
-          ...scheduleInput(next, iab),
-          specialDepreciation: next.specialDepreciation,
-        });
-        if (next.openingDate && !nutztHandelsplan(company.rechtsform) && (taxSchedule[0]?.opening ?? 0) !== next.openingBookValue) {
-          throw new AssetUserError("Der übernommene Buchwert muss zum steuerlichen Plan einschließlich der bisherigen Sonder-AfA passen.");
-        }
-      } catch (error) {
-        if (error instanceof AssetError) throw new AssetUserError(error.message);
-        throw error;
-      }
-    }
-
-    const bookInput = {
-      ...scheduleInput(next, nutztHandelsplan(company.rechtsform) ? 0 : iab),
-      specialDepreciation: nutztHandelsplan(company.rechtsform) ? undefined : next.specialDepreciation,
-    };
-    const openingIssue = assetOpeningIssue(next.openingDate, next.acquisitionDate, !booked);
-    const issues = [...(openingIssue ? [openingIssue] : []), ...assetIssues(bookInput), ...elektroIssues(next, company.rechtsform)];
-    if (issues.length > 0) throw new AssetUserError(issuesMessage(issues));
+    await validateUpdatedAsset(tx, next, company.rechtsform, booked, iab);
     const { id: _id, createdAt: _createdAt, ...values } = next;
     const [updated] = await tx
       .update(schema.assets)
@@ -304,6 +290,39 @@ export async function updateAsset(actor: string, id: string, input: z.infer<type
       .returning();
     return updated!;
   });
+}
+
+/** Für Preisgrenze und Batterieabschlag zählt die Lieferung (§ 9a EStDV). Die Anlage selbst behält den Buchungstag des Belegs (#2139). */
+async function privateUseAcquisitionDate(tx: Db | Tx, asset: Asset): Promise<string> {
+  if (!asset.documentId || asset.kind !== "kfz") {
+    return asset.acquisitionDate;
+  }
+  const [doc] = await tx
+    .select({ leistungVon: schema.documents.serviceFrom, leistungBis: schema.documents.serviceTo })
+    .from(schema.documents)
+    .where(eq(schema.documents.id, asset.documentId));
+  return leistungsdatum({ belegdatum: asset.acquisitionDate, ...doc });
+}
+
+async function validateUpdatedAsset(tx: Tx, next: Asset, rechtsform: Company["rechtsform"], booked: boolean, iab: number | undefined) {
+  const handelsplan = nutztHandelsplan(rechtsform);
+  if (next.specialDepreciation.length > 0) {
+    try {
+      const taxSchedule = depreciationSchedule({ ...scheduleInput(next, iab), specialDepreciation: next.specialDepreciation });
+      if (next.openingDate && !handelsplan && (taxSchedule[0]?.opening ?? 0) !== next.openingBookValue) {
+        throw new AssetUserError("Der übernommene Buchwert muss zum steuerlichen Plan einschließlich der bisherigen Sonder-AfA passen.");
+      }
+    } catch (error) {
+      if (error instanceof AssetError) throw new AssetUserError(error.message);
+      throw error;
+    }
+  }
+  const bookInput = { ...scheduleInput(next, handelsplan ? 0 : iab), specialDepreciation: handelsplan ? undefined : next.specialDepreciation };
+  // Gesperrte Altdaten dürfen eine Änderung der Bezeichnung oder des Abgangs nicht verhindern.
+  const openingIssue = assetOpeningIssue(next.openingDate, next.acquisitionDate, !booked);
+  const useIssues = booked ? [] : privateUseIssues(next, await privateUseAcquisitionDate(tx, next));
+  const issues = [...(openingIssue ? [openingIssue] : []), ...assetIssues(bookInput), ...elektroIssues(next, rechtsform), ...useIssues];
+  if (issues.length > 0) throw new AssetUserError(issuesMessage(issues));
 }
 
 async function updatedCostCenters(tx: Tx, asset: Asset, input: CostCenterAssignment, booked: boolean): Promise<CostCenterAssignment> {
@@ -331,19 +350,11 @@ function applyDisposal(next: Asset, input: z.infer<typeof assetUpdateSchema>, la
   next.disposalWithdrawal = withdrawal;
 }
 
-function samePrivateUse(a: CarPrivateUse | null, b: CarPrivateUse | null): boolean {
-  if (!a || !b) return a === b;
-  return a.listPrice === b.listPrice && a.drive === b.drive && a.rate === b.rate && a.vat === b.vat;
-}
-
-/**
- * Privatnutzung nur bei Fahrzeugen und nur im Einzelunternehmen; Kleinunternehmer zahlen keine Umsatzsteuer darauf.
- * Fährt der Gesellschafter einen Wagen der GmbH privat, ist das Arbeitslohn (Sachbezug), keine Entnahme.
- */
-function privateUseValue(kind: Asset["kind"], value: CarPrivateUse | null, company: Pick<Company, "kleinunternehmer" | "rechtsform">): CarPrivateUse | null {
+/** Kleinunternehmer zahlen keine Umsatzsteuer auf die Privatnutzung */
+function privateUseValue(kind: Asset["kind"], value: PrivateUse | null, company: Pick<Company, "kleinunternehmer" | "rechtsform">): PrivateUse | null {
   if (!value) return null;
-  if (isKapitalgesellschaft(company.rechtsform)) throw new AssetUserError("Privatnutzung als Entnahme gibt es nur im Einzelunternehmen.");
-  if (kind !== "kfz") throw new AssetUserError("Privatnutzung nach der Listenpreismethode gibt es nur für Fahrzeuge.");
+  const problem = privateUseProblem(kind, value, company.rechtsform);
+  if (problem) throw new AssetUserError(problem);
   return { ...value, vat: value.vat && !company.kleinunternehmer };
 }
 

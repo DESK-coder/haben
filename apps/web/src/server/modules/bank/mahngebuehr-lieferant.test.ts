@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Mahngebühren und Verzugszinsen an Lieferanten (#610): „Direkt buchen“ mit eigener Art, auch als Teil einer Aufteilung.
@@ -78,17 +79,21 @@ describe.skipIf(!testDatabaseUrl)("Mahngebühren und Verzugszinsen an Lieferante
     folge++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, folge % 256, 37]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `beleg-${folge}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Codewerk Lizenzen GmbH",
-      supplierUstId: "",
-      invoiceNumber: nummer,
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: "software",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 78_07, tax: 14_83 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Codewerk Lizenzen GmbH",
+        supplierUstId: "",
+        invoiceNumber: nummer,
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: "software",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 78_07, tax: 14_83 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

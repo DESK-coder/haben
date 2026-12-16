@@ -188,7 +188,7 @@ export async function importOrders(
           const sha256 = sha256Of(file.bytes);
           if (seen.has(sha256)) continue;
           seen.add(sha256);
-          await storeFile(file.bytes);
+          await storeFile(file.bytes, tx);
           const [row] = await tx
             .insert(schema.legacyOrderFiles)
             .values({
@@ -267,7 +267,7 @@ export async function importDunnings(
           const sha256 = sha256Of(file.bytes);
           if (seen.has(sha256)) continue;
           seen.add(sha256);
-          await storeFile(file.bytes);
+          await storeFile(file.bytes, tx);
           const [stored] = await tx
             .insert(schema.legacyDunningFiles)
             .values({

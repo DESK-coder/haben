@@ -4,6 +4,7 @@ import { restLautBeleg } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, siegelDokument, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Gesamt laut Beleg (#1975, documents.stated_gross): Die E-Rechnung (BT-112) und die KI-Auslesung belegen es vor, in
@@ -65,7 +66,7 @@ describe.skipIf(!testDatabaseUrl)("Gesamt laut Beleg (Postgres, #1975)", () => {
     fileSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, fileSeq % 256, Math.floor(fileSeq / 256), 71]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `gesamt-${fileSeq}.jpg` });
-    await documents.updateDocument(actor, id, eingabe(fall));
+    await documents.updateDocument(actor, id, mitKontierung(eingabe(fall)));
     return id;
   }
 
@@ -102,23 +103,23 @@ describe.skipIf(!testDatabaseUrl)("Gesamt laut Beleg (Postgres, #1975)", () => {
     ).toBe(0);
   });
 
-  it("bisheriges Formular ohne das Feld behält die Vorbelegung; die neue Ansicht setzt und leert es", async () => {
+  it("eine Eingabe ohne das Feld behält die Vorbelegung; mit dem Feld setzt und leert sie es", async () => {
     await reset();
     const id = await beleg({});
     await sql`update documents set stated_gross = 11_900 where id = ${id}`;
-    // Das bisherige Formular schickt kein Gesamt: Speichern lässt es stehen
-    await documents.updateDocument(actor, id, eingabe({ note: "geändert" }));
+    // Ohne Gesamt in der Eingabe lässt Speichern es stehen
+    await documents.updateDocument(actor, id, mitKontierung(eingabe({ note: "geändert" })));
     expect(await gesamt(id)).toBe(11_900);
-    await documents.updateDocument(actor, id, eingabe({ statedGross: 11_901 }));
+    await documents.updateDocument(actor, id, mitKontierung(eingabe({ statedGross: 11_901 })));
     expect(await gesamt(id)).toBe(11_901);
-    await documents.updateDocument(actor, id, eingabe({ statedGross: null }));
+    await documents.updateDocument(actor, id, mitKontierung(eingabe({ statedGross: null })));
     expect(await gesamt(id)).toBeNull();
     // Eine falsch erkannte Währung korrigiert: Die gedruckte Zahl bleibt dieselbe, also auch das Gesamt laut Beleg
-    await documents.updateDocument(actor, id, eingabe({ statedGross: 11_900 }));
+    await documents.updateDocument(actor, id, mitKontierung(eingabe({ statedGross: 11_900 })));
     await documents.updateDocument(
       actor,
       id,
-      eingabe({ currency: "USD", amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 10_000, originalTax: 1_900 }] }),
+      mitKontierung(eingabe({ currency: "USD", amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 10_000, originalTax: 1_900 }] })),
     );
     expect(await gesamt(id)).toBe(11_900);
   });

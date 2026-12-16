@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * EÜR bei Belegen mit Leistung nach dem Belegdatum (#693, #930): Die Steuer steht bis zur Ausführung auf dem
@@ -55,21 +56,25 @@ describe.skipIf(!testDatabaseUrl)("EÜR: Vorsteuer nach Leistungsdatum (Postgres
       bytes: new Uint8Array([...JPEG, lauf % 251, Math.floor(lauf / 251)]),
       filename: `leistung-${lauf}.jpg`,
     });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Stadtwerke Beispiel GmbH",
-      supplierUstId: "",
-      invoiceNumber: `L-${lauf}`,
-      documentDate: o.datum ?? "2026-09-01",
-      dueDate: null,
-      serviceFrom: o.von ?? "2026-10-01",
-      serviceTo: o.bis ?? "2026-10-31",
-      category: "edv",
-      payment: "bank",
-      note: "",
-      privateShare: 0,
-      vorsteuerAnteil: p.anteil === 10_000 ? null : p.anteil,
-      amounts: o.amounts ?? [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Stadtwerke Beispiel GmbH",
+        supplierUstId: "",
+        invoiceNumber: `L-${lauf}`,
+        documentDate: o.datum ?? "2026-09-01",
+        dueDate: null,
+        serviceFrom: o.von ?? "2026-10-01",
+        serviceTo: o.bis ?? "2026-10-31",
+        category: "edv",
+        payment: "bank",
+        note: "",
+        privateShare: 0,
+        vorsteuerAnteil: p.anteil === 10_000 ? null : p.anteil,
+        amounts: o.amounts ?? [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

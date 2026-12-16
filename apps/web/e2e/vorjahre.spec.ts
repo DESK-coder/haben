@@ -80,11 +80,11 @@ async function belegAusVorjahr(browser: Browser): Promise<void> {
     invoiceNumber: "V-4711",
     documentDate: BELEG_DATUM,
     dueDate: null,
-    category: "software",
     // „Bank“ macht den Beleg zur Verbindlichkeit; gebucht und ohne Zuordnung bleibt er offen
     payment: "bank",
     note: "",
     amounts: [{ taxRate: 1900, net: BELEG.net, tax: BELEG.tax }],
+    positions: [{ category: "software", taxRate: 1900, net: BELEG.net }],
   });
   await documents.bookDocument(ACTOR, id);
   closeDatabase = (await import("../src/server/db/index.ts")).closeDatabase;

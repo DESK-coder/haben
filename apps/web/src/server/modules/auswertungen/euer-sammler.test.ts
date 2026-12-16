@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import type { EuerBeitraege } from "./euer-journal-buchungen.ts";
 import { kleinunternehmerStand } from "./test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Der Sammler der BWA in euerAusJournal (#1380) ist rein additiv: Mit und ohne Sammler rechnet die EÜR gleich, und er meldet je
@@ -98,19 +99,23 @@ describe.skipIf(!testDatabaseUrl)("Sammler der BWA in euerAusJournal (Postgres, 
   async function beleg(date: string, net: number, category: "edv" | "bewirtung", payment: "bank" | "privat") {
     docSeq++;
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq % 256, 7]), filename: `s${docSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Rechenzentrum Süd",
-      supplierUstId: "",
-      invoiceNumber: `S${docSeq}`,
-      documentDate: date,
-      dueDate: null,
-      category,
-      payment,
-      note: "",
-      amounts: [{ taxRate: 1900, net, tax: (net * 19) / 100 }],
-      privateShare: 0,
-      reverseCharge: null,
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Rechenzentrum Süd",
+        supplierUstId: "",
+        invoiceNumber: `S${docSeq}`,
+        documentDate: date,
+        dueDate: null,
+        category,
+        payment,
+        note: "",
+        amounts: [{ taxRate: 1900, net, tax: (net * 19) / 100 }],
+        privateShare: 0,
+        reverseCharge: null,
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }
@@ -169,20 +174,24 @@ describe.skipIf(!testDatabaseUrl)("Sammler der BWA in euerAusJournal (Postgres, 
   ) {
     docSeq++;
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq % 256, 6]), filename: `n${docSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Rechenzentrum Süd",
-      supplierUstId: "",
-      invoiceNumber: `N${docSeq}`,
-      documentDate: date,
-      dueDate: null,
-      category,
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate, net, tax: Math.round((net * taxRate) / 10_000) }],
-      ...(mehr.vorsteuerAnteil ? { vorsteuerAnteil: mehr.vorsteuerAnteil } : {}),
-      privateShare: mehr.privateShare ?? 0,
-      reverseCharge: null,
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Rechenzentrum Süd",
+        supplierUstId: "",
+        invoiceNumber: `N${docSeq}`,
+        documentDate: date,
+        dueDate: null,
+        category,
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate, net, tax: Math.round((net * taxRate) / 10_000) }],
+        ...(mehr.vorsteuerAnteil ? { vorsteuerAnteil: mehr.vorsteuerAnteil } : {}),
+        privateShare: mehr.privateShare ?? 0,
+        reverseCharge: null,
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

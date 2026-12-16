@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { pruefeListe } from "../../db/pruefliste.ts";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { problems as problemsIn, rolledBack as rolledBackIn, tamper } from "./test-anhaengbar.ts";
 
@@ -202,40 +203,59 @@ describe.skipIf(!testDatabaseUrl)("Nur anhängbare Tabellen gegen das Audit-Log 
     expect(found).toEqual({ ohne: [], still: [] });
   });
 
-  it("meldet einen Wert, der sich nicht mehr in den Spaltentyp wandeln lässt, statt abzubrechen", async () => {
+  it("meldet einen unlesbaren Eintrag mit seiner Nummer und prüft andere Zeilen derselben Tabelle weiter (#2135)", async () => {
+    const erste = await settlement();
+    const zweite = await settlement();
+    const seq = await eintrag("invoice_settlements", zweite);
+    await rolledBack(async (tx) => {
+      const [defekt] = await tx`insert into audit_log (actor, table_name, row_id, action, new_value)
+        values ('test', 'invoice_settlements', ${erste}, 'INSERT', ${JSON.stringify({ id: erste, created_at: "kaputt" })}::jsonb) returning seq`;
+      await tx`set constraints all immediate`;
+      await tamper(tx, () => tx`update invoice_settlements set amount = 1 where id = ${zweite}`);
+      const abweichung = { art: "siegel", tabelle: "invoice_settlements", zeile: zweite, seq, befund: "Zeile weicht vom Audit-Log ab" };
+      expect(await problems(tx)).toEqual([
+        abweichung,
+        { art: "siegel", tabelle: "invoice_settlements", zeile: null, seq: defekt!.seq, befund: "Eintrag im Audit-Log nicht lesbar" },
+      ]);
+      expect(await tx`select * from haben_append_only_problems(1)`).toEqual([abweichung]);
+    });
+  });
+
+  // Auch jsonb_populate_record_valid bricht ab, wenn das Array mehr Dimensionen hat, als Postgres zulässt.
+  it("prüft trotz eines zu tief verschachtelten Arrays die übrigen Nachrichten weiter (#2135)", async () => {
+    await rolledBack(async (tx) => {
+      const [erste, zweite] = await tx`insert into inbox_messages (message_id, sender, subject)
+        values ('1', 'a', 'alt'), ('2', 'b', 'alt') returning id`;
+      const [original] = await tx`select seq from audit_log where table_name = 'inbox_messages' and row_id = ${zweite!.id}`;
+      const [defekt] = await tx`insert into audit_log (actor, table_name, row_id, action, new_value)
+        values ('test', 'inbox_messages', ${erste!.id}, 'INSERT',
+                jsonb_build_object('id', ${erste!.id}::uuid, 'skipped', '[[[[[[["x"]]]]]]]'::jsonb)) returning seq`;
+      await tx`set constraints all immediate`;
+      await tamper(tx, () => tx`update inbox_messages set subject = 'neu' where id = ${zweite!.id}`);
+      expect(await problems(tx)).toEqual([
+        { art: "siegel", tabelle: "inbox_messages", zeile: zweite!.id, seq: original!.seq, befund: "Zeile weicht vom Audit-Log ab" },
+        { art: "siegel", tabelle: "inbox_messages", zeile: null, seq: defekt!.seq, befund: "Eintrag im Audit-Log nicht lesbar" },
+      ]);
+    });
+  });
+
+  it("meldet bei einem unvereinbaren Spaltentyp jeden betroffenen Eintrag genau einmal", async () => {
     await settlement();
+    const eintraege = await sql`select seq from audit_log where table_name = 'invoice_settlements' and action = 'INSERT' order by seq`;
     const found = await rolledBack(async (tx) => {
       await tx`alter table invoice_settlements alter column created_by type integer using 0`;
       return problems(tx);
     });
-    expect(found).toEqual([
-      { art: "siegel", tabelle: "invoice_settlements", zeile: null, seq: null, befund: expect.stringMatching(/^Abgleich mit dem Audit-Log nicht möglich: /) },
-    ]);
+    expect(found).toEqual(
+      eintraege.map(({ seq }) => ({ art: "siegel", tabelle: "invoice_settlements", zeile: null, seq, befund: "Eintrag im Audit-Log nicht lesbar" })),
+    );
   });
 
   // Vollständigkeit (#861): Jede nur anhängbare Tabelle hat ein Siegel oder wird mit dem Audit-Log abgeglichen. Eine neue
   // Tabelle mit haben_append_only kommt in haben_audited_append_only_tables oder bekommt ein Siegel.
   it("gleicht jede nur anhängbare Tabelle ohne Siegel mit dem Audit-Log ab", async () => {
     const inventory = JSON.parse(readFileSync(new URL("../../db/trigger-inventory.json", import.meta.url), "utf8")) as { sealedTables: string[] };
-    const versiegelt = new Set(inventory.sealedTables.map((t) => t.replace(/^public\./, "")));
-    // Sie selbst trägt die Kette (audit_log, audit_chain) bzw. 0311 gleicht sie ab (seals). Formate, Dokumente und Inhalte
-    // der Siegel prüft haben_integrity_problems gegen Audit-Log und Hash des Siegels (#2780)
-    const ausnahmen = new Set(["audit_log", "audit_chain", "seals", "seal_formats", "seal_documents", "seal_contents"]);
-    // tgtype: 1 = je Zeile, 8 = DELETE, 16 = UPDATE
-    const nurAnhaengbar = await sql<{ name: string }[]>`select distinct c.relname as name from pg_trigger t
-      join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid
-      where not t.tgisinternal and c.relnamespace = 'public'::regnamespace and p.proname = 'haben_append_only'
-        and t.tgtype & 25 = 25 order by 1`;
-    const erwartet = nurAnhaengbar.map((r) => r.name).filter((t) => !versiegelt.has(t) && !ausnahmen.has(t));
+    const erwartet = await pruefeListe(sql, inventory.sealedTables);
     expect(erwartet).toEqual(expect.arrayContaining(["bank_transactions", "invoice_settlements", "dunnings"]));
-    const [liste] = await sql<{ tabellen: string[] }[]>`select haben_audited_append_only_tables() as tabellen`;
-    expect([...liste!.tabellen].sort()).toEqual(erwartet);
-
-    // Ohne Audit-Trigger beim Einfügen meldete der Abgleich jede Zeile
-    const mitAudit = await sql<{ name: string }[]>`select distinct c.relname as name from pg_trigger t
-      join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid
-      where not t.tgisinternal and c.relnamespace = 'public'::regnamespace and p.proname = 'haben_audit' and t.tgtype & 4 = 4`;
-    const auditiert = new Set(mitAudit.map((r) => r.name));
-    expect(erwartet.filter((t) => !auditiert.has(t))).toEqual([]);
   });
 });

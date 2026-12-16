@@ -3,6 +3,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "./test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Voranmeldung und EÜR über den Jahreswechsel 2026/2027 (#542, docs/adr/journal-als-quelle.md) für Eingangsbelege, die
@@ -10,7 +11,7 @@ import { kleinunternehmerStand } from "./test-umsatz-stand.ts";
  * Hand gerechnet:
  * - Vorsteuer nach Belegdatum (§ 15 Abs. 1 Satz 1 Nr. 1 UStG: Leistung erhalten und Rechnung liegt vor), unabhängig von der
  *   Zahlung; § 13b-Steuer und ihre Vorsteuer im Monat der Rechnung (§ 13b Abs. 2 UStG, § 15 Abs. 1 Satz 1 Nr. 4 UStG),
- *   beim Privatanteil nur der betriebliche Teil abziehbar (§ 15 Abs. 1 Satz 2 UStG).
+ *   bei Telefon nur der betriebliche Teil (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, UStAE 15.2c Abs. 2 Nr. 1).
  * - EÜR nach Abfluss (§ 11 Abs. 2 EStG), Vorsteuer als Betriebsausgabe im Jahr der Zahlung; der private Teil ist keine
  *   Betriebsausgabe (§ 4 Abs. 4, § 12 Nr. 1 EStG).
  * - Bareinnahmen am Tag der Einnahme, auch über den 31.12.
@@ -101,19 +102,23 @@ describe.skipIf(!testDatabaseUrl)("Jahreswechsel 2026/2027: Belege, Kasse, Über
       bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq % 256, Math.floor(docSeq / 256), 21]),
       filename: `b${docSeq}.jpg`,
     });
-    await documents.updateDocument(actor, id, {
-      supplierName: extra.reverseCharge ? "Lieferant EU" : "Lieferant",
-      supplierUstId: extra.reverseCharge === "eu" ? "ATU12345678" : "",
-      invoiceNumber: `R${docSeq}`,
-      documentDate: date,
-      dueDate: null,
-      category: extra.category ?? "edv",
-      payment: extra.payment ?? "bank",
-      note: "",
-      amounts,
-      privateShare: extra.privateShare ?? 0,
-      reverseCharge: extra.reverseCharge ?? null,
-    } as never);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: extra.reverseCharge ? "Lieferant EU" : "Lieferant",
+        supplierUstId: extra.reverseCharge === "eu" ? "ATU12345678" : "",
+        invoiceNumber: `R${docSeq}`,
+        documentDate: date,
+        dueDate: null,
+        category: extra.category ?? "edv",
+        payment: extra.payment ?? "bank",
+        note: "",
+        amounts,
+        privateShare: extra.privateShare ?? 0,
+        reverseCharge: extra.reverseCharge ?? null,
+      } as never),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }
@@ -181,6 +186,27 @@ describe.skipIf(!testDatabaseUrl)("Jahreswechsel 2026/2027: Belege, Kasse, Über
       heute,
     );
   }
+
+  it.each([
+    ["SKR03", "ist", "hardware", 95, 0, 595],
+    ["SKR04", "soll", "hardware", 95, 0, 595],
+    ["SKR03", "soll", "hardware", 90, 190, 1_000],
+    ["SKR04", "ist", "telefon", 95, 95, 500],
+  ] as const)(
+    "%s, %s, %s mit %i Prozent Privatanteil, Zahlung im Januar (#2078)",
+    async (kr, art, category, privateShare, vorsteuer, aufwand) => {
+      await reset(art, kr);
+      const id = await beleg("2026-12-15", [{ taxRate: 1900, net: 10_000, tax: 1_900 }], { category, privateShare });
+      await belegZahlung(id, "05.01.27", "-119,00");
+      // 95 % privat: 113,05 € Entnahme, 5,95 € betrieblich. Nur beim Telefon sind 95 Cent davon Vorsteuer.
+      expect(await va(DEZ)).toEqual(vorsteuer ? { kz66: vorsteuer } : {});
+      expect(await va(JAN)).toEqual({});
+      expect(await euer(2027)).toEqual({ [`ausgabe:${category}`]: aufwand, ...(vorsteuer ? { vorsteuer } : {}), gewinn: -aufwand - vorsteuer });
+      await abgleichSauber();
+    },
+    60_000,
+  );
+
   for (const kontenrahmen of ["SKR03", "SKR04"] as const) {
     for (const versteuerung of ["ist", "soll"] as const) {
       const fall = `${versteuerung}, ${kontenrahmen}`;

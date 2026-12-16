@@ -16,14 +16,26 @@ Im Abschnitt **Korrigieren**:
 | | Stornieren | Rechnungskorrektur anlegen |
 | --- | --- | --- |
 | Zweck | Hebt die Rechnung vollständig auf. | Mindert den Betrag. |
-| Ergebnis | Stornorechnung mit allen Positionen negativ, sofort festgeschrieben und gebucht. Festgeschriebene Korrekturen der Rechnung bekommen je ein eigenes Storno. Das Storno einer Schlussrechnung oder Anzahlungsanforderung bei GmbH und UG bucht nichts ([Abschlags- und Schlussrechnung](rechnungen.md#abschlags--und-schlussrechnung)). | Entwurf mit allen Positionen negativ, den du auf die Minderung kürzt. |
+| Ergebnis | Stornorechnung mit umgekehrten Vorzeichen, sofort festgeschrieben und gebucht. Festgeschriebene Korrekturen der Rechnung bekommen je ein eigenes Storno. Das Storno einer Schlussrechnung oder Anzahlungsanforderung bei GmbH und UG bucht nichts ([Abschlags- und Schlussrechnung](rechnungen.md#abschlags--und-schlussrechnung)). | Entwurf mit umgekehrten Vorzeichen, den du auf die Minderung kürzt. Die Abzüge einer Schlussrechnung bleiben auf der ursprünglichen Rechnung. |
 | Bestätigung | Im Dialog **Stornieren**. | Festschreiben wie bei einer Rechnung. |
-| Bedingung | – | Der Betrag bleibt negativ. Die Korrekturen zusammen dürfen eine unbezahlte Rechnung nicht ganz aufheben, dafür nimmst du das Storno; bei einer Schlussrechnung bleibt der abgezogene Abschlag stehen. Ist ein Teil [ausgebucht](#ausbuchen), mindern Korrekturen die Rechnung höchstens bis auf diesen Teil; für mehr hebst du zuerst die Ausbuchung auf. |
+| Bedingung | – | Der Betrag bleibt negativ. Die Korrekturen zusammen dürfen eine unbezahlte Rechnung nicht ganz aufheben, dafür nimmst du das Storno. Bei einer Schlussrechnung darfst du eine Korrektur über den gesamten Rest festschreiben. Ist ein Teil [ausgebucht](#ausbuchen), mindern Korrekturen die Rechnung höchstens bis auf diesen Teil. Für mehr hebst du zuerst die Ausbuchung auf. |
+
+**Rechnungskorrektur anlegen** übernimmt alle Leistungen mit umgekehrten Vorzeichen. Möchtest du nur einzelne Leistungen mindern, öffne den Pfeil daneben und wähle **Positionen auswählen**. Markiere die betroffenen Leistungen und klicke auf **Entwurf anlegen**. Menge und Preis kannst du im Entwurf ändern.
+
+Der Prozentsatz eines Gesamtrabatts bleibt gleich. Einen festen Gesamtrabatt übernimmt Haben anteilig. Würde beim Runden ein Cent den Steuersatz wechseln, fasst Haben den Anteil mit dem bisherigen Positionsrabatt als festen Betrag zusammen. Änderst du danach Menge oder Preis, prüfe auch diesen Betrag.
+
+Bei einer **Schlussrechnung** findest du unter dem Pfeil auch **Gesamten Restbetrag korrigieren**. Für jeden Steuersatz mit einem Restbetrag bekommst du eine bearbeitbare Position. Rabatte, Abschläge und bisherige festgeschriebene Korrekturen sind schon abgezogen. Von 1.000 € brutto bleiben nach 300 € Abschlag und 100 € Korrektur noch 600 €. Der Entwurf lautet auf −600 €, auch wenn der Kunde schon bezahlt hat.
+
+Für den gesonderten Ausweis von Arbeitskosten wähle einzelne Positionen. Bei der Restkorrektur trennst und markierst du die Arbeitskosten selbst im Entwurf.
+
+Unter den Summen siehst du, wie viel nach diesem Entwurf brutto bleibt. Weder netto noch brutto darf der Rechnungsbetrag unter null fallen. Ist der Rest bereits null oder ein Teil ausgebucht, zeigt Haben am Pfeil, warum du den gesamten Rest nicht übernehmen kannst.
+
+Weist Haben auf einen älteren Entwurf mit übernommenen Abschlägen hin, bleiben diese beim Speichern erhalten. Für eine Teilkorrektur legst du am besten von der Schlussrechnung aus eine neue Korrektur an.
 
 Für beide gilt:
 
 - Sie bekommen eine eigene Nummer aus demselben Nummernkreis und das heutige Datum.
-- Sie gehen an die Anschrift der ursprünglichen Rechnung und übernehmen Umsatzsteuer-Behandlung, USt-IdNr. des Kunden, Hinweis, Preismodus, Kurs, Sprache, Rabatte und [Bestell-, Auftrags- und Lieferscheinnummer](rechnungen.md#bestellnummer-auftrag-und-lieferschein).
+- Sie gehen an die Anschrift der ursprünglichen Rechnung und übernehmen Umsatzsteuer-Behandlung, USt-IdNr. des Kunden, Hinweis, Preismodus, Kurs, Sprache und [Bestell-, Auftrags- und Lieferscheinnummer](rechnungen.md#bestellnummer-auftrag-und-lieferschein).
 - PDF und E-Rechnung verweisen auf die ursprüngliche Rechnung („zur Rechnung 2026-034 vom …“); in der E-Rechnung sind sie eine Gutschrift.
 - Eine stornierte Rechnung lässt sich nicht noch einmal stornieren oder korrigieren, Storno und Korrektur selbst nicht weiter korrigieren.
 - Ausgebuchte oder verrechnete Rechnungen stornierst du erst, wenn du [Ausbuchung](#ausbuchen) bzw. [Verrechnung](#verrechnen-ohne-zahlung) aufgehoben hast.
@@ -80,7 +92,7 @@ Ist eine festgeschriebene Rechnung noch offen, steht auf ihrer Seite **Rest ausb
 
 Eine offene Rechnung und eine offene Korrektur zu ihr gleichst du ohne Geldfluss gegeneinander aus: im Abschnitt **Verrechnung** mit **Mit der Korrektur verrechnen**, mit Korrektur, Datum, Betrag und Grund. Offen ist danach nur der Rest der Rechnung, die Korrektur ist erledigt.
 
-- Verrechnet wird höchstens bis zum offenen Rest der Rechnung. Hebt die Korrektur eine unbezahlte Rechnung ganz auf, nimmst du das Storno.
+- Verrechnet wird höchstens bis zum offenen Rest der Rechnung. Eine einzelne Korrektur über den vollen Betrag einer noch unbezahlten Rechnung kannst du nicht verrechnen. Das gilt auch bei einer Schlussrechnung. Willst du die Rechnung ganz aufheben, nimmst du das Storno.
 - Das Datum ist der Tag der Aufrechnung: nicht vor dem jüngeren der beiden Belege und nicht in der Zukunft.
 - Beide Belege müssen festgeschrieben sein; Rechnungen in Fremdwährung verrechnet Haben nicht.
 

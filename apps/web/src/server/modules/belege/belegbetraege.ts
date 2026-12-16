@@ -1,5 +1,21 @@
-import { convertForeignAmounts, taxOf } from "@haben/core";
+import { type BasisPoints, type Cents, convertForeignAmounts, taxOf } from "@haben/core";
 import { DocumentError } from "./document-error.ts";
+
+/**
+ * Beträge je Steuersatz (#3080): `document_amounts` trägt je Beleg und Satz genau eine Zeile (unique index
+ * `document_amounts_rate`). Wer aus den Positionen kommt, bringt je Position eine Zeile mit — eine Abrechnung teilt
+ * ihre Differenz auf jede Kostenposition, ein Dauerbeleg mit Fläche stellt neben die Position ihre Entnahme. Hier
+ * werden Netto und Steuer je Satz addiert; die Reihenfolge bleibt die des ersten Auftretens, und die Summe ändert
+ * sich nicht. Die Aufstellung selbst bleibt in den Positionen (`document_splits`) stehen.
+ */
+export function betraegeJeSatz(betraege: readonly { taxRate: BasisPoints; net: Cents; tax: Cents }[]): { taxRate: BasisPoints; net: Cents; tax: Cents }[] {
+  const jeSatz = new Map<BasisPoints, { taxRate: BasisPoints; net: Cents; tax: Cents }>();
+  for (const a of betraege) {
+    const seen = jeSatz.get(a.taxRate);
+    jeSatz.set(a.taxRate, seen ? { ...seen, net: seen.net + a.net, tax: seen.tax + a.tax } : { taxRate: a.taxRate, net: a.net, tax: a.tax });
+  }
+  return [...jeSatz.values()];
+}
 
 /** Bis 2^53 sind Cent in JavaScript genau (#2587): umgerechnete Beträge (kleiner Kurs) dürfen ihn nicht sprengen */
 const MAX_EURO_CENTS = Number.MAX_SAFE_INTEGER;

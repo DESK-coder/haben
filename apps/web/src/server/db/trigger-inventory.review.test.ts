@@ -61,11 +61,11 @@ describe.skipIf(!testDatabaseUrl)("Unabhängige Gegenproben PR 874, Code Runde 1
 
   it("erkennt eine veränderte Hilfsfunktion ohne direkte Triggerreferenz", async () => {
     await rolledBack(async (tx) => {
-      await tx.execute(query`create or replace function public.haben_seal_columns(tbl text) returns jsonb
+      await tx.execute(query`create or replace function public.haben_seal_legacy_defaults() returns jsonb
         language sql as $$ select '[]'::jsonb $$`);
       expect((await checkTriggerIntegrity(tx)).problems).toContainEqual(
         expect.objectContaining({
-          befund: "Funktion public.haben_seal_columns(tbl text) wurde verändert",
+          befund: "Funktion public.haben_seal_legacy_defaults() wurde verändert",
         }),
       );
     });

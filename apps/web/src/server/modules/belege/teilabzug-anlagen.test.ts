@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 // § 9b Abs. 1 und § 4 Abs. 3 Satz 3 EStG: nicht abziehbare Erwerbsteuer darf nicht über AfA und Zahlung doppelt wirken.
 describe.skipIf(!testDatabaseUrl)("Teilabzug bei Anlagen: bestehende Erwerbsgrenze (Postgres, #433)", () => {
@@ -37,20 +38,24 @@ describe.skipIf(!testDatabaseUrl)("Teilabzug bei Anlagen: bestehende Erwerbsgren
   async function draft(anteil: number, amounts: Amount[], erwerb = true) {
     seq++;
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, seq, 71]), filename: `anlage-${seq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Lieferant",
-      supplierUstId: erwerb ? "ATU12345675" : "",
-      invoiceNumber: `A-${seq}`,
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: "anlage",
-      payment: "privat",
-      note: "",
-      reverseCharge: erwerb ? "ig_erwerb" : null,
-      vorsteuerAnteil: anteil,
-      amounts,
-      asset: { name: "Testrechner", kind: "edv", method: "digital", usefulLifeMonths: null },
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Lieferant",
+        supplierUstId: erwerb ? "ATU12345675" : "",
+        invoiceNumber: `A-${seq}`,
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: "anlage",
+        payment: "privat",
+        note: "",
+        reverseCharge: erwerb ? "ig_erwerb" : null,
+        vorsteuerAnteil: anteil,
+        amounts,
+        asset: { name: "Testrechner", kind: "edv", method: "digital", usefulLifeMonths: null },
+      }),
+    );
     return id;
   }
 

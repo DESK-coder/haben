@@ -27,6 +27,7 @@ app:
   # https://haben.app/installation-konfiguration.html#umgebungsvariablen
   env: {}
     # ERIC_AUTO_INSTALL: "ja"
+    # FILE_CHECK_TIME: "02:00"
     # EXTRACTION_BASE_URL: "http://ollama.ki.svc:11434/v1"
     # EXTRACTION_MODEL: "qwen2.5vl:7b"
   persistence:

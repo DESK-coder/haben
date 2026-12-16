@@ -97,7 +97,7 @@ export const VORANMELDUNG_TOOLS: McpTool[] = [
               kz83Zahllast: euro(current.kz83),
             }
           : null,
-        vorpruefung: issues.map((i) => ({ hinweis: i.text, art: i.tone, link: link(i.link) })),
+        vorpruefung: issues.map((i) => ({ hinweis: i.text, art: i.tone, link: link(i.belegFilter ? `${i.link}?status=${i.belegFilter}` : i.link) })),
         link: link(`/umsatzsteuer/${periodKey(period)}`),
       };
     },

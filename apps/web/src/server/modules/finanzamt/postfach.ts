@@ -4,7 +4,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { loadCompany } from "../stammdaten/index.ts";
 import { encrypt } from "../../crypto.ts";
 import { withActor } from "../../db/actor.ts";
-import { db, schema } from "../../db/index.ts";
+import { db, schema, type Tx } from "../../db/index.ts";
 import { FinanzamtError } from "./finanzamt.ts";
 import { type ErledigtStand, erledigtStand } from "./postfach-erledigt.ts";
 import { sniff, storeFile } from "../../storage.ts";
@@ -191,10 +191,9 @@ export async function fetchPostfach(actor: string, client: ElsterClient, options
 
   const inhalt = new Map(result.dateien.flatMap((d) => (d.inhalt ? [[d.referenzId, d.inhalt] as const] : [])));
   const fehler = result.dateien.flatMap((d) => (d.fehler ? [{ referenzId: d.referenzId, fehler: d.fehler }] : []));
-  const stored = await storeAll(result.bereitstellungen, inhalt);
-  const complete = result.bereitstellungen.filter((b) => b.anhaenge.length > 0 && b.anhaenge.every((a) => stored.has(a.referenzId))).map((b) => b.id);
-
   const neu = await withActor(actor, async (tx) => {
+    const stored = await storeAll(tx, result.bereitstellungen, inhalt);
+    const complete = result.bereitstellungen.filter((b) => b.anhaenge.length > 0 && b.anhaenge.every((a) => stored.has(a.referenzId))).map((b) => b.id);
     const [request] = await tx
       .insert(schema.postfachRequests)
       .values({
@@ -269,12 +268,12 @@ export async function fetchPostfach(actor: string, client: ElsterClient, options
 }
 
 /** Legt die Anhänge im Dokumentenspeicher ab; Typ nach Inhalt, sonst laut ELSTER */
-async function storeAll(bereitstellungen: PostfachBereitstellung[], inhalt: Map<string, Uint8Array>) {
+async function storeAll(tx: Tx, bereitstellungen: PostfachBereitstellung[], inhalt: Map<string, Uint8Array>) {
   const stored = new Map<string, { sha256: string; mimeType: string; size: number }>();
   for (const anhang of bereitstellungen.flatMap((b) => b.anhaenge)) {
     const bytes = inhalt.get(anhang.referenzId);
     if (!bytes) continue;
-    const sha256 = await storeFile(bytes);
+    const sha256 = await storeFile(bytes, tx);
     const mimeType = sniff(bytes)?.mimeType ?? (anhang.dateityp || "application/octet-stream");
     stored.set(anhang.referenzId, { sha256, mimeType, size: bytes.byteLength });
   }

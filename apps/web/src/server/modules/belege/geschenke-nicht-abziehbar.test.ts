@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Geschenke über 50 € je Empfänger und Jahr (#2474): brutto als nicht abziehbare Betriebsausgabe auf SKR03 4635 bzw. SKR04
@@ -69,23 +70,27 @@ describe.skipIf(!testDatabaseUrl)("Nicht abziehbare Geschenke (Postgres, #2474)"
     fileSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, fileSeq % 256, Math.floor(fileSeq / 256), 72]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `geschenk-${fileSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Feinkost Müller",
-      supplierUstId: "",
-      invoiceNumber: `FK-${fileSeq}`,
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: options.splits ? "sonstiges" : "geschenkeNichtAbziehbar",
-      payment: "bank",
-      note: "",
-      privateShare: 0,
-      reverseCharge: options.reverseCharge ?? null,
-      currency: "EUR",
-      exchangeRate: null,
-      amounts: options.amounts ?? [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-      ...(options.splits ? { splits: options.splits } : {}),
-      vorsteuerAnteil: 10_000,
-    } as Parameters<typeof documents.updateDocument>[2]);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Feinkost Müller",
+        supplierUstId: "",
+        invoiceNumber: `FK-${fileSeq}`,
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: options.splits ? "sonstiges" : "geschenkeNichtAbziehbar",
+        payment: "bank",
+        note: "",
+        privateShare: 0,
+        reverseCharge: options.reverseCharge ?? null,
+        currency: "EUR",
+        exchangeRate: null,
+        amounts: options.amounts ?? [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+        ...(options.splits ? { positions: options.splits } : {}),
+        vorsteuerAnteil: 10_000,
+      } as never),
+    );
     return id;
   }
 
@@ -281,22 +286,26 @@ describe.skipIf(!testDatabaseUrl)("Nicht abziehbare Geschenke (Postgres, #2474)"
     const neu = await cancellation.reenterDocument(actor, id);
     // Die Belegseite speichert die Anteile je Satz, wie sie geladen sind (-beleg-felder.ts), mit der korrigierten Kategorie
     const geladen = (await documents.getDocument(neu))!;
-    await documents.updateDocument(actor, neu, {
-      ...(geladen.document as object),
-      supplierName: "Feinkost Müller",
-      supplierUstId: "",
-      invoiceNumber: "FK-neu",
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: "werbung",
-      payment: "bank",
-      note: "",
-      privateShare: 0,
-      reverseCharge: null,
-      currency: "EUR",
-      exchangeRate: null,
-      amounts: geladen.amounts.map((a) => ({ taxRate: a.taxRate, net: a.net, tax: a.tax, vorsteuerAnteil: a.vorsteuerAnteil })),
-    } as Parameters<typeof documents.updateDocument>[2]);
+    await documents.updateDocument(
+      actor,
+      neu,
+      mitKontierung({
+        ...(geladen.document as object),
+        supplierName: "Feinkost Müller",
+        supplierUstId: "",
+        invoiceNumber: "FK-neu",
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: "werbung",
+        payment: "bank",
+        note: "",
+        privateShare: 0,
+        reverseCharge: null,
+        currency: "EUR",
+        exchangeRate: null,
+        amounts: geladen.amounts.map((a) => ({ taxRate: a.taxRate, net: a.net, tax: a.tax, vorsteuerAnteil: a.vorsteuerAnteil })),
+      } as never),
+    );
     await documents.bookDocument(actor, neu);
     const soll = await sql`select l.account, l.debit from journal_lines l join journal_entries e on e.id = l.entry_id
       where e.source_type = 'document' and e.source_id = ${neu} and l.debit > 0 order by l.account`;

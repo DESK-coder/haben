@@ -5,7 +5,7 @@ import { db, schema } from "../../db/index.ts";
 import type { LexofficeImportProgress } from "../../db/schema.ts";
 import type { LegacyOriginalFile } from "./legacy-store.ts";
 import { storeLegacyOrder } from "./legacy-store.ts";
-import { sha256Of, storeFile } from "../../storage.ts";
+import { storeFile } from "../../storage.ts";
 import { FastbillError } from "./fastbill-zugang.ts";
 import { progressMessage } from "./umzug-gemeinsam.ts";
 
@@ -108,8 +108,7 @@ async function retryPdf(
     throw new FastbillError("Angebot seit der Archivierung in FastBill geändert. PDF nach Prüfung von Hand nachreichen.");
   const download = await client.document(documentUrl);
   if (!download || !isPdf(download.bytes)) return false;
-  await storeFile(download.bytes);
-  await withActor(actor, (tx) =>
+  await withActor(actor, async (tx) =>
     tx
       .insert(schema.legacyOrderFiles)
       .values({
@@ -117,7 +116,7 @@ async function retryPdf(
         origin: "fastbill",
         filename: (download.filename ?? `${order.number}.pdf`).slice(0, 200),
         mimeType: download.mimeType,
-        sha256: sha256Of(download.bytes),
+        sha256: await storeFile(download.bytes, tx),
         size: download.bytes.byteLength,
       })
       .onConflictDoNothing(),

@@ -63,10 +63,10 @@ describe.skipIf(!testDatabaseUrl)("Firmendaten-Bestätigung bei einer bestehende
       expect(await sql`select firmendaten_gespeichert_at from company`).toEqual([{ firmendaten_gespeichert_at: null }]);
       // Spätere Migrationen ergänzen Spalten für Navigation (#504), Vorsteuerabzug (#852), Archivsuche (#617),
       // Gründungsdatum (#717), den Zähler je Kunde (#1426), den Mindestbestand (#1381), die abweichende Postanschrift (#923),
-      // den eigenen Satz unter der Summe (#1211), den Lohn in der Liquiditätsvorschau (#1381), die WEEE-Reg.-Nr. (#1986), das Nummernformat der Lieferscheine (#2479) und „Regelbesteuerung ab“ (#2772);
+      // den eigenen Satz unter der Summe (#1211), den Lohn in der Liquiditätsvorschau (#1381), die WEEE-Reg.-Nr. (#1986), das Nummernformat der Lieferscheine (#2479), „Regelbesteuerung ab“ (#2772), die Sphären (#497) und den Beginn des Wirtschaftsjahres (#2880);
       // sonst bleibt alles gleich.
       expect(
-        await sql`select nav_color, nav_logo, ohne_vorsteuerabzug, archive_search, founded_on, mindestbestand, postanschrift_adresszusatz, postanschrift_strasse, postanschrift_plz, postanschrift_ort, zahlungssatz, schlusssatz_angebot, liquiditaet_lohn, weee_nummer, delivery_note_number_format, regelbesteuerung_ab from company`,
+        await sql`select nav_color, nav_logo, ohne_vorsteuerabzug, archive_search, founded_on, mindestbestand, postanschrift_adresszusatz, postanschrift_strasse, postanschrift_plz, postanschrift_ort, zahlungssatz, schlusssatz_angebot, liquiditaet_lohn, weee_nummer, delivery_note_number_format, regelbesteuerung_ab, wirtschaftsjahr_beginn, sphaeren from company`,
       ).toEqual([
         {
           nav_color: null,
@@ -85,6 +85,8 @@ describe.skipIf(!testDatabaseUrl)("Firmendaten-Bestätigung bei einer bestehende
           weee_nummer: "",
           delivery_note_number_format: "LS-{JJJJ}-{NNN}",
           regelbesteuerung_ab: null,
+          sphaeren: false,
+          wirtschaftsjahr_beginn: 1,
         },
       ]);
       expect(
@@ -92,17 +94,19 @@ describe.skipIf(!testDatabaseUrl)("Firmendaten-Bestätigung bei einer bestehende
           - 'archive_search' - 'founded_on' - 'invoice_counter_per_customer' - 'quote_counter_per_customer'
           - 'extraction_paused' - 'extraction_max_tokens_per_request' - 'extraction_requests_per_minute' - 'extraction_tokens_per_minute' - 'extraction_max_parallel'
           - 'mindestbestand' - 'postanschrift_adresszusatz' - 'postanschrift_strasse' - 'postanschrift_plz' - 'postanschrift_ort'
-          - 'zahlungssatz' - 'schlusssatz_angebot' - 'liquiditaet_lohn' - 'weee_nummer' - 'delivery_note_number_format' - 'regelbesteuerung_ab' - 'bilanz_ab_jahr' - 'bilanz_einstieg' as value from company`,
+          - 'zahlungssatz' - 'schlusssatz_angebot' - 'liquiditaet_lohn' - 'weee_nummer' - 'delivery_note_number_format' - 'regelbesteuerung_ab' - 'bilanz_ab_jahr' - 'bilanz_einstieg' - 'wirtschaftsjahr_beginn' - 'sphaeren' as value from company`,
       ).toEqual(before.company);
       expect(await sql`select bilanz_ab_jahr,bilanz_einstieg from company`).toEqual([{ bilanz_ab_jahr: null, bilanz_einstieg: null }]);
       // Bisherige Einträge unverändert; neu sind nur die Zeile der Prüfung beim Update (Migration 0275, #1116) und das
       // Briefkopf-Profil mit dem bisherigen Layout für die eingerichtete Firma (Migration 0312, #113)
       // Dazu der Nachtrag von vat_items_since, das 0138 vor seinem Audit-Trigger anlegt, mit Hinweis (Migration 0339, #861)
       // und der Stichtag der Hashes von PDF und XML (Migration 0356, #2038); dann die Formate der Siegel und, wenn es
-      // schon Siegel gab, der Hinweis auf ihre Umstellung (Migration 0480, #2780)
+      // schon Siegel gab, der Hinweis auf ihre Umstellung (Migration 0480, #2780) und die beiden Wechsel aus dem Protokoll (#2843).
       const audit = await sql`select * from audit_log order by seq`;
       const { formate, spaeter } = await siegelFormate(sql);
       const [{ bestand }] = (await sql`select count(*)::int as bestand from seals where format = 0`) as unknown as [{ bestand: number }];
+      // Vor dem Verlauf der Regelbesteuerung (0499) kommen sechs Formate (0483, 0488, zweimal 0491, 0495 und 0497).
+      const formateVorVerlauf = 6;
       expect(audit.slice(0, before.audit.length)).toEqual(before.audit);
       expect(audit.slice(before.audit.length).map((a) => [a.table_name, a.action])).toEqual([
         ["journal_umstellung", "INSERT"],
@@ -112,8 +116,11 @@ describe.skipIf(!testDatabaseUrl)("Firmendaten-Bestätigung bei einer bestehende
         ["audit_hash_since", "INSERT"],
         ...Array.from({ length: formate }, () => ["seal_formats", "INSERT"]),
         ...(bestand > 0 ? [["seal_documents", "INSERT"]] : []),
-        // Spätere Formate und Arten legt je eine eigene Migration an (siegelFormate)
-        ...Array.from({ length: spaeter }, () => ["seal_formats", "INSERT"]),
+        ...Array.from({ length: formateVorVerlauf }, () => ["seal_formats", "INSERT"]),
+        ["kleinunternehmer_changes", "INSERT"],
+        ["kleinunternehmer_changes", "INSERT"],
+        // Das nächste Format ist das der EU-Anzahlungen (0505).
+        ...Array.from({ length: spaeter - formateVorVerlauf }, () => ["seal_formats", "INSERT"]),
       ]);
       expect(await sql`select * from journal_entries order by id`).toEqual(before.entries.map((entry) => ({ ...entry, gbr_partner_number: null })));
       expect(await sql`select to_jsonb(l)-'kost1'-'kost2'-'euer_gruppierung' as value from journal_lines l order by id`).toEqual(before.lines);

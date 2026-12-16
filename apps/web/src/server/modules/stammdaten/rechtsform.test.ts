@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /** Fehlermeldung samt Ursache: Drizzle verpackt den Fehler der Datenbank in „Failed query“ */
 async function failure(work: Promise<unknown>): Promise<string> {
@@ -57,18 +58,22 @@ describe.skipIf(!testDatabaseUrl)("Rechtsform: GmbH und UG (Postgres)", () => {
   async function document(payment: "bank" | "privat", privateShare = 0) {
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, Math.floor(Math.random() * 256), Math.floor(Math.random() * 256)]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: "rechnung.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Schreibwaren Huber",
-      supplierUstId: "",
-      invoiceNumber: "R-1",
-      documentDate: "2026-10-02",
-      dueDate: null,
-      category: "telefon",
-      payment,
-      privateShare,
-      note: "",
-      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Schreibwaren Huber",
+        supplierUstId: "",
+        invoiceNumber: "R-1",
+        documentDate: "2026-10-02",
+        dueDate: null,
+        category: "telefon",
+        payment,
+        privateShare,
+        note: "",
+        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      }),
+    );
     return id;
   }
 

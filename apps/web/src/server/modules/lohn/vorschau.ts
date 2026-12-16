@@ -15,7 +15,7 @@ import { loadCompany } from "../stammdaten/index.ts";
 import { gebuchteAbrechnungen, lohnverbindlichkeitSaldo } from "./buchung.ts";
 import { turnusDesJahres } from "./anmeldung-turnus.ts";
 import { hasEmployees, payslipMitarbeiter } from "./employees.ts";
-import { berechne } from "./payroll.ts";
+import { berechne, ohneAlteEntwuerfe } from "./payroll.ts";
 
 /*
  * Lohn für die Liquiditätsvorschau (#1381): neutrale Daten ohne Namen, die `lohnPosten` und `lohnAbgabenPosten` in
@@ -96,7 +96,7 @@ function abrechnungenOhneStorno() {
     })
     .from(p)
     .leftJoin(schema.payslipCancellations, eq(schema.payslipCancellations.payslipId, p.id))
-    .where(isNull(schema.payslipCancellations.id));
+    .where(and(isNull(schema.payslipCancellations.id), ohneAlteEntwuerfe()));
 }
 
 type Abrechnung = Awaited<ReturnType<typeof abrechnungenOhneStorno>>[number];
@@ -108,6 +108,7 @@ type Mitarbeiter = typeof schema.employees.$inferSelect;
  */
 function ohneAbrechnung(e: Mitarbeiter, jahr: number, monat: number, abrechnungen: Abrechnung[], land: Bundesland | null): LohnAnteil | LohnLuecke {
   const stelle = einzugsstelle(payslipMitarbeiter(e));
+  if (e.art === "beschaeftigt") return { jahr, monat, grund: "unbekannt", einzugsstelle: stelle };
   const r = land ? berechne(e, jahr, monat, land) : null;
   if (r?.ok) {
     const lohnsteuer = r.lohnsteuer + r.soli + r.kirchensteuer;
@@ -122,7 +123,9 @@ function ohneAbrechnung(e: Mitarbeiter, jahr: number, monat: number, abrechnunge
     };
   }
   const letzte = abrechnungen
-    .filter((a) => a.employeeId === e.id && a.brutto === a.monatsgehalt && nummer(a.jahr, a.monat) < nummer(jahr, monat))
+    .filter(
+      (a) => a.employeeId === e.id && a.mitarbeiter.lohn.art !== "beschaeftigt" && a.brutto === a.monatsgehalt && nummer(a.jahr, a.monat) < nummer(jahr, monat),
+    )
     .sort((a, b) => nummer(b.jahr, b.monat) - nummer(a.jahr, a.monat))[0];
   if (!letzte) return { jahr, monat, grund: "unbekannt", einzugsstelle: stelle };
   const { auszahlung: betrag, lohnsteuer, sozialversicherung } = letzte;
@@ -155,7 +158,11 @@ export async function lohnVorschau(heute: string, bis: string): Promise<LohnVors
     zahltag: a.zahltag,
     lohnsteuer: a.lohnsteuer,
     sozialversicherung: a.sozialversicherung,
-    einzugsstelle: einzugsstelle(a.mitarbeiter),
+    // Bereits gebuchte Beiträge bleiben der damaligen Krankenkasse zugeordnet.
+    einzugsstelle:
+      a.mitarbeiter.lohn.art === "beschaeftigt"
+        ? { art: "krankenkasse", name: a.mitarbeiter.krankenkasse, betriebsnummer: a.mitarbeiter.krankenkasseBetriebsnummer }
+        : einzugsstelle(a.mitarbeiter),
   }));
   const luecken: LohnLuecke[] = [];
   for (const { jahr, monat } of monate(heute, bis)) {

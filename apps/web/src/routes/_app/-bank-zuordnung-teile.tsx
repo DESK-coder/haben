@@ -1,9 +1,11 @@
-import { formatEuro } from "@haben/core";
+import { DIRECT_BOOKINGS, formatEuro } from "@haben/core";
 import { getRouteApi } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { vorschlagTitel } from "../../components/DirektVorschlag.ts";
 import { useGbrPartnerFeld } from "../../components/GbrPartnerSelect.tsx";
 import { Field } from "../../components/Field.tsx";
+import { NewTabLink } from "../../components/NewTabLink.tsx";
+import { UploadButton } from "../../components/UploadButton.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { BuchungLinks, VorgangLink, vorgangZumBeleg } from "../../components/Ledger.tsx";
 import { formatDate } from "../../lib/format.ts";
@@ -74,11 +76,13 @@ export function ZuordnungenListe({
   allocations,
   gesellschaft,
   busy,
+  onBeleg,
   onAufheben,
 }: {
   allocations: Allocation[];
   gesellschaft: boolean;
   busy: boolean;
+  onBeleg: (id: string, file: File) => void;
   onAufheben: (a: Allocation) => void;
 }) {
   // Je Öffnen ein neuer Lauf: Wer gleich nach Escape wieder öffnet, ersetzt den hinausfahrenden Dialog (wie overlayRun)
@@ -102,6 +106,26 @@ export function ZuordnungenListe({
               <span className="small">
                 <BuchungLinks buchungen={a.buchungen} />
               </span>
+            )}
+            {a.category === "steuerfrei" && (
+              <div className="stack" style={{ gap: 4, alignItems: "flex-start", marginTop: 4 }}>
+                {a.files.map((file) => (
+                  <NewTabLink key={file.id} className="small" style={{ overflowWrap: "anywhere" }} href={`/api/bankbeleg/${file.id}`}>
+                    {file.filename}
+                  </NewTabLink>
+                ))}
+                {!a.reversed && (
+                  <UploadButton
+                    className="btn btn-sm"
+                    inputLabel="Externer Beleg"
+                    accept="application/pdf"
+                    disabled={busy}
+                    onFiles={([file]) => file && onBeleg(a.id, file)}
+                  >
+                    Beleg hochladen (PDF)
+                  </UploadButton>
+                )}
+              </div>
             )}
           </div>
           {/* Knöpfe am Ende der Zeile: erst Aufheben, dann der Symbolknopf (DESIGN.md › Reihenfolge der Knöpfe) */}
@@ -169,7 +193,7 @@ export function BesterTreffer({ best }: { best: Detail["suggestions"][number] })
         {best.item.type === "invoice"
           ? "Deckt die Zahlung den offenen Betrag, gilt die Rechnung als bezahlt (Bank an Forderungen). Bei Ist-Versteuerung wird die Umsatzsteuer anteilig mit der Zahlung fällig."
           : best.item.type === "ustva"
-            ? "Bucht wie „Umsatzsteuer an das Finanzamt“ (Umsatzsteuer-Vorauszahlungen), mit Bezug auf die Voranmeldung."
+            ? `Bucht wie „${DIRECT_BOOKINGS.ustVorauszahlung}“ auf die Umsatzsteuer-Vorauszahlungen, mit Bezug auf die Voranmeldung.`
             : "Bucht Verbindlichkeiten an Bank."}
       </p>
     </div>

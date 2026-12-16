@@ -1,16 +1,8 @@
-import { dueDate, periodKey, periodLabel, previousMonthKey } from "@haben/core";
 import { z } from "zod";
-import { openPositions, umsatzImMonat } from "../auswertungen/index.ts";
-import { listAccounts } from "../bank/index.ts";
-import { countDocuments } from "../belege/index.ts";
-import { pendingDepreciation } from "../buchhaltung/index.ts";
-import { loadActiveCertificate } from "../elster/index.ts";
-import { listFristen, openAppealDeadlines } from "../finanzamt/index.ts";
-import { invoiceSummary } from "../rechnungen/index.ts";
-import { companyIssueSentences, loadCompany } from "../stammdaten/index.ts";
-import { computedValues, dauerfristFor, returnsForPeriod } from "../umsatzsteuer/index.ts";
+import { openPositions } from "../auswertungen/index.ts";
+import { listFristen } from "../finanzamt/index.ts";
 import { limitSchema, offsetSchema, seite } from "./seite.ts";
-import { filingPeriod, kleinunternehmerFor } from "./voranmeldung.ts";
+import { ladeStand } from "./stand.ts";
 import { euro, link, type McpTool, tool } from "./werkzeug.ts";
 
 /*
@@ -28,62 +20,35 @@ export const UEBERSICHT_TOOLS: McpTool[] = [
     scope: "haben:lesen",
     input: {},
     run: async (_args, { today }) => {
-      const period = await filingPeriod(today);
-      const monat = today.slice(0, 7);
-      const vormonat = previousMonthKey(today);
-      const [company, returns, computed, invoices, accounts, belegeZuPruefen, afa, appeals, certificate, fristen, kleinunternehmer, umsatz, umsatzVormonat] =
-        await Promise.all([
-          loadCompany(),
-          returnsForPeriod(period),
-          computedValues(period),
-          invoiceSummary(today),
-          listAccounts(),
-          countDocuments({ status: "neu" }),
-          pendingDepreciation(today),
-          openAppealDeadlines(today),
-          loadActiveCertificate(),
-          listFristen(today),
-          kleinunternehmerFor(period),
-          // Wie die Kachel der Übersicht: Erlöskonten nach Buchungsdatum, auch Buchungen ohne Rechnung in Haben
-          umsatzImMonat(monat),
-          umsatzImMonat(vormonat),
-        ]);
-      const current = returns.find((r) => r.status === "draft") ?? returns[0] ?? null;
+      const s = await ladeStand(today);
       return {
-        heute: today,
-        firma: company.name,
-        firmendatenUnvollstaendig: companyIssueSentences(company),
-        voranmeldung: kleinunternehmer
-          ? { zeitraum: periodKey(period), hinweis: "Kleinunternehmer: keine Voranmeldung" }
-          : {
-              zeitraum: periodKey(period),
-              bezeichnung: periodLabel(period),
-              faellig: dueDate(period, company.bundesland, await dauerfristFor(period.year)),
-              status: current?.status === "sent" ? "gesendet" : current ? "entwurf" : "nicht angelegt",
-              zahllast: euro(current?.kz83 ?? computed.kz83),
-              link: link(`/umsatzsteuer/${periodKey(period)}`),
-            },
+        heute: s.heute,
+        firma: s.firma,
+        firmendatenUnvollstaendig: s.firmendatenUnvollstaendig,
+        voranmeldung: s.voranmeldung
+          ? {
+              zeitraum: s.zeitraum,
+              bezeichnung: s.voranmeldung.bezeichnung,
+              faellig: s.voranmeldung.faellig,
+              status: s.voranmeldung.status,
+              zahllast: euro(s.voranmeldung.zahllast),
+              link: link(s.voranmeldung.pfad),
+            }
+          : { zeitraum: s.zeitraum, hinweis: "Kleinunternehmer: keine Voranmeldung" },
         rechnungen: {
-          offenSumme: euro(invoices.openTotal),
-          offenAnzahl: invoices.openCount,
-          ueberfaelligAnzahl: invoices.overdueCount,
-          entwuerfe: invoices.drafts,
-          umsatzNettoMonat: { monat, betrag: euro(umsatz) },
-          umsatzNettoVormonat: { monat: vormonat, betrag: euro(umsatzVormonat) },
+          offenSumme: euro(s.rechnungen.offenSumme),
+          offenAnzahl: s.rechnungen.offenAnzahl,
+          ueberfaelligAnzahl: s.rechnungen.ueberfaelligAnzahl,
+          entwuerfe: s.rechnungen.entwuerfe,
+          umsatzNettoMonat: { monat: s.rechnungen.umsatzNettoMonat.monat, betrag: euro(s.rechnungen.umsatzNettoMonat.betrag) },
+          umsatzNettoVormonat: { monat: s.rechnungen.umsatzNettoVormonat.monat, betrag: euro(s.rechnungen.umsatzNettoVormonat.betrag) },
         },
-        belegeZuPruefen,
-        bankumsaetzeOhneZuordnung: accounts.map((a) => ({ konto: a.name, anzahl: a.openCount })),
-        afaNochNichtGebucht: afa.map((a) => ({ jahr: a.year, anlagen: a.count, fahrzeuge: a.vehicles })),
-        einspruchsfristen: appeals.map((a) => ({
-          bescheid: a.dateibezeichnung || a.datenart,
-          zeitraum: a.veranlagungszeitraum,
-          fristende: a.frist!.fristende,
-        })),
-        elsterZertifikatGueltigBis: certificate?.validUntil ?? null,
-        naechsteFristen: fristen
-          .filter((f) => f.status === "offen")
-          .slice(0, 5)
-          .map((f) => ({ datum: f.datum, titel: f.titel, link: link(f.link) })),
+        belegeZuPruefen: s.belegeZuPruefen,
+        bankumsaetzeOhneZuordnung: s.bankumsaetzeOhneZuordnung,
+        afaNochNichtGebucht: s.afaNochNichtGebucht,
+        einspruchsfristen: s.einspruchsfristen,
+        elsterZertifikatGueltigBis: s.elsterZertifikatGueltigBis,
+        naechsteFristen: s.naechsteFristen.map((f) => ({ datum: f.datum, titel: f.titel, link: link(f.pfad) })),
       };
     },
   }),

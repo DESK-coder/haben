@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Privatanteil nach Fläche (#2721, document_splits.allocation): Die Fläche geht mit der Entnahme in die Datenbank, kommt
@@ -67,7 +68,7 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche (Postgres)", () => 
 
   async function beleg(fall: Partial<Eingabe> = {}) {
     const { id } = await documents.uploadDocument(actor, { bytes: datei(), filename: `miete-${fileSeq}.jpg` });
-    await documents.updateDocument(actor, id, eingabe(fall));
+    await documents.updateDocument(actor, id, mitKontierung(eingabe(fall)));
     return id;
   }
 
@@ -84,7 +85,7 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche (Postgres)", () => 
       await reset(kontenrahmen);
       const id = await beleg();
       expect(await geladen(id)).toEqual(erwartet);
-      await documents.updateDocument(actor, id, eingabe({ note: "zweimal" }));
+      await documents.updateDocument(actor, id, mitKontierung(eingabe({ note: "zweimal" })));
       expect(await geladen(id)).toEqual(erwartet);
     });
 
@@ -131,7 +132,7 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche (Postgres)", () => 
   });
 
   it("Duplikat einer Miete ohne Beschreibung mit glattem Satz behält die Fläche", async () => {
-    // 20 von 80 qm sind 75 % privat: Ohne Fläche ließe sich das als Kategorie mit Privatanteil schreiben (bisherigeForm)
+    // 20 von 80 qm sind 75 % privat: Ohne Fläche wäre das eine Kategorie mit Privatanteil
     await reset("SKR03");
     const glatt = { kind: "area", business: 20_000, total: 80_000 } as const;
     const id = await beleg({
@@ -148,14 +149,6 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche (Postgres)", () => 
     ]);
   });
 
-  it("lehnt eine Fläche in der Aufteilung ohne Positionen ab", async () => {
-    await reset("SKR03");
-    const { id } = await documents.uploadDocument(actor, { bytes: datei(), filename: "aufteilung.jpg" });
-    await expect(
-      documents.updateDocument(actor, id, eingabe({ positions: [], splits: [{ ...miete }, { ...entnahme, parentId: null }] } as Partial<Eingabe>)),
-    ).rejects.toThrow("Eine Fläche gibt es nur an einem Privatanteil in den Positionen.");
-  });
-
   it("lehnt eine Fläche ab, zu der der Betrag nicht passt", async () => {
     await reset("SKR03");
     const { id } = await documents.uploadDocument(actor, { bytes: datei(), filename: "falsch.jpg" });
@@ -163,12 +156,14 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche (Postgres)", () => 
       documents.updateDocument(
         actor,
         id,
-        eingabe({
-          positions: [
-            { ...miete, net: 31_125 },
-            { ...entnahme, net: 83_875 },
-          ],
-        } as Partial<Eingabe>),
+        mitKontierung(
+          eingabe({
+            positions: [
+              { ...miete, net: 31_125 },
+              { ...entnahme, net: 83_875 },
+            ],
+          } as Partial<Eingabe>),
+        ),
       ),
     ).rejects.toThrow("Position 2: Der Privatanteil passt nicht zur Fläche, laut Fläche sind 81,63 % privat");
   });
@@ -194,7 +189,7 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche (Postgres)", () => 
     await reset("SKR03");
     const { id } = await documents.uploadDocument(actor, { bytes: datei(), filename: "telefon.jpg" });
     await expect(
-      documents.updateDocument(actor, id, eingabe({ positions: [{ ...miete, category: "telefon" }, entnahme] } as Partial<Eingabe>)),
+      documents.updateDocument(actor, id, mitKontierung(eingabe({ positions: [{ ...miete, category: "telefon" }, entnahme] } as Partial<Eingabe>))),
     ).rejects.toThrow(
       "Position 2: Für Telefon gibt es keinen Privatanteil nach Fläche; möglich ist er nur bei Miete für Geschäftsräume und beim häuslichen Arbeitszimmer",
     );

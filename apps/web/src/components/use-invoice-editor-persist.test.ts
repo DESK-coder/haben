@@ -1,20 +1,23 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ParsedLine } from "../lib/editor-lines.ts";
 import { deliveryValues } from "./DeliveryAddressFields.tsx";
 
 // Nur die Entwürfe, wie der Editor sie speichert: Server-Funktionen und Datenbank bleiben draußen
+const { finalizeInvoiceDraft, saveInvoiceDraft } = vi.hoisted(() => ({ finalizeInvoiceDraft: vi.fn(), saveInvoiceDraft: vi.fn() }));
 vi.mock("../server/functions/invoices.ts", () => ({
-  finalizeInvoiceDraft: () => undefined,
+  finalizeInvoiceDraft,
   removeInvoiceDraft: () => undefined,
-  saveInvoiceDraft: () => undefined,
+  saveInvoiceDraft,
 }));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("../server/functions/quotes.ts", () => ({
   finalizeQuoteDraft: () => undefined,
   removeQuoteDraft: () => undefined,
   saveQuoteDraft: () => undefined,
 }));
 
-import { draftInput, quoteDraftInput } from "./use-invoice-editor-persist.ts";
+import { draftInput, quoteDraftInput, useInvoiceEditorPersist } from "./use-invoice-editor-persist.ts";
 
 const zeile = (description: string, layout: Partial<ParsedLine> = {}): ParsedLine => ({
   description,
@@ -69,5 +72,94 @@ describe("Gliederung beim Speichern im Editor (#2084)", () => {
 
   it("gibt im Angebot die Überschrift einer unvollständigen Position an die nächste ihres Abschnitts", () => {
     expect(gliederung(quoteDraftInput(editor(parsed, "angebot")).lines)).toEqual(erwartet);
+  });
+});
+
+/** Laufender Anhang, den der Test beendet */
+function spaeter() {
+  const beenden: ((gelungen: boolean) => void)[] = [];
+  const promise = new Promise<boolean>((resolve) => beenden.push(resolve));
+  return {
+    promise,
+    resolve: (gelungen: boolean) =>
+      beenden.forEach((fertig) => {
+        fertig(gelungen);
+      }),
+  };
+}
+
+/** Gespeicherter Entwurf „r1“, geladen mit Stand „geladen“; `fertig` wartet auf die Arbeit, die der Klick anstieß */
+function useOffen(over: { dirty?: boolean; anhang?: Promise<boolean> } = {}) {
+  const arbeiten: Promise<unknown>[] = [];
+  const stand = { current: "geladen" as string | null };
+  const setNotice = vi.fn();
+  const persist = useInvoiceEditorPersist({
+    ...(editor([zeile("Beratung")], "rechnung") as object),
+    id: "r1",
+    initialId: "r1",
+    dirty: over.dirty ?? false,
+    pruefe: () => true,
+    reload: vi.fn(),
+    setDirty: vi.fn(),
+    setNotice,
+    shownVersion: stand,
+    anhangLaeuft: { current: over.anhang ?? null },
+    run: (work: () => Promise<unknown>) => arbeiten.push(work()),
+  } as never);
+  return { persist, stand, setNotice, fertig: () => Promise.all(arbeiten) };
+}
+
+describe("Festschreiben mit dem Stand, den der Editor zeigt (draft-version.ts)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    saveInvoiceDraft.mockResolvedValue({ id: "r1", version: "gespeichert" });
+    finalizeInvoiceDraft.mockResolvedValue({ status: "final", id: "r1" });
+  });
+
+  it("unverändert: ohne Speichern, mit dem geladenen Stand", async () => {
+    const { persist, fertig } = useOffen();
+    persist.finalizeNow();
+    await fertig();
+    expect(saveInvoiceDraft).not.toHaveBeenCalled();
+    expect(finalizeInvoiceDraft).toHaveBeenCalledWith({ data: { id: "r1", version: "geladen", bestaetigt: undefined } });
+  });
+
+  it("geändert: speichert auf dem gezeigten Stand und schreibt den gespeicherten fest", async () => {
+    const { persist, fertig } = useOffen({ dirty: true });
+    persist.finalizeNow();
+    await fertig();
+    expect(saveInvoiceDraft).toHaveBeenCalledWith({ data: expect.objectContaining({ id: "r1", basis: "geladen" }) });
+    expect(finalizeInvoiceDraft).toHaveBeenCalledWith({ data: { id: "r1", version: "gespeichert", bestaetigt: undefined } });
+  });
+
+  it("wartet auf einen laufenden Anhang und nimmt dessen Stand", async () => {
+    const upload = spaeter();
+    const { persist, stand, fertig } = useOffen({ anhang: upload.promise });
+    persist.finalizeNow();
+    await Promise.resolve();
+    expect(finalizeInvoiceDraft).not.toHaveBeenCalled();
+    stand.current = "mit Anhang";
+    upload.resolve(true);
+    await fertig();
+    expect(finalizeInvoiceDraft).toHaveBeenCalledWith({ data: { id: "r1", version: "mit Anhang", bestaetigt: undefined } });
+  });
+
+  it("gescheiterter Anhang: nichts wird festgeschrieben, die Person erfährt es", async () => {
+    const { persist, setNotice, fertig } = useOffen({ anhang: Promise.resolve(false) });
+    persist.finalizeNow();
+    await fertig();
+    expect(finalizeInvoiceDraft).not.toHaveBeenCalled();
+    expect(setNotice).toHaveBeenCalledWith(expect.objectContaining({ tone: "danger", text: expect.stringContaining("Anhängen") }));
+  });
+
+  it("Speichern wartet auf einen laufenden Anhang", async () => {
+    const upload = spaeter();
+    const { persist, fertig } = useOffen({ dirty: true, anhang: upload.promise });
+    persist.onSave({ preventDefault: () => undefined } as never);
+    await Promise.resolve();
+    expect(saveInvoiceDraft).not.toHaveBeenCalled();
+    upload.resolve(true);
+    await fertig();
+    expect(saveInvoiceDraft).toHaveBeenCalledOnce();
   });
 });

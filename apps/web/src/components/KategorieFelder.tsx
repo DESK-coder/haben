@@ -2,6 +2,7 @@ import {
   AUFLADUNG,
   formatEuro,
   istNichtSteuerbareDirekteinnahme,
+  kalenderjahr,
   kategorieAnteil,
   kategorieArt,
   kategorieFehler,
@@ -10,7 +11,9 @@ import {
   type KategorieAngabe,
 } from "@haben/core";
 import { Link } from "@tanstack/react-router";
-import { useId } from "react";
+import { useId, useState } from "react";
+import { DatumFeld } from "./DatumFeld.tsx";
+import { Icon } from "./Icon.tsx";
 import { Field } from "./Field.tsx";
 import { CategoryCombobox } from "./CategoryCombobox.tsx";
 import { EigenesKontoWahl, passendesKonto, type OwnAccountChoice } from "./EigenesKontoWahl.tsx";
@@ -51,6 +54,8 @@ export interface KategorieOptionen {
   kleinunternehmer: boolean;
   /** Eigene Aufwandskonten der Firma (#270); fehlt die Liste, bleibt es beim Konto der Kategorie */
   ownAccounts?: OwnAccountChoice[];
+  gemeldeteMonate?: readonly string[];
+  gemeldeteUstJahre?: readonly number[];
 }
 
 /**
@@ -88,17 +93,7 @@ export function kategorieAngebot({ kategorien }: KategorieOptionen): { value: st
 /** Gruppe in der Auswahl: die Einnahmen für sich, die Ausgaben in ihren Gruppen */
 const gruppeDirekt = (kategorie: string) => (kategorieArt(kategorie) === "einnahme" ? "Einnahmen" : gruppeVon(kategorie));
 
-export function KategorieFelder({
-  options,
-  value,
-  amount,
-  buchungstag,
-  befreiungFehler,
-  leistungsdatumFehler,
-  hilfsumsatzFehler,
-  vollzahlungFehler,
-  onChange,
-}: {
+interface KategorieFelderProps {
   options: KategorieOptionen;
   value: KategorieWahl;
   /** Betrag mit Vorzeichen wie auf dem Konto, für die Aufteilung in Netto und Steuer; null ohne gültigen Betrag */
@@ -109,8 +104,10 @@ export function KategorieFelder({
   hilfsumsatzFehler?: string;
   vollzahlungFehler?: string;
   onChange: (wahl: KategorieWahl) => void;
-}) {
-  const vollzahlungHinweisId = useId();
+}
+
+export function KategorieFelder(props: KategorieFelderProps) {
+  const { options, value, amount, onChange } = props;
   const einnahme = options.kategorien.find((k) => k.value === value.kategorie)?.art === "einnahme";
   const nichtSteuerbar = istNichtSteuerbareDirekteinnahme(value.kategorie);
   const steuerfrei = value.kategorie === "steuerfrei";
@@ -155,24 +152,7 @@ export function KategorieFelder({
           </Field>
         )}
       </div>
-      {steuerfrei && <SteuerfreieEinnahmeFelder {...{ value, buchungstag, befreiungFehler, leistungsdatumFehler, hilfsumsatzFehler, onChange }} />}
-      {steuerfrei && (
-        <div className="checkbox-hinted">
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              aria-describedby={vollzahlungHinweisId}
-              aria-invalid={vollzahlungFehler ? true : undefined}
-              checked={amount !== null && amount > 0 && value.fullPaymentAmount === amount}
-              onChange={(event) => onChange({ ...value, fullPaymentAmount: event.target.checked && amount !== null && amount > 0 ? amount : null })}
-            />
-            Mit diesem Betrag vollständig bezahlt
-          </label>
-          <span id={vollzahlungHinweisId} className={vollzahlungFehler ? "field-error" : "field-hint"}>
-            {vollzahlungFehler ?? "An- und Teilzahlungen erfasst du über die Rechnung."}
-          </span>
-        </div>
-      )}
+      {steuerfrei && <SteuerfreieEinnahmeFelder {...props} />}
       {!einnahme && (
         <EigenesKontoWahl
           accounts={options.ownAccounts ?? []}
@@ -203,16 +183,24 @@ export function KategorieFelder({
   );
 }
 
-function SteuerfreieEinnahmeFelder({
-  value,
-  buchungstag,
-  befreiungFehler,
-  leistungsdatumFehler,
-  hilfsumsatzFehler,
-  onChange,
-}: Pick<Parameters<typeof KategorieFelder>[0], "value" | "buchungstag" | "befreiungFehler" | "leistungsdatumFehler" | "hilfsumsatzFehler" | "onChange">) {
+function LeistungszeitraumHinweis({ tag, options }: { tag: string; options: KategorieOptionen }) {
+  const monat = options.gemeldeteMonate?.includes(tag.slice(0, 7));
+  const jahr = options.gemeldeteUstJahre?.includes(kalenderjahr(tag));
+  if (!monat && !jahr) return null;
+  const meldung = monat && jahr ? "Voranmeldung und Jahreserklärung sind" : monat ? "Die Voranmeldung ist" : "Die Jahreserklärung ist";
+  return (
+    <div className="banner" role="status">
+      <Icon name="alert" />
+      <span>{meldung} für den Leistungszeitraum schon abgegeben. Prüfe, ob du eine Berichtigung einreichen musst.</span>
+    </div>
+  );
+}
+
+function SteuerfreieEinnahmeFelder(props: KategorieFelderProps) {
+  const { options, value, buchungstag, befreiungFehler, leistungsdatumFehler, hilfsumsatzFehler, onChange } = props;
   const provision = value.exemption ?? { number: "", letter: null };
   const brauchtHilfsumsatz = section4NeedsAncillary(provision);
+  const [datumUngueltig, setDatumUngueltig] = useState(false);
   return (
     <>
       <div className="form-row cols-2">
@@ -243,13 +231,13 @@ function SteuerfreieEinnahmeFelder({
       <div className="form-row cols-2">
         <Field label="Leistungsdatum" error={leistungsdatumFehler}>
           {(control) => (
-            <input
+            <DatumFeld
               {...control}
-              type="date"
               max={buchungstag}
               value={value.serviceDate ?? ""}
               required
-              onChange={(event) => onChange({ ...value, serviceDate: event.target.value || null })}
+              onChange={(tag) => onChange({ ...value, serviceDate: tag || null })}
+              onUngueltig={setDatumUngueltig}
             />
           )}
         </Field>
@@ -270,7 +258,30 @@ function SteuerfreieEinnahmeFelder({
           </Field>
         )}
       </div>
+      {value.serviceDate && !datumUngueltig && <LeistungszeitraumHinweis tag={value.serviceDate} options={options} />}
+      <Vollzahlung {...props} />
     </>
+  );
+}
+
+function Vollzahlung({ amount, value, onChange, vollzahlungFehler }: KategorieFelderProps) {
+  const vollzahlungHinweisId = useId();
+  return (
+    <div className="checkbox-hinted">
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          aria-describedby={vollzahlungHinweisId}
+          aria-invalid={vollzahlungFehler ? true : undefined}
+          checked={amount !== null && amount > 0 && value.fullPaymentAmount === amount}
+          onChange={(event) => onChange({ ...value, fullPaymentAmount: event.target.checked && amount !== null && amount > 0 ? amount : null })}
+        />
+        Mit diesem Betrag vollständig bezahlt
+      </label>
+      <span id={vollzahlungHinweisId} className={vollzahlungFehler ? "field-error" : "field-hint"}>
+        {vollzahlungFehler ?? "An- und Teilzahlungen erfasst du über die Rechnung."}
+      </span>
+    </div>
   );
 }
 

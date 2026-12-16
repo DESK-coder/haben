@@ -3,6 +3,7 @@ import { girocodeSvg } from "@haben/dokumente";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * GiroCode zum Überweisen an einem offenen Beleg (#1967): dieselben Angaben wie in der SEPA-Datei der Sammelüberweisung
@@ -88,25 +89,29 @@ describe.skipIf(!testDatabaseUrl)("GiroCode am Beleg (Postgres, #1967)", () => {
     currency?: string;
   }) {
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ++counter]), filename: `beleg-${counter}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: fields.supplierName,
-      supplierUstId: "",
-      supplierContactId: fields.contactId ?? null,
-      invoiceNumber: fields.invoiceNumber,
-      documentDate: "2026-09-10",
-      dueDate: "2026-09-24",
-      category: "buero",
-      payment: fields.payment ?? "bank",
-      note: "",
-      currency: fields.currency ?? "EUR",
-      exchangeRate: fields.currency ? "1,0812" : null,
-      // Fremdwährung: Originalbeträge, Euro rechnet Haben mit dem Kurs aus
-      amounts: [
-        fields.currency
-          ? { taxRate: 1900, net: 0, tax: 0, originalNet: fields.net, originalTax: Math.round(fields.net * 0.19) }
-          : { taxRate: 1900, net: fields.net, tax: Math.round(fields.net * 0.19) },
-      ],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: fields.supplierName,
+        supplierUstId: "",
+        supplierContactId: fields.contactId ?? null,
+        invoiceNumber: fields.invoiceNumber,
+        documentDate: "2026-09-10",
+        dueDate: "2026-09-24",
+        category: "buero",
+        payment: fields.payment ?? "bank",
+        note: "",
+        currency: fields.currency ?? "EUR",
+        exchangeRate: fields.currency ? "1,0812" : null,
+        // Fremdwährung: Originalbeträge, Euro rechnet Haben mit dem Kurs aus
+        amounts: [
+          fields.currency
+            ? { taxRate: 1900, net: 0, tax: 0, originalNet: fields.net, originalTax: Math.round(fields.net * 0.19) }
+            : { taxRate: 1900, net: fields.net, tax: Math.round(fields.net * 0.19) },
+        ],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }
@@ -139,20 +144,24 @@ describe.skipIf(!testDatabaseUrl)("GiroCode am Beleg (Postgres, #1967)", () => {
   /** E-Rechnung vom 15.09. über 215,63 € mit Skonto (2 % in 7, 1 % in 14 Tagen), IBAN der E-Rechnung bestätigt */
   async function eRechnungMitSkonto(invoiceNumber = "RE-2026/0815") {
     const { id } = await documents.uploadDocument(actor, { bytes: einvoice(), filename: "RE-2026-0815.xml" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Netzwerk Hosting GmbH",
-      supplierUstId: "DE987654328",
-      invoiceNumber,
-      documentDate: "2026-09-15",
-      dueDate: "2026-09-29",
-      category: "software",
-      payment: "bank",
-      note: "",
-      amounts: [
-        { taxRate: 1900, net: 15_432, tax: 2_932 },
-        { taxRate: 700, net: 2_990, tax: 209 },
-      ],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Netzwerk Hosting GmbH",
+        supplierUstId: "DE987654328",
+        invoiceNumber,
+        documentDate: "2026-09-15",
+        dueDate: "2026-09-29",
+        category: "software",
+        payment: "bank",
+        note: "",
+        amounts: [
+          { taxRate: 1900, net: 15_432, tax: 2_932 },
+          { taxRate: 700, net: 2_990, tax: 209 },
+        ],
+      }),
+    );
     await documents.bookDocument(actor, id);
     await bank.decideDocumentIban(actor, id, { wahl: "e-rechnung", kontaktIban: null, rechnungsIban: SUPPLIER_IBAN });
     return id;
@@ -229,18 +238,22 @@ describe.skipIf(!testDatabaseUrl)("GiroCode am Beleg (Postgres, #1967)", () => {
   it("Link zum Kontakt nur, wenn der Kontakt das Problem behebt, nicht bei offener IBAN-Entscheidung (#410)", async () => {
     const netzwerk = await supplier("Netzwerk Hosting GmbH", OTHER_IBAN);
     const { id } = await documents.uploadDocument(actor, { bytes: einvoice(), filename: "RE-2026-0815.xml" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Netzwerk Hosting GmbH",
-      supplierUstId: "DE987654328",
-      supplierContactId: netzwerk.id,
-      invoiceNumber: "RE-2026/0815",
-      documentDate: "2026-09-15",
-      dueDate: "2026-09-29",
-      category: "software",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 18_120, tax: 3_443 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Netzwerk Hosting GmbH",
+        supplierUstId: "DE987654328",
+        supplierContactId: netzwerk.id,
+        invoiceNumber: "RE-2026/0815",
+        documentDate: "2026-09-15",
+        dueDate: "2026-09-29",
+        category: "software",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 18_120, tax: 3_443 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     expect(await bank.belegGirocode(id, "2026-09-16")).toMatchObject({
       iban: null,
@@ -255,17 +268,21 @@ describe.skipIf(!testDatabaseUrl)("GiroCode am Beleg (Postgres, #1967)", () => {
       bytes: new Uint8Array([...einvoice(), ...new TextEncoder().encode("<!-- zweite -->")]),
       filename: "RE-2026-0816.xml",
     });
-    await documents.updateDocument(actor, unbestätigt, {
-      supplierName: "Netzwerk Hosting GmbH",
-      supplierUstId: "DE987654328",
-      invoiceNumber: "RE-2026/0816",
-      documentDate: "2026-09-15",
-      dueDate: "2026-09-29",
-      category: "software",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 18_120, tax: 3_443 }],
-    });
+    await documents.updateDocument(
+      actor,
+      unbestätigt,
+      mitKontierung({
+        supplierName: "Netzwerk Hosting GmbH",
+        supplierUstId: "DE987654328",
+        invoiceNumber: "RE-2026/0816",
+        documentDate: "2026-09-15",
+        dueDate: "2026-09-29",
+        category: "software",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 18_120, tax: 3_443 }],
+      }),
+    );
     await documents.bookDocument(actor, unbestätigt);
     expect(await bank.belegGirocode(unbestätigt, "2026-09-16")).toMatchObject({
       iban: null,
@@ -277,17 +294,21 @@ describe.skipIf(!testDatabaseUrl)("GiroCode am Beleg (Postgres, #1967)", () => {
     const falsch = "DE00120300000000202051";
     const xml = new TextDecoder().decode(einvoice()).replace("DE02 1203 0000 0000 2020 51", falsch);
     const { id: ungültig } = await documents.uploadDocument(actor, { bytes: new TextEncoder().encode(xml), filename: "RE-2026-0817.xml" });
-    await documents.updateDocument(actor, ungültig, {
-      supplierName: "Netzwerk Hosting GmbH",
-      supplierUstId: "DE987654328",
-      invoiceNumber: "RE-2026/0817",
-      documentDate: "2026-09-15",
-      dueDate: "2026-09-29",
-      category: "software",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 18_120, tax: 3_443 }],
-    });
+    await documents.updateDocument(
+      actor,
+      ungültig,
+      mitKontierung({
+        supplierName: "Netzwerk Hosting GmbH",
+        supplierUstId: "DE987654328",
+        invoiceNumber: "RE-2026/0817",
+        documentDate: "2026-09-15",
+        dueDate: "2026-09-29",
+        category: "software",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 18_120, tax: 3_443 }],
+      }),
+    );
     await documents.bookDocument(actor, ungültig);
     await bank.decideDocumentIban(actor, ungültig, { wahl: "e-rechnung", kontaktIban: null, rechnungsIban: falsch });
     expect(await bank.belegGirocode(ungültig, "2026-09-16")).toMatchObject({

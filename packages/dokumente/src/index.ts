@@ -50,6 +50,7 @@ export {
 export { buildSteuerbescheinigungPdf, steuerbescheinigungPdfData, type SteuerbescheinigungDocument } from "./steuerbescheinigung.ts";
 export { buildLohnabrechnungPdf, lohnabrechnungPdfData, type LohnabrechnungDocument } from "./lohnabrechnung.ts";
 export { buildLohnkontoPdf, lohnkontoPdfData, type LohnkontoDocument } from "./lohnkonto.ts";
+export { arbeitszimmerAufstellungPdfData, buildArbeitszimmerAufstellungPdf } from "./arbeitszimmer-aufstellung.ts";
 export { buildBwaPdf, bwaPdfData } from "./bwa.ts";
 export { buildLstbAusdruckPdf, lstbAusdruckPdfData, type LstbAusdruckDocument } from "./lohnsteuerbescheinigung.ts";
 export { buildDunningDraftPdf, buildDunningPdf, dunningDraftPdfData, dunningPdfData, type DunningDocument } from "./dunning.ts";

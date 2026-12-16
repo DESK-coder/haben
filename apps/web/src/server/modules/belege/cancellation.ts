@@ -330,6 +330,8 @@ export async function reenterDocument(actor: string, id: string): Promise<string
           teilleistungen13b: d.teilleistungen13b,
           // Dieselben Beträge und Daten: Die Bestätigung § 24 gilt weiter (#696)
           averageTaxRateApplies: d.averageTaxRateApplies,
+          // Die Neuerfassung bleibt eine Abrechnung; ohne den Merker buchte sie die Kostensumme statt der Differenz
+          abrechnung: d.abrechnung,
           replacesDocumentId: id,
         })
         .returning({ id: schema.documents.id });

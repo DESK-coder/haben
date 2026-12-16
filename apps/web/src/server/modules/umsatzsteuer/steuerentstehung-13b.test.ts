@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * § 13b als Leistungsempfänger im Monat, in dem die Steuer entsteht (#2137): EU-Leistung mit Ablauf des Monats der
@@ -53,25 +54,29 @@ describe.skipIf(!testDatabaseUrl)("§ 13b im Monat der Entstehung (#2137)", () =
     lauf++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 94, lauf % 251, Math.floor(lauf / 251)]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `rc-${lauf}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: input.rc === "eu" ? "Beispiel Cloud Ltd." : "Example Hosting Inc.",
-      supplierUstId: input.rc === "ig_erwerb" ? "ATU12345675" : "",
-      invoiceNumber: `RC-${lauf}`,
-      documentDate: input.datum,
-      dueDate: null,
-      serviceFrom: input.von === undefined ? "2026-10-01" : input.von,
-      serviceTo: input.bis === undefined ? "2026-10-31" : input.bis,
-      category: input.rc === "ig_erwerb" ? "wareneinkauf" : "software",
-      privateShare: input.privatanteil ?? 0,
-      payment: input.payment ?? "bank",
-      note: "",
-      reverseCharge: input.rc,
-      vorsteuerAnteil: input.vorsteuerAnteil ?? null,
-      currency: "EUR",
-      exchangeRate: null,
-      // Die Steuer nach § 13b rechnet Haben beim Speichern selbst aus Netto und Satz
-      amounts: [{ taxRate: 1900, net: input.netto ?? 100_000, tax: 0 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: input.rc === "eu" ? "Beispiel Cloud Ltd." : "Example Hosting Inc.",
+        supplierUstId: input.rc === "ig_erwerb" ? "ATU12345675" : "",
+        invoiceNumber: `RC-${lauf}`,
+        documentDate: input.datum,
+        dueDate: null,
+        serviceFrom: input.von === undefined ? "2026-10-01" : input.von,
+        serviceTo: input.bis === undefined ? "2026-10-31" : input.bis,
+        category: input.rc === "ig_erwerb" ? "wareneinkauf" : "software",
+        privateShare: input.privatanteil ?? 0,
+        payment: input.payment ?? "bank",
+        note: "",
+        reverseCharge: input.rc,
+        vorsteuerAnteil: input.vorsteuerAnteil ?? null,
+        currency: "EUR",
+        exchangeRate: null,
+        // Die Steuer nach § 13b rechnet Haben beim Speichern selbst aus Netto und Satz
+        amounts: [{ taxRate: 1900, net: input.netto ?? 100_000, tax: 0 }],
+      }),
+    );
     if (input.buchen !== false) await documents.bookDocument(actor, id);
     return id;
   }

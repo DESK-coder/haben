@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 function dkbCsv(rows: string[][]) {
   const header = `"Girokonto";"DE12 1203 0000 1234 5678 90"\n""\n`;
@@ -65,20 +66,24 @@ describe.skipIf(!testDatabaseUrl)("Vorsteuer aus Gutschriften erst mit der Ersta
   ) {
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ++lauf, 16, 74, 70]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `beleg-${lauf}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Musterlieferant GmbH",
-      supplierUstId: "",
-      invoiceNumber: `GUT-${lauf}`,
-      documentDate: date,
-      dueDate: null,
-      category: "telefon",
-      payment: extra.payment ?? "bank",
-      note: "",
-      // Eine Gutschrift über die Bank trägt die Angabe „erstattet bereits Bezahltes“; nur dann parkt Haben die Vorsteuer
-      erstattetBezahltes: extra.erstattetBezahltes ?? (amounts.some((a) => a.net < 0) && (extra.payment ?? "bank") === "bank"),
-      ...(extra.currency ? { currency: extra.currency, exchangeRate: extra.exchangeRate } : {}),
-      amounts,
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Musterlieferant GmbH",
+        supplierUstId: "",
+        invoiceNumber: `GUT-${lauf}`,
+        documentDate: date,
+        dueDate: null,
+        category: "telefon",
+        payment: extra.payment ?? "bank",
+        note: "",
+        // Eine Gutschrift über die Bank trägt die Angabe „erstattet bereits Bezahltes“; nur dann parkt Haben die Vorsteuer
+        erstattetBezahltes: extra.erstattetBezahltes ?? (amounts.some((a) => a.net < 0) && (extra.payment ?? "bank") === "bank"),
+        ...(extra.currency ? { currency: extra.currency, exchangeRate: extra.exchangeRate } : {}),
+        amounts,
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }
@@ -223,17 +228,21 @@ describe.skipIf(!testDatabaseUrl)("Vorsteuer aus Gutschriften erst mit der Ersta
     // Die Kennung setzt der Umzug vor dem Buchen; danach sperrt der GoBD-Trigger die Zeile.
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ++lauf, 16, 74, 70]);
     const { id: umzug } = await documents.uploadDocument(actor, { bytes, filename: `umzug-${lauf}.jpg` });
-    await documents.updateDocument(actor, umzug, {
-      supplierName: "Musterlieferant GmbH",
-      supplierUstId: "",
-      invoiceNumber: `GUT-${lauf}`,
-      documentDate: "2026-02-16",
-      dueDate: null,
-      category: "telefon",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: -36_938, tax: -7_018 }],
-    });
+    await documents.updateDocument(
+      actor,
+      umzug,
+      mitKontierung({
+        supplierName: "Musterlieferant GmbH",
+        supplierUstId: "",
+        invoiceNumber: `GUT-${lauf}`,
+        documentDate: "2026-02-16",
+        dueDate: null,
+        category: "telefon",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: -36_938, tax: -7_018 }],
+      }),
+    );
     // Der Umzug legt Import und Voucher an; documents.lexoffice_voucher_id zeigt per Fremdschlüssel darauf.
     await sql`insert into lexoffice_imports (id, progress) values (${"22222222-2222-4222-8222-222222222222"}, ${"{}"}::jsonb)
       on conflict (id) do nothing`;

@@ -220,7 +220,7 @@ describe.skipIf(!testDatabaseUrl)("Gesellschafterprotokoll (Postgres)", () => {
     await sql.begin(async (tx) => {
       await tamper(tx, () => tx`update journal_lines set debit=debit+1 where debit>0`);
     });
-    await expect(mod.erstelleBeschluss("test-user", eingabe, heute)).rejects.toThrow(/weichen/);
+    await expect(mod.erstelleBeschluss("test-user", eingabe, heute)).rejects.toThrow(/Jahresabschluss nicht bestätigen/);
   });
   it("lehnt die Unterschrift zu überholten Vorträgen aus einem noch offenen Vorjahr ab", async () => {
     await setup("SKR03", "ist", "gmbh", 2024);

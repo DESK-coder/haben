@@ -147,6 +147,20 @@ describe.skipIf(!testDatabaseUrl)("PDF und XML nur anhängbarer Tabellen gegen d
     ]);
   });
 
+  it("meldet den unlesbaren ersten Eintrag nur einmal, auch beim Abgleich des PDF (#2135)", async () => {
+    await rolledBack(sql, async (tx) => {
+      const id = crypto.randomUUID();
+      const [erster] = await tx`insert into audit_log (actor, table_name, row_id, action, new_value)
+        values ('test', 'order_confirmations', ${id}, 'INSERT', jsonb_build_object('id', ${id}::uuid, 'issue_date', 'kaputt')) returning seq`;
+      await tx`insert into order_confirmations (id, number, number_year, number_counter, issue_date, document, pdf)
+        values (${id}, 'AB-2026-777', 2026, 777, '2026-04-03', '{}', ${pdf})`;
+      await tx`set constraints all immediate`;
+      expect(await problems(tx)).toEqual([
+        { art: "siegel", tabelle: "order_confirmations", zeile: null, seq: erster!.seq, befund: "Eintrag im Audit-Log nicht lesbar" },
+      ]);
+    });
+  });
+
   // Seit #2835 liegt das PDF neuer Zeilen im Dokumentenspeicher: Die Zeile trägt pdf_sha256, die Spalte pdf bleibt leer.
   // Der Eintrag im Audit-Log nennt beides; wer den Verweis umbiegt oder nachträglich ein PDF in die Spalte legt (das die
   // Lesefunktion der Datei vorzöge), fällt im Abgleich auf.

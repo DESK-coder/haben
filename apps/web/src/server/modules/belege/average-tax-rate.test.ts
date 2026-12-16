@@ -2,6 +2,7 @@ import type { ExpenseCategory } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Eigener Steuersatz am Eingangsbeleg (#696): der Durchschnittssatz eines Land- oder Forstwirts nach § 24 UStG
@@ -65,22 +66,26 @@ describe.skipIf(!testDatabaseUrl)("Durchschnittssatz § 24 UStG am Eingangsbeleg
     run++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 96, run % 251, Math.floor(run / 251)]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `hofladen-${run}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Hofladen Kramer",
-      supplierUstId: "",
-      invoiceNumber: `2026/${run}`,
-      documentDate: input.date ?? "2026-09-15",
-      dueDate: null,
-      serviceFrom: input.from ?? null,
-      serviceTo: input.to ?? null,
-      category: input.category ?? "wareneinkauf",
-      payment: "bank",
-      note: "",
-      reverseCharge: input.reverseCharge ?? null,
-      currency: input.currency ?? "EUR",
-      averageTaxRateApplies: input.averageTaxRateApplies ?? false,
-      amounts: input.amounts,
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Hofladen Kramer",
+        supplierUstId: "",
+        invoiceNumber: `2026/${run}`,
+        documentDate: input.date ?? "2026-09-15",
+        dueDate: null,
+        serviceFrom: input.from ?? null,
+        serviceTo: input.to ?? null,
+        category: input.category ?? "wareneinkauf",
+        payment: "bank",
+        note: "",
+        reverseCharge: input.reverseCharge ?? null,
+        currency: input.currency ?? "EUR",
+        averageTaxRateApplies: input.averageTaxRateApplies ?? false,
+        amounts: input.amounts,
+      }),
+    );
     return id;
   }
 
@@ -282,15 +287,19 @@ describe.skipIf(!testDatabaseUrl)("Durchschnittssatz § 24 UStG am Eingangsbeleg
       reverseCharge: null,
       currency: "EUR",
     };
-    await documents.updateDocument(actor, id, { ...base, averageTaxRateApplies: true, amounts: [{ taxRate: 2000, net: 10_000, tax: 2_000 }] });
+    await documents.updateDocument(actor, id, mitKontierung({ ...base, averageTaxRateApplies: true, amounts: [{ taxRate: 2000, net: 10_000, tax: 2_000 }] }));
     expect(await confirmed()).toBe(false);
     await expect(documents.bookDocument(actor, id)).rejects.toThrow(/Bestätige den Durchschnittssatz/);
-    await documents.updateDocument(actor, id, {
-      ...base,
-      averageTaxRateApplies: true,
-      averageTaxRate: 2000,
-      amounts: [{ taxRate: 2000, net: 10_000, tax: 2_000 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        ...base,
+        averageTaxRateApplies: true,
+        averageTaxRate: 2000,
+        amounts: [{ taxRate: 2000, net: 10_000, tax: 2_000 }],
+      }),
+    );
     expect(await confirmed()).toBe(true);
   }, 60_000);
 

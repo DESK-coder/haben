@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  istForderungskonto,
+  istOffenerPostenKonto,
+  istPersonenkonto,
   naechstesPersonenkonto,
   PERSONENKONTO_BEREICH,
   parsePersonenkonto,
   personenkontenBetroffen,
   personenkontenIm,
   personenkontoProblem,
+  personenkontoRolle,
 } from "./personenkonten.ts";
+import { ACCOUNTS } from "./posting.ts";
 
 describe("DATEV-Personenkonten am Kontakt", () => {
   it("hat die Bereiche nach DATEV-Kontenrahmen SKR03 und SKR04 2026 bei vierstelligen Sachkonten", () => {
@@ -34,6 +39,23 @@ describe("DATEV-Personenkonten am Kontakt", () => {
     expect(parsePersonenkonto("debitor", "D-10042")).toEqual({ ok: false, error: "Debitor: „D-10042“ ist keine Nummer" });
     expect(parsePersonenkonto("debitor", "1004")).toEqual({ ok: false, error: "Debitor: 10000 bis 69999 (fünfstellig, nach DATEV-Kontenrahmen)" });
     expect(parsePersonenkonto("kreditor", "100000")).toMatchObject({ ok: false });
+  });
+});
+
+describe("Personenkonten im Journal (#2777)", () => {
+  it("erkennt fünfstellige Debitoren und Kreditoren, keine Sachkonten und keine anderen Längen", () => {
+    for (const konto of ["10000", "10001", "69999", "70000", "70001", "99999"]) expect(istPersonenkonto(konto), konto).toBe(true);
+    for (const konto of ["1200", "3300", "9999", "09999", "100000", "7000a", ""]) expect(istPersonenkonto(konto), konto).toBe(false);
+    expect(["10000", "69999", "70000", "99999", "1400"].map(personenkontoRolle)).toEqual(["debitor", "debitor", "kreditor", "kreditor", null]);
+  });
+
+  it.each(["SKR03", "SKR04"] as const)("%s: offene Posten stehen auf den Sammelkonten oder auf Personenkonten", (kr) => {
+    const a = ACCOUNTS[kr];
+    for (const konto of [a.forderungen, a.verbindlichkeiten, "10001", "70001"]) expect(istOffenerPostenKonto(kr, konto), konto).toBe(true);
+    for (const konto of [a.bank, a.kasse, a.erloese[1900], a.ust[1900]]) expect(istOffenerPostenKonto(kr, konto), konto).toBe(false);
+    // Forderungen sind nur die Kundenseite
+    for (const konto of [a.forderungen, "10000", "69999"]) expect(istForderungskonto(kr, konto), konto).toBe(true);
+    for (const konto of [a.verbindlichkeiten, "70000", "99999", a.bank]) expect(istForderungskonto(kr, konto), konto).toBe(false);
   });
 });
 

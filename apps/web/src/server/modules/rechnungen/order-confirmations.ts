@@ -1,4 +1,5 @@
 import { computeInvoice, documentDiscountProblem, formatEuro, lineAmount, lineDiscountProblem, outgoingTaxIssues, treatmentIssues, UNITS } from "@haben/core";
+import { land } from "../../../lib/land.ts";
 import { buildNumberedConfirmationPdf, type NumberedConfirmationDocument } from "@haben/dokumente";
 import { and, asc, count, desc, eq, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -84,16 +85,20 @@ async function directContent(tx: Tx, company: Company, standard: { kopf: string;
     taxTreatment: input.taxTreatment ?? (company.kleinunternehmer ? "kleinunternehmer" : "regulaer"),
   });
   const issues = [
-    ...outgoingTaxIssues(taxTreatment, taxDetails, company.kleinunternehmer),
-    ...treatmentIssues(taxTreatment, {
-      rates: input.lines.map((line) => line.taxRate),
-      sellerUstId: company.ustId,
-      buyerUstId: contact.ustId,
-      buyerCountry: contact.land,
-      buyerPostalCode: contact.plz,
-      foreignPlace: taxDetails?.foreignPlace,
-      exemptionReason,
-    }),
+    ...outgoingTaxIssues(taxTreatment, taxDetails, company.kleinunternehmer, land.inland),
+    ...treatmentIssues(
+      taxTreatment,
+      {
+        rates: input.lines.map((line) => line.taxRate),
+        sellerUstId: company.ustId,
+        buyerUstId: contact.ustId,
+        buyerCountry: contact.land,
+        buyerPostalCode: contact.plz,
+        foreignPlace: taxDetails?.foreignPlace,
+        exemptionReason,
+      },
+      land.inland,
+    ),
   ];
   if (issues.length > 0) throw new OrderConfirmationError(issues.join(" · "));
   const priceMode = effectivePriceMode({ ...input, taxTreatment });

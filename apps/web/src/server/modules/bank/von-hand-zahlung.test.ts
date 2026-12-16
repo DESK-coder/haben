@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * „Zahlung von Hand eintragen“ an Rechnung und Beleg (#1867, Schritt 2): vorbelegt aus dem offenen Posten, eingetragen und
@@ -85,17 +86,21 @@ describe.skipIf(!testDatabaseUrl)("Zahlung von Hand an Rechnung und Beleg (Postg
     // Je Beleg eigene Bytes: Dieselbe Datei ergäbe denselben Beleg
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ++datei]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `software-${datei}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Werkzeugkiste GmbH",
-      supplierUstId: "",
-      invoiceNumber: "WK-17",
-      documentDate: "2026-09-27",
-      dueDate: null,
-      category: "buero",
-      payment,
-      note: "",
-      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Werkzeugkiste GmbH",
+        supplierUstId: "",
+        invoiceNumber: "WK-17",
+        documentDate: "2026-09-27",
+        dueDate: null,
+        category: "buero",
+        payment,
+        note: "",
+        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      }),
+    );
     if (buchen) await documents.bookDocument(actor, id);
     return id;
   }
@@ -176,19 +181,23 @@ describe.skipIf(!testDatabaseUrl)("Zahlung von Hand an Rechnung und Beleg (Postg
     // Fremdwährung mit deutscher Umsatzsteuer geht nur bei Soll
     await firma("SKR03", "soll");
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0xaa]), filename: "usd.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Cloud Inc.",
-      supplierUstId: "",
-      invoiceNumber: "INV-9",
-      documentDate: "2026-09-27",
-      dueDate: null,
-      category: "buero",
-      payment: "bank",
-      note: "",
-      currency: "USD",
-      exchangeRate: "1,0812",
-      amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 10_000, originalTax: 1_900 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Cloud Inc.",
+        supplierUstId: "",
+        invoiceNumber: "INV-9",
+        documentDate: "2026-09-27",
+        dueDate: null,
+        category: "buero",
+        payment: "bank",
+        note: "",
+        currency: "USD",
+        exchangeRate: "1,0812",
+        amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 10_000, originalTax: 1_900 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     const kunde = await contacts.createContact(actor, {
       kundennummer: "",

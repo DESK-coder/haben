@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 // § 11 Abs. 2 EStG: Ausgaben wirken im Abflussjahr; eine spätere Aufhebung hebt die ursprüngliche Zahlung exakt auf,
 // auch wenn dazwischen eine weitere Teilzahlung lag (docs/auswertungen.md, #2041).
@@ -59,18 +60,22 @@ describe.skipIf(!testDatabaseUrl)("EÜR: Beleg mit Entnahmezeile bei Aufhebung e
       filename: `review-2132-${seq}.jpg`,
     });
     // 5.001 Cent netto + 950 Cent Steuer = 5.951 Cent brutto; 30 % privat -> 3.501 Telefon + 665 Vorsteuer + 1.785 Entnahme
-    await documents.updateDocument(actor, id, {
-      supplierName: "Testlieferant",
-      supplierUstId: "",
-      invoiceNumber: `R-${seq}`,
-      documentDate: "2025-03-01",
-      dueDate: null,
-      category: "telefon",
-      note: "",
-      payment: "bank",
-      privateShare: 30,
-      amounts: [{ taxRate: 1900, net: 5_001, tax: 950 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Testlieferant",
+        supplierUstId: "",
+        invoiceNumber: `R-${seq}`,
+        documentDate: "2025-03-01",
+        dueDate: null,
+        category: "telefon",
+        note: "",
+        payment: "bank",
+        privateShare: 30,
+        amounts: [{ taxRate: 1900, net: 5_001, tax: 950 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
 
     // Rate 1 (2.975 Cent): 1.751 Telefon (mit Rest +1 Cent), 332 Vorsteuer

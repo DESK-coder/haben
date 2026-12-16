@@ -26,7 +26,7 @@ describe.skipIf(!testDatabaseUrl)("Schlüssel der KI-Auslesung (Postgres)", () =
   });
 
   beforeEach(async () => {
-    await leeren(sql)`truncate extraction_key, audit_log`;
+    await leeren(sql)`truncate extraction_key, audit_log cascade`;
   });
 
   it("speichert den Schlüssel nur verschlüsselt und protokolliert Eintragen, Ersetzen und Entfernen ohne ihn", async () => {

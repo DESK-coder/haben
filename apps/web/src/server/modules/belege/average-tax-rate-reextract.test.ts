@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 // Haken § 24 beim neuen Auslesen (#696): applyFields hält ihn nur, solange der eigene Satz derselbe bleibt (confirmationOnSave)
 const ai = vi.hoisted(() => ({ enabled: false }));
@@ -29,23 +30,27 @@ describe.skipIf(!testDatabaseUrl)("Haken § 24 beim neuen Auslesen (Postgres, #6
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY', 'soll', 'SKR03')`;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, ++seq, 41, 93]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `hof-${seq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Hofladen Kramer",
-      supplierUstId: "",
-      invoiceNumber: `H-${seq}`,
-      documentDate: "2026-09-15",
-      dueDate: null,
-      serviceFrom: null,
-      serviceTo: null,
-      category: "wareneinkauf",
-      payment: "bank",
-      note: "",
-      reverseCharge: null,
-      currency: "EUR",
-      averageTaxRateApplies: true,
-      averageTaxRate: 780,
-      amounts: [{ taxRate: 780, net: 10_000, tax: 780 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Hofladen Kramer",
+        supplierUstId: "",
+        invoiceNumber: `H-${seq}`,
+        documentDate: "2026-09-15",
+        dueDate: null,
+        serviceFrom: null,
+        serviceTo: null,
+        category: "wareneinkauf",
+        payment: "bank",
+        note: "",
+        reverseCharge: null,
+        currency: "EUR",
+        averageTaxRateApplies: true,
+        averageTaxRate: 780,
+        amounts: [{ taxRate: 780, net: 10_000, tax: 780 }],
+      }),
+    );
     return id;
   }
 

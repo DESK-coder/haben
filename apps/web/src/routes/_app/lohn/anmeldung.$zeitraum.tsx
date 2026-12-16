@@ -1,5 +1,6 @@
 import {
   BESCHAEFTIGUNGSARTEN,
+  DIRECT_BOOKINGS,
   formatEuro,
   LSTA_TURNUS_LABEL,
   lstaKey,
@@ -109,7 +110,7 @@ function LstaPage() {
               <p style={{ margin: 0 }}>Keine Kennzahlen; siehe die Hinweise oben.</p>
             )}
             <p className="small muted" style={{ margin: 0 }}>
-              Bezahlen: im <Link to="/bank">Bankabgleich</Link> mit „Lohnsteuer an das Finanzamt“; Haben schlägt das vor, wenn eine Lastschrift des Finanzamts
+              Bezahlen: im <Link to="/bank">Bankabgleich</Link> mit „{DIRECT_BOOKINGS.lohnsteuer}“; Haben schlägt das vor, wenn eine Lastschrift des Finanzamts
               genau den Gesamtbetrag (Kz 83) einer übermittelten Anmeldung hat.
             </p>
           </section>
@@ -314,13 +315,15 @@ function Senden({ data }: { data: Data }) {
           busy={action.busy}
           notice={action.notice}
           lockedHint={data.abgelaufen ? undefined : "Echt senden geht erst nach Ablauf des Zeitraums."}
-          confirmTitle={`${naechste.berichtigt ? "Berichtigte " : ""}Lohnsteuer-Anmeldung ${data.label} verbindlich senden?`}
-          confirmFacts={[
-            { label: "Steuerart", value: "Lohnsteuer-Anmeldung" },
-            { label: "Zeitraum", value: data.label },
-            ...(data.kennzahlen ? [zahllastFakt(data.kennzahlen.kz83)] : []),
-          ]}
-          confirmText={`Die ${naechste.berichtigt ? "berichtigte " : ""}Lohnsteuer-Anmeldung ${data.label} geht verbindlich an das Finanzamt.`}
+          bestaetigung={{
+            titel: `${naechste.berichtigt ? "Berichtigte " : ""}Lohnsteuer-Anmeldung ${data.label} verbindlich senden?`,
+            text: `Die ${naechste.berichtigt ? "berichtigte " : ""}Lohnsteuer-Anmeldung ${data.label} geht verbindlich an das Finanzamt.`,
+            fakten: [
+              { label: "Steuerart", value: "Lohnsteuer-Anmeldung" },
+              { label: "Zeitraum", value: data.label },
+              ...(data.kennzahlen ? [zahllastFakt(data.kennzahlen.kz83)] : []),
+            ],
+          }}
           footer="Lohnsteuer-Anmeldung (Datenart LStA) über ERiC. Das Übertragungsprotokoll wird als PDF abgelegt. Die PIN wird nicht gespeichert."
           onSubmit={onSubmit}
         />

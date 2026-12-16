@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 // Der Vermerk-Stand braucht weder Router noch Serverfunktion; beides kommt nur im Formular vor
 vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ invalidate: async () => {} }) }));
+vi.mock("../../lib/heute.ts", () => ({ useHeute: () => "2026-11-13" }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: () => async () => ({ ok: true }) }));
 vi.mock("../../server/functions/annual.ts", () => ({ fileAnnualElsewhere: () => {} }));
 
@@ -20,9 +21,7 @@ const VERMERKT: JahresvermerkStand = {
 };
 
 const render = (vermerkt: JahresvermerkStand) =>
-  renderToStaticMarkup(
-    createElement(AbgabeVermerken, { art: "ust", year: 2025, today: "2026-11-13", berechnet: 123456, vermerkt, abweichung: null, onAbweichung: () => {} }),
-  );
+  renderToStaticMarkup(createElement(AbgabeVermerken, { art: "ust", year: 2025, berechnet: 123456, vermerkt, abweichung: null, onAbweichung: () => {} }));
 
 /** Der kompakte Kopf: alles vor der Tabelle mit Begründung und Protokoll */
 const kopf = (html: string) => html.slice(0, html.indexOf("<table"));

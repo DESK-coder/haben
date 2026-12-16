@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * „Derselbe Lieferant“ in der Gegenbeleg-Liste und in settleDocuments (#274): Beide müssen denselben Begriff
@@ -46,17 +47,21 @@ describe.skipIf(!testDatabaseUrl)("Gegenbeleg-Liste und Verrechnung vergleichen 
     // Eigene Bytes je Beleg: gleiche Datei erkennt Haben als Dublette und gibt den ersten Beleg zurueck
     const bytes = new Uint8Array([...JPEG, datum.charCodeAt(9), Math.abs(netto) % 251]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `${datum}-${netto}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: lieferant,
-      supplierUstId: "",
-      invoiceNumber: `R-${datum}-${netto}`,
-      documentDate: datum,
-      dueDate: null,
-      category: "telefon",
-      payment,
-      note: "",
-      amounts: [{ taxRate: 1900, net: netto, tax: steuer }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: lieferant,
+        supplierUstId: "",
+        invoiceNumber: `R-${datum}-${netto}`,
+        documentDate: datum,
+        dueDate: null,
+        category: "telefon",
+        payment,
+        note: "",
+        amounts: [{ taxRate: 1900, net: netto, tax: steuer }],
+      }),
+    );
     if (buchen) await documents.bookDocument(actor, id);
     return id;
   }

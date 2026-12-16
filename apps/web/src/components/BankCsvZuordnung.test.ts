@@ -1,6 +1,6 @@
 import type { BankCsvMapping } from "@haben/import/bank-zuordnung";
 import { describe, expect, it } from "vitest";
-import { zuordnungNachladen } from "./bank-csv-zuordnung-start.ts";
+import { kontoNachladen, zuordnungNachladen } from "./bank-csv-zuordnung-start.ts";
 
 const RECORDS = [
   { line: 1, cells: ["Buchungstag", "Gegenpartei", "Text", "Betrag"] },
@@ -56,5 +56,21 @@ describe("zuordnungNachladen", () => {
     const danach = zuordnungNachladen(alt, RECORDS, aktualisiert, false);
     expect(danach.saved).toBe(true);
     expect(danach.mapping.columns.purpose).toBeNull();
+  });
+});
+
+describe("kontoNachladen", () => {
+  it("wählt das Konto nach, sobald die verzögert geladene Kontenliste es enthält", () => {
+    const anfang = kontoNachladen("", "konto-1", [], false);
+    expect(anfang).toBe("");
+    expect(kontoNachladen(anfang, "konto-1", [{ id: "konto-1" }], false)).toBe("konto-1");
+  });
+
+  it("überschreibt keine manuell gewählte Kontenauswahl, wenn die Liste eintrifft", () => {
+    expect(kontoNachladen("konto-2", "konto-1", [{ id: "konto-1" }, { id: "konto-2" }], true)).toBe("konto-2");
+  });
+
+  it("wartet weiter, wenn das gewählte Konto noch nicht in der Liste ist", () => {
+    expect(kontoNachladen("", "konto-1", [{ id: "konto-2" }], false)).toBe("");
   });
 });

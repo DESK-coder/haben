@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * § 13b und innergemeinschaftlicher Erwerb mit Privatanteil: Der private Teil der selbst geschuldeten Steuer ist keine
@@ -54,19 +55,23 @@ describe.skipIf(!testDatabaseUrl)("EÜR: privater Teil der selbst geschuldeten S
     docSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq % 256, Math.floor(docSeq / 256), 31]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `s${docSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Lieferant",
-      supplierUstId: reverseCharge === "drittland" ? "" : "ATU12345678",
-      invoiceNumber: `S${docSeq}`,
-      documentDate: date,
-      dueDate: null,
-      category: "edv",
-      payment: "kasse",
-      note: "",
-      amounts: [{ taxRate, net: 100_000, tax: taxRate === 1900 ? 19_000 : 7_000 }],
-      privateShare,
-      reverseCharge,
-    } as never);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Lieferant",
+        supplierUstId: reverseCharge === "drittland" ? "" : "ATU12345678",
+        invoiceNumber: `S${docSeq}`,
+        documentDate: date,
+        dueDate: null,
+        category: "edv",
+        payment: "kasse",
+        note: "",
+        amounts: [{ taxRate, net: 100_000, tax: taxRate === 1900 ? 19_000 : 7_000 }],
+        privateShare,
+        reverseCharge,
+      } as never),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

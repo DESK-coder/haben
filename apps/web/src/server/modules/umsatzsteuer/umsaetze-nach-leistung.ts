@@ -1,7 +1,17 @@
-import { isQuarter, lastMonthOfPeriod, periodRange, quarterOfMonth, type Cents, type JournalKennzahlen, type VatPeriod, type Versteuerung } from "@haben/core";
+import {
+  isQuarter,
+  kleinunternehmerAm,
+  lastMonthOfPeriod,
+  periodRange,
+  quarterOfMonth,
+  type Cents,
+  type JournalKennzahlen,
+  type VatPeriod,
+  type Versteuerung,
+} from "@haben/core";
 import type { Db, Tx } from "../../db/index.ts";
 import { leistungstag, nachLeistungBisZurRueckzahlung } from "../rechnungen/index.ts";
-import { kleinunternehmerHistory, lastDayOfMonth } from "../stammdaten/index.ts";
+import { kleinunternehmerStand, lastDayOfMonth } from "../stammdaten/index.ts";
 import { ausbuchungenNachLeistung, gehalteneMinderungen, rechnungenNachLeistung, type Rechnung, summe, type Taxes, type Zaehlt } from "./leistung-belege.ts";
 import { steuerfreiNachLeistung } from "./steuerfrei-nach-leistung.ts";
 import type { RevenueSource } from "./vat-figures.ts";
@@ -40,11 +50,18 @@ const STEUERFREI_AB = "2025-01-01";
  * blieb (`ohneVoranmeldung`: am Ende als Kleinunternehmer). Stand die Leistung in einer, etwa im Monat des Wechsels, mindert
  * sie Kz 48 wie sonst (Review #2851).
  */
-function kleinunternehmerZaehlt(regelbesteuert: boolean, ohneVoranmeldung: (leistungstag: string) => boolean): { rechnung: Zaehlt; minderung: Zaehlt } {
+function kleinunternehmerZaehlt(
+  abWechseltag: (tag: string) => boolean,
+  regelbesteuert: boolean,
+  ohneVoranmeldung: (leistungstag: string) => boolean,
+): { rechnung: Zaehlt; minderung: Zaehlt } {
   const anfangZaehlt = async (r: Rechnung, taxes: Taxes, minderung: boolean) => {
     const anfang = await taxes.original(r);
-    if (anfang.advanceType === "anzahlung" || leistungstag(anfang) < STEUERFREI_AB) return false;
-    return !(minderung && regelbesteuert && ohneVoranmeldung(leistungstag(anfang)));
+    const tag = leistungstag(anfang);
+    // Nach dem rückwirkenden Wechsel (#2842) war die Leistung ab dem Wechseltag nie nach § 19 Abs. 1 UStG
+    // steuerfrei. Rechnung und Storno bleiben dann auch in verschiedenen Monaten aus Kz 48 (Anleitung oben).
+    if (anfang.advanceType === "anzahlung" || tag < STEUERFREI_AB || abWechseltag(tag)) return false;
+    return !(minderung && regelbesteuert && ohneVoranmeldung(tag));
   };
   return {
     rechnung: (r, taxes) => anfangZaehlt(r, taxes, r.kind !== "rechnung"),
@@ -58,7 +75,11 @@ async function kleinunternehmerUmsaetze(period: VatPeriod, revenue: readonly Rev
   // Ohne Rechnung, dazu entnommene Anlagen, die beim Kauf zum Vorsteuerabzug berechtigt haben (#1970)
   const ohneRechnung = revenue.filter((r) => (r.type === "kasse" || r.type === "direkt" || r.type === "entnahme") && r.treatment === "kleinunternehmer");
   // Stand am Ende des Zeitraums, wie die Voranmeldung ihn liest (vat-figures.ts)
-  const am = await kleinunternehmerHistory(q);
+  const stand = await kleinunternehmerStand(q);
+  const am = (tag: string) => kleinunternehmerAm(stand, tag);
+  // Nur ein ausdrücklich eingetragener Tag ändert den bisherigen Stand rückwirkend.
+  // Bei einem nach hinten berichtigten Wechsel gilt davor wieder der Kleinunternehmer.
+  const abWechseltag = (tag: string) => !am(tag) && stand.aenderungen.findLast((a) => a.date <= tag)?.ab === true;
   const { year, month } = lastMonthOfPeriod(period);
   // Der Zeitraum der Leistung in derselben Länge (Monat oder Quartal), mit seinem Stand am Ende
   const ende = (date: string) => {
@@ -66,7 +87,7 @@ async function kleinunternehmerUmsaetze(period: VatPeriod, revenue: readonly Rev
     const letzter = lastMonthOfPeriod(isQuarter(period) ? { ...monat, month: quarterOfMonth(monat.month) } : monat);
     return lastDayOfMonth(letzter.year, letzter.month);
   };
-  const zaehlt = kleinunternehmerZaehlt(!am(lastDayOfMonth(year, month)), (leistungstag) => am(ende(leistungstag)));
+  const zaehlt = kleinunternehmerZaehlt(abWechseltag, !am(lastDayOfMonth(year, month)), (leistungstag) => am(ende(leistungstag)));
   return [
     ...ohneRechnung,
     ...(await rechnungenNachLeistung(period, ["kleinunternehmer"], zaehlt.rechnung, q)),

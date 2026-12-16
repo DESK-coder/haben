@@ -2,6 +2,7 @@ import { computeInvoiceTotals } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, siegelDokument, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 // Die KI wird nicht aufgerufen: ausgeschaltet, außer im Test der Auslesung, der feste Werte bekommt
 const ki = vi.hoisted(() => ({ available: false }));
@@ -415,7 +416,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1/belege (Postgres)", () => {
       await belege.updateDocument(
         actor,
         a.id as string,
-        {
+        mitKontierung({
           supplierName: "Telekom",
           supplierUstId: "",
           invoiceNumber: "T-2",
@@ -425,11 +426,11 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1/belege (Postgres)", () => {
           payment: "bank",
           note: "",
           amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-          splits: [
+          positions: [
             { category: "telefon", taxRate: 1900, net: 7_500 },
             { category: "privatentnahme", taxRate: 1900, net: 2_500 },
           ],
-        } as Parameters<typeof belege.updateDocument>[2],
+        } as never),
       );
       const gelesen = await send(t, "GET", `/belege/${a.id}`);
       expect(gelesen.json!.issues).toContain("Einen Privatanteil gibt es nur im Einzelunternehmen");
@@ -449,17 +450,21 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1/belege (Postgres)", () => {
       expect((await send(t, "GET", "/belege?status=offen")).status).toBe(400);
 
       // Geprüft und gebucht wird in Haben
-      await belege.updateDocument(actor, a.id as string, {
-        supplierName: "Tankstelle Nord",
-        supplierUstId: "",
-        invoiceNumber: "T-1",
-        documentDate: "2026-09-15",
-        dueDate: null,
-        category: "fahrtkosten",
-        payment: "bank",
-        note: "",
-        amounts: [{ taxRate: 1900, net: 5000, tax: 950 }],
-      });
+      await belege.updateDocument(
+        actor,
+        a.id as string,
+        mitKontierung({
+          supplierName: "Tankstelle Nord",
+          supplierUstId: "",
+          invoiceNumber: "T-1",
+          documentDate: "2026-09-15",
+          dueDate: null,
+          category: "fahrtkosten",
+          payment: "bank",
+          note: "",
+          amounts: [{ taxRate: 1900, net: 5000, tax: 950 }],
+        }),
+      );
       await belege.bookDocument(actor, a.id as string);
       const booked = await send(t, "GET", `/belege/${a.id}`);
       expect(booked.status).toBe(200);

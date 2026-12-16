@@ -24,7 +24,8 @@ function QuotePage() {
         // nach dem Speichern mit den gespeicherten Werten neu aufsetzen, auch in derselben Sekunde (#1804)
         key={quote.updatedAt.toISOString()}
         action={draftAction}
-        id={quote.id}
+        kontext={data.kontext}
+        entwurf={{ id: quote.id, version: data.version, issues: data.issues }}
         kind="angebot"
         initial={{
           contactId: quote.contactId,
@@ -68,26 +69,9 @@ function QuotePage() {
             hidePrice: line.hidePrice,
           })),
         }}
-        planTemplates={data.planTemplates}
-        contactPersons={data.contactPersons}
-        bankverbindungen={data.bankverbindungen}
-        standardIban={data.standardIban}
-        contacts={data.contacts}
-        seller={data.company}
-        sellerIssues={data.sellerIssues}
-        letterIssues={data.letterIssues}
-        issues={data.issues}
-        numberCounters={data.numberCounters}
-        numberRunning={data.numberRunning}
-        numberPerCustomer={data.numberPerCustomer}
-        numberFormat={data.numberFormat}
-        corrects={null}
-        bundesland={data.bundesland}
-        kleinunternehmer={data.kleinunternehmer}
-        articles={data.articles}
-        units={data.units}
-        textBlocks={data.textBlocks}
-        attachments={(aufklappen) => <InvoiceAttachments kind="angebot" ownerId={quote.id} attachments={data.attachments} editable aufklappen={aufklappen} />}
+        attachments={(aufklappen, stand) => (
+          <InvoiceAttachments kind="angebot" ownerId={quote.id} attachments={data.attachments} editable aufklappen={aufklappen} stand={stand} />
+        )}
       />
     );
   }

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import type { EmployeeInput } from "../lohn/employees.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Privatkonto-Regel für alle Buchungsarten (#873): Läuft die Zahlung über ein Konto mit dem Zweck „privat“, bucht Haben
@@ -49,7 +50,7 @@ function dkbCsv(iban: string, rows: [datum: string, gegenpartei: string, zweck: 
 }
 
 /** Angestellter ohne Besonderheiten; Beträge rechnet Haben, der Test prüft nur die Gegenzeile */
-const ANGESTELLTER: EmployeeInput = {
+const AUSHILFE: EmployeeInput = {
   vorname: "Alex",
   nachname: "Beispiel",
   strasse: "Beispielweg 2",
@@ -59,16 +60,16 @@ const ANGESTELLTER: EmployeeInput = {
   steuerId: "47291830467",
   steuerklasse: 1,
   konfession: null,
-  art: "beschaeftigt",
-  monatsgehalt: 4000_00,
+  art: "minijob",
+  monatsgehalt: 520_00,
   krankenversicherung: "gesetzlich",
   zusatzbeitrag: 310,
   kinderlosenzuschlag: false,
   kinderUnter25: 4,
   u1Satz: 160,
   u2Satz: 44,
-  personengruppe: "101",
-  beitragsgruppen: "1111",
+  personengruppe: "109",
+  beitragsgruppen: "6100",
   taetigkeitsschluessel: "431143111",
   svNummer: "12120480m123",
   krankenkasse: "Beispielkasse",
@@ -185,10 +186,10 @@ describe.skipIf(!testDatabaseUrl)("Privatkonto: jede Buchungsart gegen Entnahme 
       partnerNumber: 2,
     });
     await bank.allocate(actor, { transactionId: await umsatz(privat, datum, -500), kind: "aufladung", kategorie, amount: -500, partnerNumber: 1 });
-    await lohn.saveEmployee(actor, null, ANGESTELLTER);
+    await lohn.saveEmployee(actor, null, AUSHILFE);
     await lohn.abrechnen(actor, { year: 2026, month: 10, zahltag: datum });
     const [entwurf] = await sql<{ id: string }[]>`select id from payslips where locked_at is null`;
-    await lohn.festschreiben(actor, { id: entwurf!.id, gegengeprueft: true }, datum);
+    await lohn.festschreiben(actor, { id: entwurf!.id }, datum);
     await bank.allocate(actor, { transactionId: await umsatz(privat, datum, -400), kind: "lohn", amount: -400, partnerNumber: 2 });
     expect(await gbrReport(2026, 0)).toMatchObject({
       ohneZuordnung: { einlagen: 0, entnahmen: 0 },
@@ -473,20 +474,24 @@ describe.skipIf(!testDatabaseUrl)("Privatkonto: jede Buchungsart gegen Entnahme 
   it("Zahlung eines Belegs bucht gegen die Privateinlage", async () => {
     await firma();
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 17]), filename: "beleg.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Softwarehaus Beispiel",
-      supplierUstId: "",
-      invoiceNumber: "B-1",
-      documentDate: "2026-11-03",
-      dueDate: null,
-      category: "software",
-      payment: "bank",
-      note: "",
-      erstattetBezahltes: false,
-      currency: "EUR",
-      exchangeRate: null,
-      amounts: [{ taxRate: 0, net: 119_00, tax: 0 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Softwarehaus Beispiel",
+        supplierUstId: "",
+        invoiceNumber: "B-1",
+        documentDate: "2026-11-03",
+        dueDate: null,
+        category: "software",
+        payment: "bank",
+        note: "",
+        erstattetBezahltes: false,
+        currency: "EUR",
+        exchangeRate: null,
+        amounts: [{ taxRate: 0, net: 119_00, tax: 0 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     const privat = await konto("privat");
     const transaction = await umsatz(privat, "2026-11-16", -119_00, "Softwarehaus Beispiel");
@@ -501,10 +506,10 @@ describe.skipIf(!testDatabaseUrl)("Privatkonto: jede Buchungsart gegen Entnahme 
 
   it("Lohnzahlung vom privaten Konto bucht gegen die Privateinlage", async () => {
     await firma();
-    await lohn.saveEmployee(actor, null, ANGESTELLTER);
+    await lohn.saveEmployee(actor, null, AUSHILFE);
     await lohn.abrechnen(actor, { year: 2026, month: 10, zahltag: "2026-10-28" });
     const [entwurf] = await sql<{ id: string }[]>`select id from payslips where locked_at is null`;
-    await lohn.festschreiben(actor, { id: entwurf!.id, gegengeprueft: true }, "2026-10-27");
+    await lohn.festschreiben(actor, { id: entwurf!.id }, "2026-10-27");
     // Die Verbindlichkeit aus Lohn und Gehalt steht damit in den Büchern; der Betrag ist der offene Rest
     const [offen] = await sql<{ betrag: number }[]>`
       select (coalesce(sum(credit), 0) - coalesce(sum(debit), 0))::int as betrag from journal_lines where account = '1740'`;

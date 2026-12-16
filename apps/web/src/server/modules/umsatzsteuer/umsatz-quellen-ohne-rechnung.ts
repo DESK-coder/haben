@@ -36,7 +36,11 @@ export async function direktKategorieQuellen(q: Db | Tx, start: string, end: str
       number: "Direkt gebucht",
       customer: r.counterparty,
       treatment: r.category === "steuerfrei" ? "steuerfrei" : r.taxRate === 0 ? "kleinunternehmer" : "regulaer",
-      ...(r.taxExemption && { exemptionProvision: r.taxExemption.provision, exemptionReason: section4Note(r.taxExemption.provision) ?? undefined }),
+      ...(r.taxExemption && {
+        exemptionProvision: r.taxExemption.provision,
+        ancillary: r.taxExemption.ancillary,
+        exemptionReason: section4Note(r.taxExemption.provision) ?? undefined,
+      }),
       rate: r.taxRate,
       base,
       tax,

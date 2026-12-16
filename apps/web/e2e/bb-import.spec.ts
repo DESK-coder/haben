@@ -236,7 +236,7 @@ test("Archiv: 100 MB hinter einem Proxy mit Grenze 100 MB, keine Anfrage über d
       document.body.append(form);
       form.submit();
     });
-    await page.waitForURL("**/belege");
+    await page.waitForURL(/\/belege(\?.*)?$/);
     const belege = durchlaufDatenbank();
     try {
       const gespeichert = await belege`select filename, size from documents where filename like 'geteilt-%.jpg' order by filename`;

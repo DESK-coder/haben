@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 // Unabhängiges TDD-Review R1 zu PR #926, F1: Testfälle und Erwartungen unverändert übernommen.
 // § 11 Abs. 2 EStG: Ausgaben wirken im Abflussjahr. Eine später erklärte Aufhebung darf die
@@ -60,18 +61,22 @@ describe.skipIf(!testDatabaseUrl)("EÜR-Teilabzug bei Aufhebung im Folgejahr", (
         bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, ++seq]),
         filename: `review-${seq}.jpg`,
       });
-      await documents.updateDocument(actor, id, {
-        supplierName: "Testlieferant",
-        supplierUstId: "",
-        invoiceNumber: `R-${seq}`,
-        documentDate: "2025-09-15",
-        dueDate: null,
-        category: "software",
-        note: "",
-        payment: "bank",
-        vorsteuerAnteil: 5_000,
-        amounts: [{ taxRate: 1900, net, tax }],
-      });
+      await documents.updateDocument(
+        actor,
+        id,
+        mitKontierung({
+          supplierName: "Testlieferant",
+          supplierUstId: "",
+          invoiceNumber: `R-${seq}`,
+          documentDate: "2025-09-15",
+          dueDate: null,
+          category: "software",
+          note: "",
+          payment: "bank",
+          vorsteuerAnteil: 5_000,
+          amounts: [{ taxRate: 1900, net, tax }],
+        }),
+      );
       await documents.bookDocument(actor, id);
       const first = await pay(id, "2025-09-20", -payment);
       await pay(id, "2025-10-20", -payment);

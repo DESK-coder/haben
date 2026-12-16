@@ -11,7 +11,7 @@ vi.mock("@tanstack/react-router", () => ({
   getRouteApi: () => ({ useRouteContext: () => ({ user: { role: "inhaber" } }) }),
 }));
 import type { Allocation } from "./-bank-daten.ts";
-import { ZuordnungenListe } from "./-bank-zuordnung-teile.tsx";
+import { BesterTreffer, ZuordnungenListe } from "./-bank-zuordnung-teile.tsx";
 
 const zuordnung = (z: Partial<Allocation>) =>
   ({
@@ -36,7 +36,7 @@ const zuordnung = (z: Partial<Allocation>) =>
   }) as Allocation;
 
 const liste = (allocations: Allocation[]) =>
-  renderToStaticMarkup(createElement(ZuordnungenListe, { allocations, gesellschaft: false, busy: false, onAufheben: () => {} }));
+  renderToStaticMarkup(createElement(ZuordnungenListe, { allocations, gesellschaft: false, busy: false, onBeleg: () => {}, onAufheben: () => {} }));
 
 describe("„Zugeordnet“ im Bankabgleich verlinkt Rechnung oder Beleg (#2187)", () => {
   it("Aufteilung: der Teil auf den Beleg ist ein Link dorthin, der Teil Privat bleibt Text", () => {
@@ -47,6 +47,16 @@ describe("„Zugeordnet“ im Bankabgleich verlinkt Rechnung oder Beleg (#2187)"
     expect(html).toContain('<a href="/belege/b1">Beleg Werkzeug Kontor KG (WK-88213)</a>');
     expect(html.match(/<a /g)).toHaveLength(1);
     expect(html).toContain(">Privat<");
+  });
+
+  it("zeigt externe Belege nach der Aufhebung weiter, hochladen geht nur an der aktiven Direktbuchung", () => {
+    const direkt = zuordnung({ kind: "kategorie", category: "steuerfrei", files: [{ id: "pdf", allocationId: "a", filename: "Abrechnung.pdf" }] });
+    expect(liste([direkt])).toContain("Beleg hochladen");
+    const aufgehoben = liste([{ ...direkt, reversed: true }]);
+    expect(aufgehoben).toContain('href="/api/bankbeleg/pdf"');
+    expect(aufgehoben).toContain('target="_blank" rel="noopener noreferrer"');
+    expect(aufgehoben).toContain('Abrechnung.pdf<span class="visually-hidden"> (öffnet in neuem Tab)</span>');
+    expect(aufgehoben).not.toContain("Beleg hochladen");
   });
 
   it("Rechnung, auch aufgehoben: Link auf die Rechnung, durchgestrichen", () => {
@@ -63,5 +73,18 @@ describe("„Zugeordnet“ im Bankabgleich verlinkt Rechnung oder Beleg (#2187)"
     expect(html).toContain('aria-label="Vorschau: Beleg Werkzeug Kontor KG (WK-88213)"');
     expect(html.match(/aria-label="Vorschau/g)).toHaveLength(1);
     expect(html).toContain('aria-haspopup="dialog"');
+  });
+});
+
+describe("Bester Treffer: Voranmeldung (#3029)", () => {
+  it("sagt, wie gebucht wird, mit dem Namen der Option aus „Buchen als“", () => {
+    const best = {
+      item: { type: "ustva", number: "UStVA-2026-09", partyName: "Finanzamt", open: -190_00, date: "2026-10-10", dueDate: null },
+      reasons: ["Betrag stimmt exakt"],
+    } as unknown as Parameters<typeof BesterTreffer>[0]["best"];
+    const html = renderToStaticMarkup(createElement(BesterTreffer, { best }));
+    expect(html).toContain(
+      "Bucht wie „Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)“ auf die Umsatzsteuer-Vorauszahlungen, mit Bezug auf die Voranmeldung.",
+    );
   });
 });

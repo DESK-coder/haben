@@ -73,7 +73,8 @@ export function rechnungsAnteile(
     const b = e.zahlung!;
     const betrag = -offenerSaldo(b);
     const umgekehrt = b.reversesId ? anteile.get(b.reversesId) : undefined;
-    const stand = umgekehrt ? null : zahlungsStand(kr, rahmen.zeilen, rahmen.gesamt, ausgeglichen + betrag);
+    const herkunft = b.sourceType === "import" ? "importZahlung" : "sonst";
+    const stand = umgekehrt ? null : zahlungsStand(kr, rahmen.zeilen, rahmen.gesamt, ausgeglichen + betrag, herkunft);
     const anteil = umgekehrt ? umgekehrt.map((v) => -v) : stand!.map((v, i) => v - erfasst[i]!);
     erfasst = erfasst.map((v, i) => v + anteil[i]!);
     ausgeglichen += betrag;

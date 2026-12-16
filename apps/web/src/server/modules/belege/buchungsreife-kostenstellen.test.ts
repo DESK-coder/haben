@@ -7,6 +7,7 @@ vi.hoisted(() => {
   process.env.HABEN_ENCRYPTION_KEY ??= Buffer.alloc(32, 1).toString("base64");
 });
 
+import { belegZeilen } from "./belegbuchung.ts";
 import { bookingIssues } from "./buchungsreife.ts";
 import type { Document, DocumentAmount } from "./documents.ts";
 import type { Belegposition } from "./positionen.ts";
@@ -134,5 +135,54 @@ describe("bookingIssues mit verschiedenen Kostenstellen derselben Kategorie (#31
       pos(2, { taxRate: 700, kost1Id: KOST_A, net: 4_000, tax: 280, originalNet: 4_320 }),
     ];
     expect(bookingIssues(doc, amounts, "2026-06-20", positionen)).toEqual([]);
+  });
+});
+
+describe("Abrechnung: eigene Konten und Kostenstellen (#3212)", () => {
+  const abrechnung = { aufwand: 11_900, zahlungen: [], saldo: null, kostensumme: 11_900, betrag: 11_900 };
+
+  it("hält bei zwei Kostenstellen an, statt die Differenz still auf die Kategorie zu buchen", () => {
+    const doc = baseDoc({ abrechnung });
+    const positionen = [
+      pos(1, { category: "kfzBetrieb", kost1Id: KOST_A, net: 5_000, tax: 950 }),
+      pos(2, { category: "kfzBetrieb", kost1Id: KOST_B, net: 5_000, tax: 950 }),
+    ];
+    expect(bookingIssues(doc, [amount()], "2026-06-20", positionen).join(" ")).toMatch(
+      /Bei einer Abrechnung bucht die Differenz auf eine Kontierung \(Kategorie, eigenes Konto, Kostenstelle\); die Positionen tragen mehrere/,
+    );
+  });
+
+  it("hält bei zwei eigenen Konten an", () => {
+    const doc = baseDoc({ abrechnung });
+    const positionen = [
+      pos(1, { category: "kfzBetrieb", ownAccountId: "00000000-0000-4000-8000-000000000201", net: 5_000, tax: 950 }),
+      pos(2, { category: "kfzBetrieb", ownAccountId: "00000000-0000-4000-8000-000000000202", net: 5_000, tax: 950 }),
+    ];
+    expect(bookingIssues(doc, [amount()], "2026-06-20", positionen).join(" ")).toMatch(/die Positionen tragen mehrere/);
+  });
+
+  it("lässt eine rein private Abrechnung zu, statt mehrere Kontierungen zu melden", () => {
+    const doc = baseDoc({ abrechnung });
+    const positionen = [pos(1, { category: "privatentnahme", net: 5_000, tax: 950 }), pos(2, { category: "privatentnahme", net: 5_000, tax: 950 })];
+    expect(bookingIssues(doc, [amount()], "2026-06-20", positionen)).toEqual([]);
+  });
+
+  it("lässt eine Kontierung zu und bucht die Differenz auf das eigene Konto mit Kostenstellen", () => {
+    const doc = baseDoc({ abrechnung });
+    const positionen = [
+      pos(1, { category: "kfzBetrieb", ownAccountId: "00000000-0000-4000-8000-000000000201", kost1Id: KOST_A, net: 5_000, tax: 950 }),
+      pos(2, { category: "kfzBetrieb", ownAccountId: "00000000-0000-4000-8000-000000000201", kost1Id: KOST_A, net: 5_000, tax: 950 }),
+    ];
+    expect(bookingIssues(doc, [amount()], "2026-06-20", positionen)).toEqual([]);
+    const lines = belegZeilen(
+      doc,
+      [amount()],
+      positionen,
+      { kontenrahmen: "SKR03", rechtsform: "einzelunternehmen" },
+      true,
+      new Map([["00000000-0000-4000-8000-000000000201", "4999"]]),
+      new Map(positionen.map((p) => [p, { kost1: "KST1", kost2: "KST2" }])),
+    );
+    expect(lines.some((l) => l.account === "4999" && l.kost1 === "KST1" && l.kost2 === "KST2")).toBe(true);
   });
 });

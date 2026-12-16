@@ -124,6 +124,7 @@ services:
       # Nummer, die das Image mitbringt
       FINTS_PRODUKT_ID: ""
       HABEN_CSP: "report-only"
+      FILE_CHECK_TIME: ""
       # Optional, mit mehreren Firmen: die Instanzen zum Wechseln in der Navigation, auch diese selbst, in jeder dieselbe Liste,
       # z. B. "Studio Nord|https://nord.example.de;Werkstatt|https://werkstatt.example.de"
       HABEN_FIRMEN: ""

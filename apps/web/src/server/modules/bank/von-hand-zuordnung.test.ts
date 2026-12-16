@@ -2,18 +2,26 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Ein von Hand eingetragener Umsatz (#1867) bezahlt Rechnung und Beleg wie ein importierter: Zuordnung, Buchung gegen das
  * Bankkonto und bei Ist-Versteuerung die Umsatzsteuer im Monat der Zahlung (§ 13 Abs. 1 Nr. 1 Buchst. b UStG), bei Soll im
- * Monat der Leistung; in der EÜR am Tag der Zahlung. SKR03 und SKR04, Ist und Soll.
+ * Monat der Leistung; in der EÜR am Tag der Zahlung. SKR03 und SKR04, Ist und Soll; beim Zahlungsdienstleister (#2914) gegen
+ * sein Verrechnungskonto.
  */
 
+const SKR03 = { bank: "1200", ust: "1776", vorsteuer: "1576", erloes: "8400", buero: "4930" };
+const SKR04 = { bank: "1800", ust: "3806", vorsteuer: "1406", erloes: "4400", buero: "6815" };
+
+/** Bankkonto in allen vier Fällen; der Zahlungsdienstleister (#2914) bucht gegen sein Verrechnungskonto, je Rahmen einmal */
 const FAELLE = [
-  { kontenrahmen: "SKR03", versteuerung: "ist", konten: { bank: "1200", ust: "1776", vorsteuer: "1576", erloes: "8400", buero: "4930" } },
-  { kontenrahmen: "SKR03", versteuerung: "soll", konten: { bank: "1200", ust: "1776", vorsteuer: "1576", erloes: "8400", buero: "4930" } },
-  { kontenrahmen: "SKR04", versteuerung: "ist", konten: { bank: "1800", ust: "3806", vorsteuer: "1406", erloes: "4400", buero: "6815" } },
-  { kontenrahmen: "SKR04", versteuerung: "soll", konten: { bank: "1800", ust: "3806", vorsteuer: "1406", erloes: "4400", buero: "6815" } },
+  { kontenrahmen: "SKR03", versteuerung: "ist", art: "bank", konten: SKR03 },
+  { kontenrahmen: "SKR03", versteuerung: "soll", art: "bank", konten: SKR03 },
+  { kontenrahmen: "SKR04", versteuerung: "ist", art: "bank", konten: SKR04 },
+  { kontenrahmen: "SKR04", versteuerung: "soll", art: "bank", konten: SKR04 },
+  { kontenrahmen: "SKR03", versteuerung: "ist", art: "dienstleister", konten: { ...SKR03, bank: "1361" } },
+  { kontenrahmen: "SKR04", versteuerung: "soll", art: "dienstleister", konten: { ...SKR04, bank: "1461" } },
 ] as const;
 
 describe.skipIf(!testDatabaseUrl)("Umsätze von Hand zuordnen (Postgres, #1867)", () => {
@@ -75,26 +83,33 @@ describe.skipIf(!testDatabaseUrl)("Umsätze von Hand zuordnen (Postgres, #1867)"
 
   async function beleg() {
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9]), filename: "software.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Werkzeugkiste GmbH",
-      supplierUstId: "",
-      invoiceNumber: "WK-17",
-      documentDate: "2026-09-27",
-      dueDate: null,
-      category: "buero",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Werkzeugkiste GmbH",
+        supplierUstId: "",
+        invoiceNumber: "WK-17",
+        documentDate: "2026-09-27",
+        dueDate: null,
+        category: "buero",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }
 
-  it.each(FAELLE)("bezahlt Rechnung und Beleg ($kontenrahmen, $versteuerung)", async ({ kontenrahmen, versteuerung, konten }) => {
+  it.each(FAELLE)("bezahlt Rechnung und Beleg ($art, $kontenrahmen, $versteuerung)", async ({ kontenrahmen, versteuerung, art, konten }) => {
     await sql`insert into company (id, name, strasse, plz, ort, email, telefon, steuernummer, ust_id, bundesland, iban, versteuerung, kontenrahmen)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '+49 941 1', '198/113/10010',
               'DE123456789', 'BY', 'DE89370400440532013000', ${versteuerung}, ${kontenrahmen})`;
-    const konto = await bank.createAccount(actor, { name: "Geschäftskonto", iban: "DE45 1203 0000 1234 5678 90" });
+    const konto =
+      art === "bank"
+        ? await bank.createAccount(actor, { name: "Geschäftskonto", iban: "DE45 1203 0000 1234 5678 90" })
+        : await bank.createProviderAccount(actor, { name: "Broker Provisionen", provider: "sonstige" });
     const invoice = await rechnung(20_000);
     const documentId = await beleg();
     const eingang = await bank.umsatzEintragen(actor, {

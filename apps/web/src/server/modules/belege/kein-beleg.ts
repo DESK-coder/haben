@@ -36,6 +36,7 @@ export function ohneBelegdaten(fields: ExtractedFields): ExtractedFields {
     reverseCharge: null,
     amounts: [],
     statedGross: null,
+    abrechnung: null,
   };
 }
 

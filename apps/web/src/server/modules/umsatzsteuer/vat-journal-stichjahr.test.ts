@@ -3,6 +3,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 function dkbCsv(rows: string[][]) {
   const header = `"Girokonto";"DE12 1203 0000 1234 5678 90"\n""\n`;
@@ -105,19 +106,23 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldung aus dem Journal: Zeiträume, Sto
     docSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq % 256, Math.floor(docSeq / 256), 11]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `b${docSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Lieferant",
-      supplierUstId: "",
-      invoiceNumber: `R${docSeq}`,
-      documentDate: date,
-      dueDate: null,
-      category: "edv",
-      payment: "privat",
-      note: "",
-      amounts: [{ taxRate: 1900, net, tax }],
-      privateShare: 0,
-      reverseCharge: null,
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Lieferant",
+        supplierUstId: "",
+        invoiceNumber: `R${docSeq}`,
+        documentDate: date,
+        dueDate: null,
+        category: "edv",
+        payment: "privat",
+        note: "",
+        amounts: [{ taxRate: 1900, net, tax }],
+        privateShare: 0,
+        reverseCharge: null,
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }
@@ -126,19 +131,23 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldung aus dem Journal: Zeiträume, Sto
     docSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq % 256, Math.floor(docSeq / 256), 12]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `d${docSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Lieferant",
-      supplierUstId: "",
-      invoiceNumber: `D${docSeq}`,
-      documentDate: date,
-      dueDate: null,
-      category,
-      payment,
-      note: "",
-      amounts,
-      privateShare,
-      reverseCharge: null,
-    } as never);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Lieferant",
+        supplierUstId: "",
+        invoiceNumber: `D${docSeq}`,
+        documentDate: date,
+        dueDate: null,
+        category,
+        payment,
+        note: "",
+        amounts,
+        privateShare,
+        reverseCharge: null,
+      } as never),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }
@@ -342,19 +351,23 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldung aus dem Journal: Zeiträume, Sto
       docSeq++;
       const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq % 256, Math.floor(docSeq / 256), 13]);
       const { id } = await documents.uploadDocument(actor, { bytes, filename: `rc${docSeq}.jpg` });
-      await documents.updateDocument(actor, id, {
-        supplierName: "Lieferant EU",
-        supplierUstId: "ATU12345678",
-        invoiceNumber: `RC${docSeq}`,
-        documentDate: "2025-12-05",
-        dueDate: null,
-        category: "edv",
-        payment: "privat",
-        note: "",
-        amounts: [{ taxRate: 1900, net: 100_000, tax: 19_000 }],
-        privateShare: 30,
-        reverseCharge: "eu",
-      } as never);
+      await documents.updateDocument(
+        actor,
+        id,
+        mitKontierung({
+          supplierName: "Lieferant EU",
+          supplierUstId: "ATU12345678",
+          invoiceNumber: `RC${docSeq}`,
+          documentDate: "2025-12-05",
+          dueDate: null,
+          category: "edv",
+          payment: "privat",
+          note: "",
+          amounts: [{ taxRate: 1900, net: 100_000, tax: 19_000 }],
+          privateShare: 30,
+          reverseCharge: "eu",
+        } as never),
+      );
       await documents.bookDocument(actor, id);
       // Wie vor #551 gebucht: der private Teil des Nettos ohne Steuerschlüssel
       await sql.begin(async (tx) => {

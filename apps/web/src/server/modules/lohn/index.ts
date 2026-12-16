@@ -21,6 +21,7 @@ export {
 export { searchEmployees, type EmployeeHit } from "./search.ts";
 export {
   abrechnen,
+  ohneAlteEntwuerfe,
   berechne,
   abrechnenSchema,
   entwurfLoeschen,

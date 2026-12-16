@@ -2,6 +2,7 @@ import { ACCOUNTS } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Buchung der Verrechnung zweier Belege (#786, Etappe 3): Jede Belegseite bekommt ihre eigene Buchung, Verbindlichkeiten
@@ -52,20 +53,24 @@ describe.skipIf(!testDatabaseUrl)("Verrechnung bucht je Belegseite (#786, Etappe
     lauf++;
     const bytes = new Uint8Array([...JPEG, lauf % 251, Math.floor(lauf / 251)]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `beleg-${lauf}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Stadtwerke Beispiel GmbH",
-      supplierUstId: "",
-      invoiceNumber: input.nummer ?? `B-${lauf}`,
-      documentDate: input.datum,
-      dueDate: null,
-      category: "software",
-      payment: "bank",
-      note: "",
-      erstattetBezahltes: input.erstattetBezahltes ?? false,
-      currency: "EUR",
-      exchangeRate: null,
-      amounts: [{ taxRate: 1900, net: input.net, tax: input.tax }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Stadtwerke Beispiel GmbH",
+        supplierUstId: "",
+        invoiceNumber: input.nummer ?? `B-${lauf}`,
+        documentDate: input.datum,
+        dueDate: null,
+        category: "software",
+        payment: "bank",
+        note: "",
+        erstattetBezahltes: input.erstattetBezahltes ?? false,
+        currency: "EUR",
+        exchangeRate: null,
+        amounts: [{ taxRate: 1900, net: input.net, tax: input.tax }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

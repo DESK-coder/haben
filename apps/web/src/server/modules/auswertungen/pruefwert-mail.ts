@@ -1,5 +1,5 @@
 import { and, desc, eq, sql } from "drizzle-orm";
-import { dateiBefund, dateienText } from "../../../lib/pruefbericht.ts";
+import { dateiBefund, dateienText, verwaisteDateienText } from "../../../lib/pruefbericht.ts";
 import { db, schema } from "../../db/index.ts";
 import { baseUrl, berlinHour, escapeHtml, loadMailSettings, MAIL_ACTOR, MailError, send } from "../mail/index.ts";
 import { chainHead, checkIntegrity, fehlerGrund, formatPruefwert, type IntegrityReport } from "./integrity.ts";
@@ -28,24 +28,25 @@ async function rowHashAt(seq: number): Promise<string | null> {
 
 const zeitpunkt = new Intl.DateTimeFormat("de-DE", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Berlin" });
 
-/** Absatz zur letzten Vollprüfung der Dateien: Befund mit den ersten drei Dateien, sonst die Zahl der geprüften */
-function dateienAbsatz(files: IntegrityReport["files"]): { befund: string | null; unveraendert: string } {
-  if (!files) return { befund: null, unveraendert: "" };
-  const kopf = `Belegdateien (Prüfung vom ${zeitpunkt.format(files.at)})`;
-  if (files.problemCount === 0) return { befund: null, unveraendert: ` ${kopf}: ${files.files} vorhanden und unverändert.` };
+/** Der Platzbedarf verwaister Dateien steht auch bei anderen Befunden in der Mail. */
+function dateienAbsatz(files: IntegrityReport["files"]): string {
+  if (!files) return "";
   const erste = files.problems.slice(0, 3).map(dateiBefund).join("; ");
-  return { befund: `${kopf}: ${dateienText(files.problemCount)} (${erste}${files.problemCount > 3 ? " …" : ""}).`, unveraendert: "" };
+  const stand =
+    files.problemCount === 0
+      ? `${files.files} vorhanden und unverändert.`
+      : `${dateienText(files.problemCount)} (${erste}${files.problemCount > 3 ? " …" : ""}).`;
+  return [`Belegdateien (Prüfung vom ${zeitpunkt.format(files.at)}): ${stand}`, verwaisteDateienText(files, "hinweis")].filter(Boolean).join(" ");
 }
 
 /**
  * Befunde der Mail: gescheiterte Prüfung (#1604), Prüfwert der letzten Mail, der nicht mehr passt (umgeschrieben),
- * Kette, Siegel und Sperren, Abgleich und Dateien; leer, wenn nichts auffällt
+ * Kette, Siegel, Sperren und Abgleich. Der Dateibericht steht für sich.
  */
 function befundeDerWoche(
   report: IntegrityReport | null,
   fehler: string | null,
   umgeschrieben: { seq: number; jetzt: string | null; vorher: string | null } | null,
-  dateienBefund: string | null,
 ): string[] {
   return [
     ...(fehler ? [`Die Prüfung ist fehlgeschlagen: ${fehler.replace(/\.$/, "")}. Bitte im Log von Haben nachsehen.`] : []),
@@ -70,7 +71,6 @@ function befundeDerWoche(
             .join("; ")}${report.abgleich.abweichungen.length > 3 ? " …" : ""}).`,
         ]
       : []),
-    ...(dateienBefund ? [dateienBefund] : []),
   ];
 }
 
@@ -122,19 +122,22 @@ export async function runDuePruefwertMail(now = new Date(), zusatz?: () => Promi
       return { report: null, fehler: fehlerGrund(error) };
     },
   );
-  if (report && !changed && !rewritten && report.problems.length === 0 && report.abgleich.abweichungen.length === 0 && !report.files?.problemCount) {
+  const findings = befundeDerWoche(report, fehler, rewritten ? { seq: lastSeq, jetzt: lastNow, vorher: lastHash ?? null } : null);
+  const mitBefund = findings.length > 0 || Boolean(report?.files?.problemCount);
+  if (report && !changed && !mitBefund && !report.files?.orphanCount) {
     quietCheckAt = now.getTime();
     return null;
   }
 
   const pruefwert = formatPruefwert(head);
   const stand = zeitpunkt.format(now);
-  const dateien = dateienAbsatz(report?.files ?? null);
-  const findings = befundeDerWoche(report, fehler, rewritten ? { seq: lastSeq, jetzt: lastNow, vorher: lastHash ?? null } : null, dateien.befund);
-  const befund =
-    findings.length === 0
-      ? `Prüfung von Kette, Siegeln und Sperren: unverändert (${report?.entries} Einträge, ${report?.seals} Siegel).${dateien.unveraendert}`
-      : `${findings.join(" ")} Einzelheiten unter ${baseUrl()}/einstellungen?bereich=betrieb`;
+  const befund = [
+    mitBefund ? findings.join(" ") : `Prüfung von Kette, Siegeln und Sperren: unverändert (${report?.entries} Einträge, ${report?.seals} Siegel).`,
+    dateienAbsatz(report?.files ?? null),
+    mitBefund ? `Einzelheiten unter ${baseUrl()}/einstellungen?bereich=betrieb` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   const intro = `Prüfwert des Änderungsprotokolls von Haben (${baseUrl()}), Stand ${stand}:`;
   const aufbewahren =
     "Bitte diese Mail aufbewahren, nicht nur auf dem Server von Haben. Mit dem Prüfwert lässt sich später zeigen, dass das Änderungsprotokoll und die festgeschriebenen Daten bis zu diesem Stand nicht nachträglich verändert wurden: in Haben unter Einstellungen › Prüfung und Betrieb › Änderungsprotokoll prüfen einfügen und vergleichen.";
@@ -150,8 +153,7 @@ export async function runDuePruefwertMail(now = new Date(), zusatz?: () => Promi
     `<p>${escapeHtml(aufbewahren)}</p>`,
     `<p><small>${escapeHtml(hinweis)}</small></p>`,
   ].join("\n");
-  const subject =
-    findings.length === 0 ? `Haben: Prüfwert des Änderungsprotokolls (Nr. ${head.seq})` : `Haben: Änderungsprotokoll mit Befunden (Nr. ${head.seq})`;
+  const subject = mitBefund ? `Haben: Änderungsprotokoll mit Befunden (Nr. ${head.seq})` : `Haben: Prüfwert des Änderungsprotokolls (Nr. ${head.seq})`;
   const result = await send(MAIL_ACTOR, { kind: "pruefwert", to: settings.reminderTo, subject, text, html, reminderKeys: [String(head.seq), head.hash] });
   if (!result.ok) throw new MailError(`Prüfwert nicht gesendet: ${result.error}`);
   return {

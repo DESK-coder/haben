@@ -596,6 +596,37 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     ]);
   });
 
+  it.each([
+    [20, "Sehr geehrte Damen und Herren,\nunsere Rechnung ist noch offen."],
+    [21, "unsere Rechnung ist noch offen."],
+  ])("liest eine Datei der Version %i: die Anrede der Mahnung steht danach in der Standard-Einleitung (#355)", async (version, erinnerung) => {
+    await testinstanz();
+    const zip = await exportierenUndNeu();
+    const { sha256: _, ...inhalt } = einstellungen(zip);
+    const baustein = (name: string, kind: string, text: string, standardFuer: string | null) => ({
+      name,
+      kind,
+      text,
+      contactId: null,
+      standardFuer,
+      archivedAt: null,
+    });
+    const textBlocks = [
+      baustein("Erinnerung", "kopf", "unsere Rechnung ist noch offen.", "mahnstufe_1"),
+      baustein("Mahnung", "kopf", "Guten Tag {ansprechpartner}, bitte zahlen.", "mahnstufe_2"),
+      baustein("Schluss", "fuss", "Rufen Sie mich gern an.", "mahnstufe_1"),
+      baustein("Rechnung", "kopf", "Ich berechne Ihnen:", "rechnung"),
+    ];
+    const datei = withChecksum({ ...inhalt, version, textBlocks });
+    await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(datei)) }), HEUTE);
+    expect(Object.fromEntries((await sql`select name, text from text_blocks`).map((r) => [r.name, r.text]))).toEqual({
+      Erinnerung: erinnerung,
+      Mahnung: "Guten Tag {ansprechpartner}, bitte zahlen.",
+      Schluss: "Rufen Sie mich gern an.",
+      Rechnung: "Ich berechne Ihnen:",
+    });
+  });
+
   it("liest eine Datei der Version 2: Artikel ohne Kennzeichen für § 35a EStG bekommen „Material und Sonstiges“ (#712)", async () => {
     await testinstanz();
     await sql`update articles set arbeitskosten = true`;

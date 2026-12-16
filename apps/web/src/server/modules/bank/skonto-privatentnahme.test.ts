@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Skonto und eine Entnahmezeile in der Aufteilung (#1975): Die Überweisungsliste bietet sonst ein Skonto an, das
@@ -51,27 +52,31 @@ describe.skipIf(!testDatabaseUrl)("Skonto und Privatentnahme (Postgres)", () => 
   async function bookedDocument(options: { entnahme: boolean }) {
     counter++;
     const { id } = await documents.uploadDocument(actor, { bytes: einvoice(), filename: `RE-2026-${counter}.xml` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Netzwerk Hosting GmbH",
-      supplierUstId: "DE987654328",
-      invoiceNumber: `RE-2026/${counter}`,
-      documentDate: "2026-09-15",
-      dueDate: "2026-09-29",
-      category: "sonstiges",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 4_213, tax: 801 }],
-      ...(options.entnahme
-        ? {
-            splits: [
-              { category: "internet" as const, taxRate: 1900 as const, net: 2_520 },
-              { category: "privatentnahme" as const, taxRate: 1900 as const, net: 840 },
-              { category: "telefon" as const, taxRate: 1900 as const, net: 512 },
-              { category: "privatentnahme" as const, taxRate: 1900 as const, net: 341 },
-            ],
-          }
-        : {}),
-    } as Parameters<typeof documents.updateDocument>[2]);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Netzwerk Hosting GmbH",
+        supplierUstId: "DE987654328",
+        invoiceNumber: `RE-2026/${counter}`,
+        documentDate: "2026-09-15",
+        dueDate: "2026-09-29",
+        category: "sonstiges",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 4_213, tax: 801 }],
+        ...(options.entnahme
+          ? {
+              positions: [
+                { category: "internet" as const, taxRate: 1900 as const, net: 2_520 },
+                { category: "privatentnahme" as const, taxRate: 1900 as const, net: 840 },
+                { category: "telefon" as const, taxRate: 1900 as const, net: 512 },
+                { category: "privatentnahme" as const, taxRate: 1900 as const, net: 341 },
+              ],
+            }
+          : {}),
+      } as never),
+    );
     await documents.bookDocument(actor, id);
     // Ohne Kontakt mit IBAN gilt die der E-Rechnung erst nach ausdrücklicher Bestätigung am Beleg (#410)
     await bank.decideDocumentIban(actor, id, { wahl: "e-rechnung", kontaktIban: null, rechnungsIban: SUPPLIER_IBAN });

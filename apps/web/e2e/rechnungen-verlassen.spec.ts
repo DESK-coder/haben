@@ -16,8 +16,8 @@ import { gehe, warteAufSeite } from "./warten.ts";
 
 /**
  * Abschnitt von rechnungen mit eigenem Server und eigener Datenbank (e2e/durchlaeufe.ts): Rückfrage „Ohne Speichern
- * verlassen?“ im Rechnungs- und Angebotseditor und im Kontaktformular (#2550). Beginnt mit dem Abzug nach der
- * Einrichtung mit drei Kunden (e2e/abzug.ts).
+ * verlassen?“ im Rechnungs- und Angebotseditor und im Kontaktformular (#2550), dazu das Festschreiben nach einer Änderung in
+ * einem zweiten Tab. Beginnt mit dem Abzug nach der Einrichtung mit drei Kunden (e2e/abzug.ts).
  */
 
 const DURCHLAUF = "rechnungen-verlassen" satisfies Durchlauf;
@@ -240,6 +240,37 @@ test("Kontakt im Dialog des Editors: das Formular darin hält die Seite nicht zu
   await page.getByRole("dialog").getByLabel("Name oder Firma").fill("Dialog Verlassen GmbH");
   await expect(page.getByRole("dialog").getByLabel("Name oder Firma")).toHaveValue("Dialog Verlassen GmbH");
   expect(await haeltAuf()).toBe(false);
+});
+
+test("Festschreiben nach Änderung in einem zweiten Tab: der Entwurf bleibt, mit Hinweis", async () => {
+  await go("/rechnungen/neu");
+  await kundeWaehlen(page);
+  await bezeichnungFeld(page, 1).fill("Beratung zwei Tabs");
+  await page.getByLabel("Menge Position 1").fill("2");
+  await page.getByLabel(/Einzelpreis (netto|brutto) Position 1/).fill("150");
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+
+  // Zweiter Tab: andere Menge speichern, während der erste den alten Stand zeigt
+  const zweiter = await page.context().newPage();
+  await gehe(zweiter, new URL(page.url()).pathname);
+  await zweiter.getByLabel("Menge Position 1").fill("3");
+  await zweiter.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(zweiter.getByText("Entwurf gespeichert.")).toBeVisible();
+  await zweiter.close();
+
+  await page.getByRole("button", { name: "Festschreiben" }).click();
+  await bestaetigen(page, "Festschreiben");
+  await expect(page.getByText(/zwischenzeitlich geändert/)).toBeVisible();
+  await expect(page.getByText(/Festgeschrieben/)).toHaveCount(0);
+  // Neu geladen zeigt der Editor den Stand des zweiten Tabs, und der lässt sich festschreiben
+  await page.reload();
+  await warteAufSeite(page);
+  await expect(page.getByLabel("Menge Position 1")).toHaveValue("3");
+  await page.getByRole("button", { name: "Festschreiben" }).click();
+  await bestaetigen(page, "Festschreiben");
+  await expect(page.getByText(/Festgeschrieben/).first()).toBeVisible({ timeout: 30_000 });
 });
 
 test("Keine Fehler im Browser", async () => {

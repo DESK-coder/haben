@@ -9,7 +9,7 @@ import type { EmployeeInput } from "../lohn/employees.ts";
  * und die Buchung steht im Kontenblatt dieses Kontos am Tag der Zahlung. Namen, Beträge und IBANs sind erfunden.
  */
 
-const ANGESTELLTER: EmployeeInput = {
+const AUSHILFE: EmployeeInput = {
   vorname: "Alex",
   nachname: "Beispiel",
   strasse: "Beispielweg 2",
@@ -19,16 +19,16 @@ const ANGESTELLTER: EmployeeInput = {
   steuerId: "47291830467",
   steuerklasse: 1,
   konfession: null,
-  art: "beschaeftigt",
-  monatsgehalt: 3200_00,
+  art: "minijob",
+  monatsgehalt: 520_00,
   krankenversicherung: "gesetzlich",
   zusatzbeitrag: 310,
   kinderlosenzuschlag: false,
   kinderUnter25: 4,
   u1Satz: 160,
   u2Satz: 44,
-  personengruppe: "101",
-  beitragsgruppen: "1111",
+  personengruppe: "109",
+  beitragsgruppen: "6100",
   taetigkeitsschluessel: "431143111",
   svNummer: "12120480m123",
   krankenkasse: "Beispielkasse",
@@ -79,10 +79,10 @@ describe.skipIf(!testDatabaseUrl)("BWA: Lohn- und Umsatzsteuerzahlungen im Konte
 
   /** Lohn Oktober festgeschrieben, am 10.11. bezahlt, dazu am selben Tag eine Umsatzsteuer-Vorauszahlung */
   async function zahlungen(kontenrahmen: "SKR03" | "SKR04") {
-    await lohn.saveEmployee(actor, null, ANGESTELLTER);
+    await lohn.saveEmployee(actor, null, AUSHILFE);
     await lohn.abrechnen(actor, { year: 2026, month: 10, zahltag: "2026-11-10" });
     const [entwurf] = await sql<{ id: string }[]>`select id from payslips where locked_at is null`;
-    await lohn.festschreiben(actor, { id: entwurf!.id, gegengeprueft: true }, "2026-11-02");
+    await lohn.festschreiben(actor, { id: entwurf!.id }, "2026-11-02");
     const [offen] = await sql<{ betrag: number }[]>`
       select (coalesce(sum(credit), 0) - coalesce(sum(debit), 0))::int as betrag from journal_lines where account = ${LOHN_KONTEN[kontenrahmen].verbLohn}`;
     await bank.importStatement(

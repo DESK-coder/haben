@@ -54,8 +54,6 @@ export const splitInputSchema = z.object({
   allocation: allocationSchema.nullable().default(null),
 });
 
-export type SplitInput = z.output<typeof splitInputSchema>;
-
 /**
  * Eine Position des Formulars mit Positionen (#1975): wie eine Zeile der Aufteilung, nur darf die Kategorie im Entwurf
  * noch fehlen. Gebucht wird erst mit Kategorie in jeder Position (splitBookingIssues).

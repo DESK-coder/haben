@@ -16,11 +16,13 @@ import {
   isKapitalgesellschaft,
   type Cents,
 } from "@haben/core";
+import { land } from "../../../lib/land.ts";
 import { and, desc, eq, gte, lt, lte, min, sql } from "drizzle-orm";
 import { z } from "zod";
 import { mahnwesenEingabe } from "../../db/jsonb.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { UserError } from "../../errors.ts";
 import { joinWithAnd, COMPANY_FIELD_LABEL, type CompanyField } from "../../../lib/company-fields.ts";
 
 /**
@@ -35,14 +37,13 @@ const prozentZweiStellen = z
     message: "Höchstens zwei Nachkommastellen; Haben rundet eine Vorgabe nicht selbst.",
   });
 
+const firmenPlzSchema = z.string().trim().regex(land.firmenPlz.muster, land.firmenPlz.meldung);
+
 export const companySchema = z
   .object({
     name: z.string().trim().max(200),
     strasse: z.string().trim().max(200),
-    plz: z
-      .string()
-      .trim()
-      .regex(/^(\d{5})?$/, "PLZ hat fünf Ziffern"),
+    plz: firmenPlzSchema,
     ort: z.string().trim().max(100),
     /**
      * Abweichende Postanschrift (#923), etwa c/o bei einem Dienstleister oder ein Postfach (UStAE 14.5 Abs. 2): steht auf den
@@ -50,21 +51,11 @@ export const companySchema = z
      */
     postanschriftAdresszusatz: z.string().trim().max(100).optional(),
     postanschriftStrasse: z.string().trim().max(200).optional(),
-    postanschriftPlz: z
-      .string()
-      .trim()
-      .regex(/^(\d{5})?$/, "PLZ hat fünf Ziffern")
-      .optional(),
+    postanschriftPlz: firmenPlzSchema.optional(),
     postanschriftOrt: z.string().trim().max(100).optional(),
     email: z.union([z.literal(""), z.string().trim().pipe(z.email("Keine gültige E-Mail-Adresse").max(320))]),
     steuernummer: z.string().trim().max(20),
-    ustId: z.union([
-      z.literal(""),
-      z
-        .string()
-        .trim()
-        .regex(/^DE\d{9}$/, "USt-IdNr. hat die Form DE123456789"),
-    ]),
+    ustId: z.union([z.literal(""), z.string().trim().regex(land.eigeneUstId.muster, land.eigeneUstId.meldung)]),
     /** WEEE-Reg.-Nr. (§ 6 ElektroG); leer = keine, fehlt = unverändert */
     weeeNummer: z.string().trim().max(40).optional(),
     finanzamt: z.string().trim().max(200),
@@ -316,6 +307,18 @@ export async function setMindestbestand(actor: string, mindestbestand: Cents | n
 export async function setTageskurs(actor: string, tageskurs: boolean): Promise<void> {
   await loadCompany();
   await withActor(actor, (tx) => tx.update(schema.company).set({ tageskurs, updatedAt: new Date() }).where(eq(schema.company.id, 1)));
+}
+
+/**
+ * Sphären einer steuerbegünstigten Körperschaft an KOST1 erfassen (#497), vorerst nur in GmbH und UG. Ausschalten blendet
+ * sie nur aus: Die Sphären der Kostenstellen bleiben fest, damit gebuchte Zeilen in ihrer Sphäre bleiben.
+ */
+export async function setSphaeren(actor: string, sphaeren: boolean): Promise<void> {
+  await withActor(actor, async (tx) => {
+    const company = await loadCompany(tx);
+    if (sphaeren && !isKapitalgesellschaft(company.rechtsform)) throw new UserError("Sphären gibt es vorerst nur für eine GmbH oder UG.");
+    await tx.update(schema.company).set({ sphaeren, updatedAt: new Date() }).where(eq(schema.company.id, 1));
+  });
 }
 
 /** Lohn in der Liquiditätsvorschau (#1381): null = automatisch, true bzw. false ausdrücklich */

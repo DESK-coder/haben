@@ -10,6 +10,7 @@ import {
   lineDiscountAmount,
   lineDiscountProblem,
   parseDiscount,
+  discountedSelection,
   type Discount,
 } from "./rabatt.ts";
 
@@ -92,6 +93,41 @@ describe("Positionsrabatt", () => {
     const { totals, lineNets } = computeInvoice([{ quantity: 1000, unitPrice: 11_900, taxRate: 1900, discount: betrag(1900) }], "brutto");
     expect(totals).toMatchObject({ gross: 10_000, tax: 1597, net: 8403 });
     expect(lineNets).toEqual([8403]);
+  });
+});
+
+describe("Gesamtrabatt einer Auswahl (#3229)", () => {
+  const lines = [
+    { quantity: 1000, unitPrice: 1200, discount: betrag(200), taxRate: 1900 },
+    { quantity: 1000, unitPrice: 1000, taxRate: 700 },
+    { quantity: 1000, unitPrice: 1000, taxRate: 1900 },
+    { quantity: 1000, unitPrice: -1000, taxRate: 700, deductionOf: "Abschlag" },
+  ];
+
+  it("behält den Prozentsatz und lässt fehlenden Rabatt weg", () => {
+    expect(discountedSelection(lines, prozent(1000), (i) => i < 2)).toEqual({ lines: lines.slice(0, 2), discount: prozent(1000) });
+    expect(discountedSelection(lines, null, (i) => i === 1)).toEqual({ lines: [lines[1]], discount: null });
+  });
+
+  it("nimmt vom festen Rabatt den Anteil je Satz nach Positionsrabatt ohne Abschläge", () => {
+    // 5 Cent über 30 € sind 3 Cent zu 19 % und 2 Cent zu 7 %. Von den 3 Cent entfallen 2 auf die erste Position.
+    expect(discountedSelection(lines, betrag(5), (i) => i < 2).discount).toEqual(betrag(4));
+    expect(discountedSelection(lines, betrag(5), (i) => i >= 2).discount).toEqual(betrag(1));
+    expect(discountedSelection(lines, betrag(5), () => true)).toEqual({ lines: lines.slice(0, 3), discount: betrag(5) });
+  });
+
+  it("erhält den Rabatt beim ursprünglichen Satz, auch mit Positionsrabatt und geänderten Gewichten", () => {
+    const selection = discountedSelection(lines, betrag(1), (i) => i < 2);
+    expect(selection.discount).toBeNull();
+    expect(selection.lines).toEqual([{ ...lines[0], discount: betrag(201) }, lines[1]]);
+  });
+
+  it("fasst im Rundungsfall auch einen prozentualen Positionsrabatt mit dem festen Anteil zusammen", () => {
+    const erste = { quantity: 1000, unitPrice: 1250, discount: prozent(2000), taxRate: 1900 };
+    const selection = discountedSelection([erste, ...lines.slice(1)], betrag(1), (i) => i < 2);
+    // 20 % von 12,50 € plus der eine Cent Gesamtrabatt für diesen Satz
+    expect(selection.lines[0]?.discount).toEqual(betrag(251));
+    expect(selection.discount).toBeNull();
   });
 });
 

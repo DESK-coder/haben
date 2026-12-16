@@ -43,14 +43,13 @@ describe.skipIf(!testDatabaseUrl)("MCP: einen Beleg lesen (Postgres)", () => {
       invoiceNumber: `BW-${fileSeq}`,
       documentDate: "2026-09-15",
       dueDate: null,
-      category: "sonstiges",
       payment: "bank",
       note: "",
-      privateShare: 0,
       reverseCharge: null,
       currency: "EUR",
       exchangeRate: null,
       amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      positions: [{ category: "sonstiges", taxRate: 1900, net: 10_000 }],
       vorsteuerAnteil: 10_000,
       ...extra,
     }) as Eingabe;
@@ -73,7 +72,7 @@ describe.skipIf(!testDatabaseUrl)("MCP: einen Beleg lesen (Postgres)", () => {
             { taxRate: 1900, net: 10_000, tax: 1_900, vorsteuerAnteil: 5_000 },
             { taxRate: 700, net: 5_000, tax: 350 },
           ],
-          splits: [
+          positions: [
             { category: "software", ownAccountId: konto, taxRate: 1900, net: 8_000, description: "Cloud-Speicher" },
             { category: "privatentnahme", taxRate: 1900, net: 2_000 },
             { category: "sonstiges", taxRate: 700, net: 5_000 },
@@ -136,7 +135,7 @@ describe.skipIf(!testDatabaseUrl)("MCP: einen Beleg lesen (Postgres)", () => {
       id,
       felder({
         amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-        splits: [{ category: "geschenkeNichtAbziehbar", taxRate: 1900, net: 10_000 }],
+        positions: [{ category: "geschenkeNichtAbziehbar", taxRate: 1900, net: 10_000 }],
       } as Partial<Eingabe>),
     );
     const beleg = await werkzeuge.beleg({ id }, link, "2026-09-20");
@@ -153,8 +152,7 @@ describe.skipIf(!testDatabaseUrl)("MCP: einen Beleg lesen (Postgres)", () => {
         currency: "USD",
         exchangeRate: null,
         amounts: [{ taxRate: 0, net: 0, tax: 0, originalNet: 10_000, originalTax: 0 }],
-        // Bei Fremdwährung stehen die Positionen in der Währung des Belegs, Kategorie und Privatanteil nur dort
-        category: null,
+        // Bei Fremdwährung stehen die Positionen in der Währung des Belegs
         positions: [
           { category: "sonstiges", taxRate: 0, net: 8_000 },
           { category: "privatentnahme", taxRate: 0, net: 2_000 },

@@ -39,7 +39,6 @@ export const getJahresabschluss = createServerFn({ method: "GET" })
     return {
       ...abschluss,
       beschluss: abschluss.bilanzierend && abschluss.rechtsform === "gmbh" ? await beschlussStand(data) : null,
-      today: now,
       vermerke,
       restlaufzeiten,
       ebilanz,

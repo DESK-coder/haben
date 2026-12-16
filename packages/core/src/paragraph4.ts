@@ -1,8 +1,10 @@
+import { section4NeedsAncillary, type Section4Provision } from "./gesamtumsatz.ts";
+
 /**
  * Die Nummer in § 4 UStG aus einem Befreiungsgrund wie „Steuerfrei nach § 4 Nr. 21 UStG“. Sie bestimmt,
  * in welche Zeile der Umsatzsteuererklärung ein steuerfreier Umsatz ohne Vorsteuerabzug gehört: Zeile 46
  * bei Nr. 12 (Vermietung), Zeile 47 bei den übrigen nicht zum Gesamtumsatz gehörenden Umsätzen und
- * Zeile 49 bei Hilfsumsätzen (Anleitung USt 2 E).
+ * Zeile 49 bei zum Gesamtumsatz gehörenden Umsätzen (USt 2 E 2025, 2026 entsprechend Zeilen 51/52/54).
  */
 export interface Paragraph4Nummer {
   nummer: number;
@@ -55,30 +57,18 @@ export function paragraph4NummerText(nummer: Paragraph4Nummer): string {
   return `${nummer.nummer}${nummer.nummernzusatz ?? ""}${nummer.buchstabe ? ` ${nummer.buchstabe}` : ""}`;
 }
 
-export type SteuerfreiEinordnung =
-  /** Zeile 46 (§ 4 Nr. 12) bzw. Zeile 47 mit der Nummer als Text; bei 47 geht die Nummer in E3104501 */
-  | { zeile: 46 | 47; nummer?: Paragraph4Nummer }
-  /**
-   * nummer: keine lesbare oder nicht zuordenbare Nummer (Bereich, mehrere, Nr. 1 bis 7, 8/9 ohne Buchstabe);
-   * hilfsumsatz: § 4 Nr. 8 a bis h, 9 a, 10 — ob diese Umsätze zum Gesamtumsatz gehören (Zeile 49,
-   * Hilfsumsatz, UStAE 19.3 Abs. 2), kann Haben nicht entscheiden.
-   */
-  | { gesperrt: "nummer" | "hilfsumsatz" };
+export type SteuerfreiEinordnung = { zeile: 46 } | { zeile: 47 | 49; nummer: Paragraph4Nummer } | { gesperrt: "nummer" | "hilfsumsatz" };
 
-export function steuerfreiEinordnung(nummer: Paragraph4Nummer | null): SteuerfreiEinordnung {
+/** § 19 Abs. 2 Satz 1 Nr. 2 UStG: Nur als Hilfsumsatz scheiden Nr. 8 a–h, 9 a und 10 aus dem Gesamtumsatz aus. */
+export function steuerfreiEinordnung(nummer: Paragraph4Nummer | null, hilfsumsatz?: boolean | null): SteuerfreiEinordnung {
   if (!nummer) return { gesperrt: "nummer" };
   if (nummer.nummer === 12) return { zeile: 46 };
-  if (nummer.nummer === 8) {
-    if (nummer.buchstabe === "i") return { zeile: 47, nummer };
-    return nummer.buchstabe && "abcdefgh".includes(nummer.buchstabe) ? { gesperrt: "hilfsumsatz" } : { gesperrt: "nummer" };
+  if (section4NeedsAncillary({ number: String(nummer.nummer), letter: nummer.buchstabe ?? null })) {
+    return typeof hilfsumsatz === "boolean" ? { zeile: hilfsumsatz ? 47 : 49, nummer } : { gesperrt: "hilfsumsatz" };
   }
-  if (nummer.nummer === 9) {
-    if (nummer.buchstabe === "b") return { zeile: 47, nummer };
-    return nummer.buchstabe === "a" ? { gesperrt: "hilfsumsatz" } : { gesperrt: "nummer" };
+  if ((nummer.nummer === 8 && nummer.buchstabe === "i") || (nummer.nummer === 9 && nummer.buchstabe === "b") || nummer.nummer >= 11) {
+    return { zeile: 47, nummer };
   }
-  if (nummer.nummer === 10) return { gesperrt: "hilfsumsatz" };
-  // Nr. 1 bis 7 steuerfrei mit Vorsteuerabzug: eigene Behandlungen (Ausfuhr, ig. Lieferung, steuerfrei_vorsteuer, Kz 43/41)
-  if (nummer.nummer === 11 || nummer.nummer >= 13) return { zeile: 47, nummer };
+  // Ohne Buchstabe sind Nr. 8 und 9 mehrdeutig. Nr. 1 bis 7 haben eigene Behandlungen mit Vorsteuerabzug.
   return { gesperrt: "nummer" };
 }
-import type { Section4Provision } from "./gesamtumsatz.ts";

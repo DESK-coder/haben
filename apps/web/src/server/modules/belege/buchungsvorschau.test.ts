@@ -3,6 +3,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { LAUT_BELEG } from "./laut-beleg.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * „So wird gebucht“ (#1975): Die Vorschau rechnet aus dem Stand des Formulars dieselben Zeilen, die das Buchen schreibt,
@@ -81,7 +82,7 @@ describe.skipIf(!testDatabaseUrl)("Buchungsvorschau eines Belegs (Postgres, #197
     seq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, seq % 256, Math.floor(seq / 256), 72]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `vorschau-${seq}.jpg` });
-    await documents.updateDocument(actor, id, eingabe(fall));
+    await documents.updateDocument(actor, id, mitKontierung(eingabe(fall)));
     return id;
   }
 
@@ -111,7 +112,7 @@ describe.skipIf(!testDatabaseUrl)("Buchungsvorschau eines Belegs (Postgres, #197
       await reset(kontenrahmen);
       const k = KONTEN[kontenrahmen];
       const id = await beleg();
-      const ergebnis = await vorschau.buchungsvorschau(id, eingabe());
+      const ergebnis = await vorschau.buchungsvorschau(id, mitKontierung(eingabe()));
       const zeilen = flach(ergebnis);
       await documents.bookDocument(actor, id);
       expect(sortiert(zeilen)).toEqual(sortiert(await gebucht(id)));
@@ -133,7 +134,7 @@ describe.skipIf(!testDatabaseUrl)("Buchungsvorschau eines Belegs (Postgres, #197
     const [vorher] = await sql<{ updated_at: Date }[]>`select updated_at from documents where id = ${id}`;
     const ergebnis = await vorschau.buchungsvorschau(
       id,
-      eingabe({ positions: [position("internet", 10_000)], amounts: [{ taxRate: 1900, net: 0, tax: 1_900 }] }),
+      mitKontierung(eingabe({ positions: [position("internet", 10_000)], amounts: [{ taxRate: 1900, net: 0, tax: 1_900 }] })),
     );
     expect(ergebnis).toEqual({
       kontenrahmen: "SKR03",
@@ -160,11 +161,13 @@ describe.skipIf(!testDatabaseUrl)("Buchungsvorschau eines Belegs (Postgres, #197
     const id = await beleg();
     const ergebnis = await vorschau.buchungsvorschau(
       id,
-      eingabe({
-        reverseCharge: "ig_erwerb",
-        positions: [position("wareneinkauf", 10_000), position("buero", 5_000)],
-        amounts: [{ taxRate: 1900, net: 0, tax: 0 }],
-      }),
+      mitKontierung(
+        eingabe({
+          reverseCharge: "ig_erwerb",
+          positions: [position("wareneinkauf", 10_000), position("buero", 5_000)],
+          amounts: [{ taxRate: 1900, net: 0, tax: 0 }],
+        }),
+      ),
     );
     expect(ergebnis).toEqual({ problem: expect.stringMatching(/Erwerb/) });
   });
@@ -181,7 +184,7 @@ describe.skipIf(!testDatabaseUrl)("Buchungsvorschau eines Belegs (Postgres, #197
       statedGross: 100_000,
     };
     const id = await beleg(fall);
-    const ergebnis = await vorschau.buchungsvorschau(id, eingabe(fall));
+    const ergebnis = await vorschau.buchungsvorschau(id, mitKontierung(eingabe(fall)));
     const zeilen = flach(ergebnis);
     expect(zeilen.filter((z) => z.art === "zahlung")).toEqual([
       { art: "zahlung", datum: "2026-11-04", account: KONTEN.SKR04.verbindlichkeiten, debit: 100_000, credit: 0 },
@@ -198,7 +201,7 @@ describe.skipIf(!testDatabaseUrl)("Buchungsvorschau eines Belegs (Postgres, #197
     const [kostA] = await sql<{ id: string }[]>`select id from cost_centers where code = 'A'`;
     const fall = { positions: [position("internet", 10_000, { kost1Id: kostA!.id })], amounts: [{ taxRate: 1900, net: 0, tax: 1_900 }], statedGross: 11_900 };
     const id = await beleg(fall);
-    const ergebnis = await vorschau.buchungsvorschau(id, eingabe(fall));
+    const ergebnis = await vorschau.buchungsvorschau(id, mitKontierung(eingabe(fall)));
     const zeilen = flach(ergebnis);
     await documents.bookDocument(actor, id);
     expect(sortiert(zeilen)).toEqual(sortiert(await gebucht(id)));
@@ -208,7 +211,7 @@ describe.skipIf(!testDatabaseUrl)("Buchungsvorschau eines Belegs (Postgres, #197
     await reset("SKR03");
     const fall = { serviceFrom: "2026-12-01", serviceTo: "2026-12-31" };
     const id = await beleg(fall);
-    expect(await vorschau.buchungsvorschau(id, eingabe(fall))).toMatchObject({ hinweis: expect.stringMatching(/Ausführung der Leistung/) });
+    expect(await vorschau.buchungsvorschau(id, mitKontierung(eingabe(fall)))).toMatchObject({ hinweis: expect.stringMatching(/Ausführung der Leistung/) });
   });
 
   it("Review: im abgeschlossenen Jahr nennt sie den Grund statt Zeilen, wie das Buchen ablehnt", async () => {
@@ -216,20 +219,20 @@ describe.skipIf(!testDatabaseUrl)("Buchungsvorschau eines Belegs (Postgres, #197
     const id = await beleg();
     await sql`insert into year_closings (year) values (2026)`;
     await expect(documents.bookDocument(actor, id)).rejects.toThrow(/2026 ist abgeschlossen/);
-    expect(await vorschau.buchungsvorschau(id, eingabe())).toEqual({ problem: expect.stringMatching(/2026 ist abgeschlossen/) });
+    expect(await vorschau.buchungsvorschau(id, mitKontierung(eingabe()))).toEqual({ problem: expect.stringMatching(/2026 ist abgeschlossen/) });
   });
 
   it("Review: bar aus der leeren Kasse nennt sie den Grund statt Zeilen, wie das Buchen ablehnt", async () => {
     await reset("SKR03");
     const id = await beleg({ payment: "kasse" });
     await expect(documents.bookDocument(actor, id)).rejects.toThrow(/Kassenbestand/);
-    expect(await vorschau.buchungsvorschau(id, eingabe({ payment: "kasse" }))).toEqual({ problem: expect.stringMatching(/Kassenbestand/) });
+    expect(await vorschau.buchungsvorschau(id, mitKontierung(eingabe({ payment: "kasse" })))).toEqual({ problem: expect.stringMatching(/Kassenbestand/) });
   });
 
   it("ohne Belegdatum nennt sie, was zum Buchen fehlt", async () => {
     await reset("SKR03");
     const id = await beleg();
-    expect(await vorschau.buchungsvorschau(id, eingabe({ documentDate: null }))).toEqual({
+    expect(await vorschau.buchungsvorschau(id, mitKontierung(eingabe({ documentDate: null })))).toEqual({
       problem: expect.stringMatching(/^Noch nicht bereit: .*Belegdatum/),
     });
   });
@@ -238,7 +241,7 @@ describe.skipIf(!testDatabaseUrl)("Buchungsvorschau eines Belegs (Postgres, #197
     await reset("SKR03");
     const id = await beleg();
     await sql`update documents set extracted_by = 'ki', extraction = ${JSON.stringify({ [LAUT_BELEG]: { gesamt: 4_590, steuer: { 1900: 733, 700: 733 }, zeilen: true } })}::jsonb where id = ${id}`;
-    await documents.updateDocument(actor, id, eingabe({ lautBelegVerworfen: [700] }));
+    await documents.updateDocument(actor, id, mitKontierung(eingabe({ lautBelegVerworfen: [700] })));
     const [doc] = await sql<{ extraction: Record<string, unknown> }[]>`select extraction from documents where id = ${id}`;
     expect(doc!.extraction[LAUT_BELEG]).toEqual({ gesamt: 4_590, steuer: { 1900: 733 }, zeilen: true });
   });

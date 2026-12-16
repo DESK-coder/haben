@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * EÜR und das Zwischenkonto einer Gutschrift „erstattet bereits Bezahltes“ (#786): SKR03 1548 / SKR04 1434 sind
@@ -47,18 +48,22 @@ describe.skipIf(!testDatabaseUrl)("EÜR: Zwischenkonto der Gutschrift „erstatt
     lauf++;
     const bytes = new Uint8Array([...JPEG, lauf % 251]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `gutschrift-${lauf}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Stadtwerke Beispiel GmbH",
-      supplierUstId: "",
-      invoiceNumber: `GS-${lauf}`,
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: "software",
-      payment: "bank",
-      note: "",
-      erstattetBezahltes,
-      amounts: [{ taxRate: 1900, net: -10_000, tax: -1_900 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Stadtwerke Beispiel GmbH",
+        supplierUstId: "",
+        invoiceNumber: `GS-${lauf}`,
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: "software",
+        payment: "bank",
+        note: "",
+        erstattetBezahltes,
+        amounts: [{ taxRate: 1900, net: -10_000, tax: -1_900 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }
@@ -122,19 +127,23 @@ describe.skipIf(!testDatabaseUrl)("EÜR: Zwischenkonto der Gutschrift „erstatt
       await firma(kr);
       lauf++;
       const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, lauf % 251, 7]), filename: `beleg-${lauf}.jpg` });
-      await documents.updateDocument(actor, id, {
-        supplierName: "Stadtwerke Beispiel GmbH",
-        supplierUstId: "",
-        invoiceNumber: `B-${lauf}`,
-        documentDate: "2026-11-20",
-        dueDate: null,
-        serviceFrom: "2026-11-15",
-        serviceTo: "2026-12-14",
-        category: "software",
-        payment: "bank",
-        note: "",
-        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-      });
+      await documents.updateDocument(
+        actor,
+        id,
+        mitKontierung({
+          supplierName: "Stadtwerke Beispiel GmbH",
+          supplierUstId: "",
+          invoiceNumber: `B-${lauf}`,
+          documentDate: "2026-11-20",
+          dueDate: null,
+          serviceFrom: "2026-11-15",
+          serviceTo: "2026-12-14",
+          category: "software",
+          payment: "bank",
+          note: "",
+          amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+        }),
+      );
       await documents.bookDocument(actor, id);
       // Unbezahlt: keine Betriebsausgabe, auch nicht die freigegebene Vorsteuer
       expect(await zeilen(2026), kr).toEqual({});

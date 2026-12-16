@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 describe.skipIf(!testDatabaseUrl)("Beleg und bestätigte Bankzuordnungen gemeinsam stornieren (Postgres, #653)", () => {
   let sql: postgres.Sql;
@@ -34,17 +35,21 @@ describe.skipIf(!testDatabaseUrl)("Beleg und bestätigte Bankzuordnungen gemeins
     sequence++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, sequence % 256, Math.floor(sequence / 256), 37]);
     const { id } = await documents.uploadDocument("fixture", { bytes, filename: `beleg-${sequence}.jpg` });
-    await documents.updateDocument("fixture", id, {
-      supplierName: "Codewerk Lizenzen GmbH",
-      supplierUstId: "",
-      invoiceNumber: `L-${sequence}`,
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: "software",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-    });
+    await documents.updateDocument(
+      "fixture",
+      id,
+      mitKontierung({
+        supplierName: "Codewerk Lizenzen GmbH",
+        supplierUstId: "",
+        invoiceNumber: `L-${sequence}`,
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: "software",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      }),
+    );
     await documents.bookDocument("fixture", id);
     return id;
   }

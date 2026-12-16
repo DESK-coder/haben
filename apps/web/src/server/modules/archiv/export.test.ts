@@ -9,6 +9,7 @@ import { csv, csvField, money } from "./csv.ts";
 import { safeName } from "./export-paths.ts";
 import { zipArchive } from "./export-zip.ts";
 import { pdfOf } from "../../test-erzeugtes-pdf.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 // Keine KI-Auslesung im Test
 vi.mock("../belege/extraction.ts", async (importOriginal) => ({
@@ -106,17 +107,21 @@ describe.skipIf(!testDatabaseUrl)("Jahresarchiv (Postgres)", () => {
 
     const upload = async (bytes: Uint8Array, supplierName: string, documentDate: string) => {
       const { id } = await documents.uploadDocument(actor, { bytes, filename: "quittung foto.jpg" });
-      await documents.updateDocument(actor, id, {
-        supplierName,
-        supplierUstId: "DE123475223",
-        invoiceNumber: "MF-2026-09",
-        documentDate,
-        dueDate: null,
-        category: "telefon",
-        payment: "bank",
-        note: "Zeile 1\nZeile 2",
-        amounts: [{ taxRate: 1900, net: 3857, tax: 733 }],
-      });
+      await documents.updateDocument(
+        actor,
+        id,
+        mitKontierung({
+          supplierName,
+          supplierUstId: "DE123475223",
+          invoiceNumber: "MF-2026-09",
+          documentDate,
+          dueDate: null,
+          category: "telefon",
+          payment: "bank",
+          note: "Zeile 1\nZeile 2",
+          amounts: [{ taxRate: 1900, net: 3857, tax: 733 }],
+        }),
+      );
       await documents.bookDocument(actor, id);
       return id;
     };
@@ -273,8 +278,10 @@ describe.skipIf(!testDatabaseUrl)("Jahresarchiv (Postgres)", () => {
         "pruefsummen.sha256",
       ].sort(),
     );
-    expect(text(files["LIESMICH.txt"])).toContain("Jahresarchiv 2026");
-    expect(text(files["LIESMICH.txt"])).toContain("sha256sum -c pruefsummen.sha256");
+    const liesmich = text(files["LIESMICH.txt"]);
+    expect(liesmich).toContain("Jahresarchiv 2026");
+    expect(liesmich).toContain("bank/belege/<Zuordnungs-ID>/");
+    expect(liesmich).toContain("sha256sum -c pruefsummen.sha256");
   });
 
   it("legt Originale unverändert ab", async () => {

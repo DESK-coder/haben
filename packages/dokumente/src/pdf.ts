@@ -120,8 +120,8 @@ export function documentPdfData<L extends InvoiceDocumentLine>(
     author: seller.name,
     labels: templateLabels(t, gross),
     senderLine: senderLine(seller),
-    recipient: recipientLines(buyer, t),
-    deliveryAddress: deliveryAddressData(doc.deliveryAddress, t).deliveryAddress,
+    recipient: recipientLines(buyer, seller.land, t),
+    deliveryAddress: deliveryAddressData(doc.deliveryAddress, seller.land, t).deliveryAddress,
     ...itemNumberColumn(doc.lines, doc.options),
     lines: sheetLines(doc.lines, t, { gross, treatment, counts, grouped: doc.groupedNumbering }),
     totalRows: [...documentDiscountRows(doc, gross, t), ...(gross ? [] : [{ label: t.totalNet, value: t.money(doc.totals.net) }, ...taxRows])],
@@ -154,7 +154,7 @@ export function pdfData(doc: InvoiceDocument) {
   if (showsCustomerNumber(doc)) meta.push({ label: t.customerNumber, value: buyer.kundennummer! });
   if (buyer.unsereLieferantennummer) meta.push({ label: t.supplierNumber, value: buyer.unsereLieferantennummer });
   meta.push(...referenceMeta(doc.references, t));
-  meta.push(...deliveryAddressData(doc.deliveryAddress, t).meta);
+  meta.push(...deliveryAddressData(doc.deliveryAddress, doc.seller.land, t).meta);
   if (buyer.leitwegId) meta.push({ label: t.leitwegId, value: buyer.leitwegId, group: "referenz" });
   // Bei Reverse Charge ist die USt-IdNr. des Kunden Pflichtangabe (§ 14a Abs. 1 UStG)
   if (buyer.ustId) meta.push({ label: t.buyerVatId, value: buyer.ustId });
@@ -279,7 +279,7 @@ export function renderLohnPdf(
 
 /** Fußzeile wie auf der Rechnung: Kontakt, Bank, Steuernummern und WEEE-Reg.-Nr. */
 export function footerColumns(seller: InvoiceDocument["seller"], t: Texts = TEXTS.de): string[][] {
-  const contact = [seller.name, ...addressLines(seller, t), seller.email];
+  const contact = [seller.name, ...addressLines(seller, seller.land, t), seller.email];
   if (seller.telefon) contact.push(`${t.phone} ${seller.telefon}`);
   const bank: string[] = [];
   if (seller.bank) bank.push(seller.bank);

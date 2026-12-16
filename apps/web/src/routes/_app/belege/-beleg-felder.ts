@@ -173,8 +173,10 @@ export function useDocumentRows(data: Detail, calculateInitialTax: boolean) {
       Boolean(doc.reverseCharge) || doc.status === "gebucht",
     ),
   );
+  // Bei einer Abrechnung über einen Zeitraum tragen die Beträge die Differenz und die Positionen die Kosten (#3005): Eine
+  // Steuer je Satz aus den Beträgen gehörte damit zu einer anderen Zahl als der Position, die sie überschreiben würde
   const [steuerLautBeleg, setSteuerLautBeleg] = useState<SteuerLautBeleg>(() =>
-    doc.reverseCharge
+    doc.reverseCharge || doc.abrechnung != null
       ? {}
       : {
           ...ohnePosition.steuer,

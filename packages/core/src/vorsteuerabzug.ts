@@ -1,6 +1,7 @@
-import { KEIN_VORSTEUERABZUG, PRIVATENTNAHME, type ExpenseCategory } from "./kontenplan.ts";
+import { istGegenstand, KEIN_VORSTEUERABZUG, PRIVATENTNAHME, type ExpenseCategory } from "./kontenplan.ts";
+import { bruttoAnteile } from "./beleg-anteile.ts";
 import { distribute } from "./rabatt.ts";
-import { roundHalfAwayFromZero, type BasisPoints, type Cents } from "./money.ts";
+import { anteilInCent, roundHalfAwayFromZero, taxOf, type BasisPoints, type Cents } from "./money.ts";
 
 /** Voller Vorsteuerabzug in Basispunkten */
 export const VOLLER_ABZUG: BasisPoints = 10_000;
@@ -78,33 +79,73 @@ export function uebernommeneAnteile(
   };
 }
 
-type Kontierung = { category: string | null; taxRate: BasisPoints };
-
-const ohneAbzug = (p: Kontierung) => p.category !== null && KEIN_VORSTEUERABZUG.has(p.category as ExpenseCategory);
+type Kontierung = {
+  category: string | null;
+  taxRate: BasisPoints;
+  net?: Cents | null;
+  tax?: Cents | null;
+  originalNet?: Cents | null;
+  parentId?: number | null;
+};
 
 /**
- * Steuersätze, deren Vorsteuer eine Kategorie ohne Abzug trägt (KEIN_VORSTEUERABZUG, § 15 Abs. 1a UStG): Beim Buchen
- * wird ihr Abzugsanteil 0, auch gegen Firmendaten und Angabe am Beleg.
+ * § 15 Abs. 1 Satz 2 UStG, UStAE 15.2c Abs. 1–2 und 5 (#2078): Unter 10 % unternehmerischer Nutzung entfällt der
+ * Abzug für den ganzen Gegenstand. Gespeichert sind die Cent, kein Satz. Deshalb mit der wie beim Abspalten gerundeten
+ * 90-%-Entnahme vergleichen: Bei 119,05 € sind auch 107,15 € noch genau an der Grenze. Gutschriften spiegeln den Betrag.
  */
+export function unterMindestnutzung(category: string | null, gesamt: Cents, privat: Cents, fremdSatz?: BasisPoints): boolean {
+  if (!istGegenstand(category)) return false;
+  // In Belegwährung bleibt nur das Netto. Auch dort die Grenze aus gerundetem Brutto minus gerundeter Steuer bilden.
+  const grenze = fremdSatz === undefined ? anteilInCent(gesamt, 90) : bruttoAnteile({ net: gesamt, tax: taxOf(gesamt, fremdSatz) }, 90).private.net;
+  return Math.abs(privat) > Math.abs(grenze);
+}
+
+/** Nur eine verknüpfte Entnahme gehört zum Gegenstand. Bei Fremdwährung zählt das Netto laut Beleg, auch ohne Eurokurs. */
+function gegenstaendeOhneAbzug(positionen: readonly Kontierung[]): Set<Kontierung> {
+  const treffer = new Set<Kontierung>();
+  for (const p of positionen) {
+    if (p.category !== PRIVATENTNAHME || !p.parentId) continue;
+    const bezug = positionen[p.parentId - 1];
+    if (!bezug || bezug.net == null || p.net == null) continue;
+    const betrieb = bezug.originalNet ?? bezug.net + (bezug.tax ?? 0);
+    const privat = p.originalNet ?? p.net + (p.tax ?? 0);
+    if (unterMindestnutzung(bezug.category, betrieb + privat, privat, bezug.originalNet == null ? undefined : bezug.taxRate)) treffer.add(bezug);
+  }
+  return treffer;
+}
+
+const geschenkOhneAbzug = (p: Kontierung) => p.category !== null && KEIN_VORSTEUERABZUG.has(p.category as ExpenseCategory);
+
+/** Beim Buchen gilt für diese Sätze 0, auch gegen die Angabe am Beleg. Zu 0 % gibt es keine Vorsteuer zu verlieren. */
 export function saetzeOhneVorsteuerabzug(positionen: readonly Kontierung[]): ReadonlySet<BasisPoints> {
-  // Zu 0 % gibt es keine Vorsteuer, die eine andere Position verlieren könnte
-  return new Set(positionen.filter((p) => ohneAbzug(p) && p.taxRate !== 0).map((p) => p.taxRate));
+  return ausgeschlosseneSaetze(positionen, gegenstaendeOhneAbzug(positionen));
+}
+
+function ausgeschlosseneSaetze(positionen: readonly Kontierung[], gegenstaende: ReadonlySet<Kontierung>) {
+  return new Set(positionen.filter((p) => p.taxRate !== 0 && (geschenkOhneAbzug(p) || gegenstaende.has(p))).map((p) => p.taxRate));
 }
 
 /**
- * Warum der Beleg so nicht buchbar ist; null = buchbar. Der Abzugsanteil gilt je Steuersatz: Neben einer Position ohne
- * Abzug darf derselbe Satz nur Entnahmen tragen, sonst verlöre die andere Position ihre Vorsteuer. Das gilt nur, wo der
- * Satz ohne die Geschenke abziehbar wäre (`anteil`, wie beim Buchen nach Firma und Angabe am Beleg): Als Kleinunternehmer
- * oder ohne Vorsteuerabzug verliert die andere Position nichts. Selbst geschuldete Steuer (§ 13b, Erwerb) zählte die EÜR
- * als gezahlte Umsatzsteuer statt als nicht abziehbar (journal-euer.ts).
+ * Der Abzugsanteil gilt je Steuersatz. Bei gemischtem Abzug verlöre eine andere Position ihre Vorsteuer. Ohne Abzug
+ * nach Firma oder Beleg verliert sie nichts. Selbst geschuldete Steuer zählte die EÜR als gezahlte Umsatzsteuer
+ * statt als nicht abziehbar (journal-euer.ts).
  */
 export function vorsteuerabzugProblem(
   positionen: readonly Kontierung[],
   reverseCharge: string | null,
   anteil: (taxRate: BasisPoints) => BasisPoints = () => VOLLER_ABZUG,
 ): string | null {
-  if (reverseCharge && positionen.some(ohneAbzug)) return "Nicht abziehbare Geschenke bucht Haben nicht mit § 13b oder innergemeinschaftlichem Erwerb.";
-  const saetze = saetzeOhneVorsteuerabzug(positionen);
-  const gemischt = positionen.some((p) => saetze.has(p.taxRate) && !ohneAbzug(p) && p.category !== PRIVATENTNAHME && anteil(p.taxRate) > 0);
-  return gemischt ? "Nicht abziehbare Geschenke haben keine Vorsteuer: Eine andere Position mit demselben Steuersatz braucht einen eigenen Beleg." : null;
+  const gegenstaende = gegenstaendeOhneAbzug(positionen);
+  if (reverseCharge && gegenstaende.size)
+    return "Gegenstände unter 10 % betrieblicher Nutzung bucht Haben nicht mit § 13b oder innergemeinschaftlichem Erwerb.";
+  if (reverseCharge && positionen.some(geschenkOhneAbzug)) return "Nicht abziehbare Geschenke bucht Haben nicht mit § 13b oder innergemeinschaftlichem Erwerb.";
+  const saetze = ausgeschlosseneSaetze(positionen, gegenstaende);
+  const gemischt = positionen.find(
+    (p) => saetze.has(p.taxRate) && !geschenkOhneAbzug(p) && !gegenstaende.has(p) && p.category !== PRIVATENTNAHME && anteil(p.taxRate) > 0,
+  );
+  if (!gemischt) return null;
+  const grund = [...gegenstaende].some((p) => p.taxRate === gemischt.taxRate)
+    ? "Bei weniger als 10 % betrieblicher Nutzung entfällt die Vorsteuer."
+    : "Nicht abziehbare Geschenke haben keine Vorsteuer:";
+  return `${grund} Eine andere Position mit demselben Steuersatz braucht einen eigenen Beleg.`;
 }

@@ -1,5 +1,6 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { wechseltageSetzen } from "../../db/test-protokoll.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { today as heute } from "../../today.ts";
 
@@ -8,7 +9,7 @@ import { today as heute } from "../../today.ts";
  * Vorsteuerabzug entscheidet der Stand an dem Tag, an dem die Leistung ausgeführt wurde, nicht der Eingang der Rechnung und
  * nicht der Tag der Übernahme (UStAE 15.1 Abs. 5 Satz 2 und 6, Abs. 6 Satz 1). Erwartet von Hand: ohne Abzug zählt die
  * Zahlung brutto in der Kategorie und nichts als gezahlte Vorsteuer (Anlage EÜR, Kz 185), mit Abzug netto plus Vorsteuer.
- * Den Verlauf liest Haben aus dem Protokoll der Firmendaten; deshalb leert jeder Test auch das Audit-Log.
+ * Jeder Test beginnt mit einem leeren Protokoll und dem dazugehörigen leeren Kleinunternehmer-Verlauf.
  */
 
 function dkbCsv(rows: string[][]) {
@@ -66,16 +67,13 @@ describe.skipIf(!testDatabaseUrl)("Übernahme offener Belege: Kleinunternehmer a
     await sql`update company set kleinunternehmer = false, regelbesteuerung_ab = '2026-01-01'`;
   }
 
-  /** Regelbesteuert, am `tag` auf Kleinunternehmer umgestellt: Den Tag nimmt Haben aus dem Protokoll, im Test zurückdatiert */
+  /** Regelbesteuert, am `tag` auf Kleinunternehmer umgestellt: Protokoll und Verlauf gemeinsam zurückdatieren */
   async function kleinunternehmerAb(kontenrahmen: string, versteuerung: string, tag: string) {
     await firma(kontenrahmen, versteuerung, false);
     await sql`update company set kleinunternehmer = true`;
-    await sql.begin(async (tx) => {
-      await tx`alter table audit_log disable trigger audit_log_append_only`;
-      await tx`update audit_log set at = (${tag}::date + time '12:00') at time zone 'Europe/Berlin'
-        where seq = (select max(seq) from audit_log where table_name = 'company')`;
-      await tx`alter table audit_log enable trigger audit_log_append_only`;
-    });
+    const [wechsel] = await sql<{ id: number }[]>`select id::int from kleinunternehmer_changes where kleinunternehmer order by id desc limit 1`;
+    if (!wechsel) throw new Error("Der Wechsel zum Kleinunternehmer fehlt.");
+    await wechseltageSetzen(sql, { [wechsel.id]: tag });
   }
 
   async function beleg(values: {

@@ -566,7 +566,7 @@ describe.skipIf(!testDatabaseUrl)("Prüfwert per E-Mail (Postgres)", () => {
   let sql: postgres.Sql;
   let mail: typeof import("../mail/mail.ts");
   let pruefwertMail: typeof import("./pruefwert-mail.ts");
-  const sent: { to: string; subject: string; text: string }[] = [];
+  const sent: { to: string; subject: string; text: string; html: string }[] = [];
   const DAY = 24 * 60 * 60 * 1000;
   /** Vormittags in Berlin, so viele Tage ab heute */
   const at = (days: number) => {
@@ -582,7 +582,7 @@ describe.skipIf(!testDatabaseUrl)("Prüfwert per E-Mail (Postgres)", () => {
     mail.setMailTransportForTests(() => {
       const transport = nodemailer.createTransport({ jsonTransport: true });
       return {
-        sendMail: async (message: { to: string; subject: string; text: string }) => {
+        sendMail: async (message: (typeof sent)[number]) => {
           sent.push(message);
           return transport.sendMail(message);
         },
@@ -594,7 +594,7 @@ describe.skipIf(!testDatabaseUrl)("Prüfwert per E-Mail (Postgres)", () => {
     await sql?.end();
   });
 
-  it("schickt den Prüfwert wöchentlich, nur bei Änderungen und nur wenn eingeschaltet", async () => {
+  it("schickt den Prüfwert bei Änderungen und Funden höchstens wöchentlich und nur wenn eingeschaltet", async () => {
     expect(await pruefwertMail.runDuePruefwertMail(at(1))).toBeNull(); // kein E-Mail-Zugang
     await mail.saveMailSettings("test", {
       host: "smtp.example.com",
@@ -621,12 +621,16 @@ describe.skipIf(!testDatabaseUrl)("Prüfwert per E-Mail (Postgres)", () => {
     // Innerhalb einer Woche nicht noch einmal
     expect(await pruefwertMail.runDuePruefwertMail(at(5))).toBeNull();
     // Nach einer Woche nicht, wenn nur die eigene Mail im Protokoll steht; danach wird nur einmal am Tag geprüft
+    await sql`insert into file_checks (at, files, problem_count, problems, orphan_count, orphan_bytes)
+      values (now() - interval '1 day', 3, 0, '[]', 0, 0)`;
     expect(await pruefwertMail.runDuePruefwertMail(at(9))).toBeNull();
     await sql`insert into bank_accounts (name, iban) values ('Neu', 'DE00PRUEFWERT')`;
     expect(await pruefwertMail.runDuePruefwertMail(at(9))).toBeNull();
     // Nach einer Änderung am nächsten Tag schon
     expect(await pruefwertMail.runDuePruefwertMail(at(10))).toEqual({ seq: expect.any(Number), problems: 0, rewritten: false, fileProblems: 0 });
     expect(sent).toHaveLength(2);
+    expect(sent[1]!.text).toContain("Keine verwaisten Dateien (0 B)");
+    expect(sent[1]!.text).not.toContain("haben dateien-aufraeumen");
 
     // Ohne neuen Eintrag, aber neu verkettet: der Prüfwert der letzten Mail passt nicht mehr
     await sql.begin(async (tx) => {
@@ -648,10 +652,21 @@ describe.skipIf(!testDatabaseUrl)("Prüfwert per E-Mail (Postgres)", () => {
     // Seit #2116 steht die Prüfung in einem eigenen Bereich; ältere Mails mit ?bereich=export führen per Link dorthin
     expect(sent[2]!.text).toContain("/einstellungen?bereich=betrieb");
 
+    // Die Vollprüfung erzeugt selbst keinen Eintrag im Audit-Log. Verwaiste Dateien allein lösen die Mail trotzdem aus.
+    await sql`insert into file_checks (at, files, problem_count, problems, orphan_count, orphan_bytes)
+      values (now() - interval '1 hour', 3, 0, '[]', 2, 4096)`;
+    expect(await pruefwertMail.runDuePruefwertMail(at(26))).toMatchObject({ problems: 0, rewritten: false, fileProblems: 0 });
+    expect(sent[3]!.subject).toMatch(/^Haben: Prüfwert des Änderungsprotokolls/);
+    for (const inhalt of [sent[3]!.text, sent[3]!.html]) {
+      expect(inhalt).toContain("Auf 2 verwaiste Dateien (4 KB) verweist kein Datensatz.");
+      expect(inhalt.match(/verwaiste Dateien/g)).toHaveLength(1);
+      expect(inhalt).toContain("haben dateien-aufraeumen");
+    }
+
     // Abgeschaltet: keine Mail
     await sql`update mail_settings set pruefwert_mail = false`;
     await sql`insert into bank_accounts (name, iban) values ('Neu 2', 'DE00PRUEFWERT2')`;
-    expect(await pruefwertMail.runDuePruefwertMail(at(30))).toBeNull();
-    expect(sent).toHaveLength(3);
+    expect(await pruefwertMail.runDuePruefwertMail(at(34))).toBeNull();
+    expect(sent).toHaveLength(4);
   });
 });

@@ -23,6 +23,8 @@ export {
   removeQuoteDefaultAttachment,
 } from "./quote-default-attachments.ts";
 export { fetchBaseRate } from "./base-rate.ts";
+export { withDraftVersion } from "./draft-version.ts";
+export { invoiceWithVersion, quoteWithVersion } from "./entwurf-mit-stand.ts";
 export {
   confirmationFromQuoteSchema,
   confirmationQuotePreview,
@@ -45,6 +47,7 @@ export {
   dunningPreview,
   type DunningPreviewInput,
   dunningPreviewSchema,
+  DunningChangedError,
   dunningsFor,
   loadDunningPdf,
   overdueInvoices,
@@ -107,7 +110,8 @@ export { InvoiceError } from "./invoice-error.ts";
 export { UmsatzgrenzeError, type UmsatzStand } from "./umsatzgrenze.ts";
 export { abschlagLinks, anzahlungsAbzuege, openAbschlaege } from "./advance-deductions.ts";
 export { applyPublishedRatesToDrafts } from "./draft-rate.ts";
-export { draftSchema, type DraftInput } from "./draft-schema.ts";
+export { correctionSelectionSchema, draftSchema, type CorrectionSelection, type DraftInput } from "./draft-schema.ts";
+export { correctionDetails } from "./correction-remainder.ts";
 export { cancelInvoice, createCorrection } from "./invoice-cancellation.ts";
 export { buyerFrom, sellerFrom } from "./invoice-document.ts";
 export { assertCustomer, createDraft, deleteDraft, insertDraft, newDraftDefaults, updateDraft } from "./invoice-drafts.ts";
@@ -140,6 +144,7 @@ export {
 export { deliveryNoteCount, listAllDeliveryNotes, listFinalDeliveryNotes, cancellationsAndReplacements } from "./delivery-notes-list.ts";
 export { deliveryNoteNumberNeedsCustomer } from "./delivery-note-number.ts";
 export { createInvoiceDeliveryNoteDraft, freeDeliveryNoteDraftSchema, type FreeDeliveryNoteDraftInput } from "./delivery-notes-free.ts";
+export { deliveryNotePreview, deliveryNotePreviewSchema } from "./delivery-note-preview.ts";
 export { DocumentPreviewError, documentPreview, documentPreviewSchema, type DocumentPreview, type DocumentPreviewInput } from "./document-preview.ts";
 export { DraftPdfError, invoiceDraftPdf, quoteDraftPdf, timesheetDraftPdf } from "./draft-pdf.ts";
 export { QuoteChoiceError } from "./quote-choices.ts";
@@ -153,7 +158,7 @@ export { findQuoteIdByReference, getQuote, listQuotes, quoteStatus, type QuoteLi
 export { copyQuote, finalizeQuote, loadQuotePdf, quoteIssues, quoteToInvoice } from "./quotes.ts";
 export { LineDetailError } from "./quote-line-details.ts";
 export { ConfirmationInvoiceError, confirmationToInvoice, invoicedByPosition, quoteBilledProblem } from "./confirmation-invoice.ts";
-export { confirmationInvoiceOfQuote } from "./quote-billing.ts";
+export { confirmationInvoiceOfQuote, quoteOfInvoice } from "./quote-billing.ts";
 export { searchInvoices, searchQuotes, searchRechnungen, type DeliveryNoteHit, type InvoiceHit, type QuoteHit, type RecurringInvoiceHit } from "./search.ts";
 export { invoiceIdsByText, quoteIdsByText } from "./search-volltext.ts";
 export {

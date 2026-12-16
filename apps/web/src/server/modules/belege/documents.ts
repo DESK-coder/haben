@@ -1,4 +1,4 @@
-import { isUniqueViolation, userMessage } from "../../errors.ts";
+import { userMessage } from "../../errors.ts";
 import { ACCOUNTS, periodRange, type VatPeriod, type OwnInvoiceVerdict } from "@haben/core";
 import { readEInvoice } from "@haben/dokumente";
 import { and, desc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
@@ -14,8 +14,8 @@ import { KEIN_BELEG_HINWEIS } from "./extraction-schema.ts";
 import { ohneBelegdaten } from "./kein-beleg.ts";
 import { isPaused, type RequestGate } from "./extraction-limits.ts";
 import { enqueue, isRunning, kick, requeueInterrupted, SYSTEM_ACTOR } from "./extraction-queue.ts";
-import { loadFile, sniff, storeFile } from "../../storage.ts";
-import { findDocumentByReference, type DocumentReference } from "./external-reference.ts";
+import { loadFile, sniff } from "../../storage.ts";
+import type { DocumentReference } from "./external-reference.ts";
 import { MAX_DOCUMENT_SIZE, type FileProblem } from "../../grenzen.ts";
 import { detectOwnInvoiceFor, ownInvoiceHint, ownInvoiceRecord, partiesOfEInvoice, partiesOfExtraction } from "./own-invoice.ts";
 import { pdfTextLines } from "./pdf-text.ts";
@@ -30,7 +30,7 @@ import { LAUT_BELEG, lautBelegAus } from "./laut-beleg.ts";
 import { DocumentError } from "./document-error.ts";
 import type { DocumentInput } from "./beleg-schema.ts";
 import { applyOwnInvoiceHint } from "./own-invoice-hint.ts";
-import { insertDocument, latestWithFile } from "./beleg-anlegen.ts";
+import { insertDocument, type UploadResult } from "./beleg-anlegen.ts";
 import { lockOpen, updateDocumentIn } from "./beleg-speichern.ts";
 import { bookDocumentIn } from "./beleg-buchen.ts";
 
@@ -150,6 +150,8 @@ async function applyFields(
         privateShare: 0,
         ...totalsOf(amounts, reverseCharge),
         statedGross: fields.statedGross ?? null,
+        // Die drei Zeilen der Abrechnung, damit die Maske die Positionen später gegen die Kostensumme halten kann (#3005)
+        abrechnung: fields.abrechnung ?? null,
         averageTaxRateApplies,
         ...(reverseCharge && !doc.reverseCharge ? { reverseCharge } : {}),
         extractedBy,
@@ -163,6 +165,8 @@ async function applyFields(
         // Wann ausgelesen wurde, zeigt die Belegansicht neben den Belegdaten; updatedAt ändert sich mit jedem Speichern
         extraction: {
           ...raw,
+          // Die getroffene Entscheidung steht gespeichert, Liste, Suche und Detailseite lesen sie (#2353, #3007)
+          keinBeleg,
           ...(hint ? { eigeneRechnung: ownInvoiceRecord(ownInvoice) } : {}),
           // Werte „laut Beleg“ für die Markierung im Formular, nicht bei einer Beilage ohne Belegdaten
           ...(keinBeleg ? {} : { [LAUT_BELEG]: lautBelegAus(fields) }),
@@ -232,11 +236,7 @@ async function extractQueued(id: string, gate: RequestGate): Promise<void> {
   }
 }
 
-export interface UploadResult {
-  id: string;
-  /** Kein neuer Beleg: dieselbe Datei oder dieselbe externe Referenz gab es schon, id ist dieser Beleg */
-  duplicate: boolean;
-}
+export type { UploadResult };
 
 /** Was gegen die Datei als Beleg spricht, oder null; dieselben Regeln für Upload, E-Mail und REST-API */
 export function documentFileProblem(file: { bytes: Uint8Array; filename: string }): FileProblem | null {
@@ -260,29 +260,20 @@ export async function uploadDocument(
   const problem = documentFileProblem(file);
   if (problem) throw new DocumentError(problem.message);
   const type = sniff(file.bytes)!;
-  const reference = options.reference ?? null;
-  // Vor dem Speichern: Wer dieselbe Referenz erneut schickt, hinterlässt keine zweite Datei
-  const known = reference && (await findDocumentByReference(reference));
-  if (known) return { id: known.id, duplicate: true };
+  const result = await insertDocument(
+    actor,
+    {
+      bytes: file.bytes,
+      filename: file.filename.slice(0, 200),
+      mimeType: type.mimeType,
+      note: options.note ?? "",
+      reference: options.reference ?? null,
+    },
+    options.fields ?? null,
+  );
+  if (result.duplicate) return result;
+  const { id } = result;
 
-  const sha256 = await storeFile(file.bytes);
-  const existing = await latestWithFile(sha256);
-  if (existing) return { id: existing, duplicate: true };
-
-  const row = { sha256, filename: file.filename.slice(0, 200), mimeType: type.mimeType, size: file.bytes.byteLength, note: options.note ?? "", reference };
-  let id: string | null;
-  try {
-    id = await insertDocument(actor, row, options.fields ?? null);
-  } catch (error) {
-    // Gleichzeitig mit derselben Referenz angelegt: der andere Beleg gilt. Die eigene Datei bleibt liegen, denn eine
-    // dritte Anfrage mit derselben Datei könnte sie gerade nutzen; unter ihrem Hash schadet sie nicht.
-    const winner = reference && isUniqueViolation(error, "documents_external_ref") ? await findDocumentByReference(reference) : null;
-    if (!winner) throw error;
-    return { id: winner.id, duplicate: true };
-  }
-  if (!id) {
-    return { id: (await latestWithFile(sha256))!, duplicate: true };
-  }
   // Textebene für die Suche (#2160), neben Auslesung und Erkennung; was hier ausfällt, holt der Nachlauf nach
   if (type.kind === "pdf") {
     const text = textebeneNachUpload(id, file.bytes);

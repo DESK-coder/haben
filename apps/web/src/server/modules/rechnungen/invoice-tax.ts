@@ -1,4 +1,12 @@
-import { advanceUsesPayments, gewinnermittlungImJahr, meldetagIgLieferung, STEUERFREI_NACH_LEISTUNG, type Versteuerung } from "@haben/core";
+import {
+  advanceUsesPayments,
+  gewinnermittlungImJahr,
+  isEinzelunternehmen,
+  meldetagIgLieferung,
+  STEUERFREI_NACH_LEISTUNG,
+  type Rechtsform,
+  type Versteuerung,
+} from "@haben/core";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { versteuerungForYear } from "../stammdaten/index.ts";
@@ -39,6 +47,16 @@ export const leistungstag = (r: Pick<Invoice, "issueDate"> & Partial<Pick<Invoic
  */
 export const exemptRule = (r: Pick<Invoice, "kind" | "taxTreatment"> & Partial<Pick<Invoice, "lexofficeVoucherId">>) =>
   r.kind === "rechnung" && STEUERFREI_NACH_LEISTUNG.includes(r.taxTreatment) && !r.lexofficeVoucherId ? ("leistung" as const) : null;
+
+/** Neue EU-Anforderungen eines Einzelunternehmens melden erst die Lieferung. Korrekturen folgen dem Original. */
+export function igAdvanceOnDelivery(
+  invoice: Pick<Invoice, "taxTreatment" | "advanceType">,
+  rechtsform: Rechtsform,
+  corrects?: Pick<Invoice, "igAdvanceOnDelivery">,
+) {
+  if (corrects) return corrects.igAdvanceOnDelivery;
+  return (isEinzelunternehmen(rechtsform) && invoice.taxTreatment === "ig_lieferung" && invoice.advanceType === "anzahlung") || null;
+}
 
 /** Beim Festschreiben gelten Leistungsdatum und Folgemonatsfrist auch für übernommene Fremdrechnungen. */
 export function igDeliveryReportDate(

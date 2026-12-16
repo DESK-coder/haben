@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 import { ACTOR, dkbCsv, firma, kunde } from "./test-liquiditaet.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Kontostände und offene Posten in der Liquiditätsvorschau (#1381) gegen Postgres: welche Konten zählen, Forderungen mit
@@ -82,17 +83,21 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Konten und offene Poste
 
   async function beleg(marker: number, payment: "bank" | "privat", dueDate: string) {
     const { id } = await documents.uploadDocument(ACTOR, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, marker]), filename: `beleg-${marker}.jpg` });
-    await documents.updateDocument(ACTOR, id, {
-      supplierName: "Telekom",
-      supplierUstId: "",
-      invoiceNumber: `B-${marker}`,
-      documentDate: "2026-11-02",
-      dueDate,
-      category: "telefon",
-      payment,
-      note: "",
-      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-    });
+    await documents.updateDocument(
+      ACTOR,
+      id,
+      mitKontierung({
+        supplierName: "Telekom",
+        supplierUstId: "",
+        invoiceNumber: `B-${marker}`,
+        documentDate: "2026-11-02",
+        dueDate,
+        category: "telefon",
+        payment,
+        note: "",
+        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      }),
+    );
     await documents.bookDocument(ACTOR, id);
     return id;
   }

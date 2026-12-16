@@ -57,9 +57,9 @@ describe.skipIf(!testDatabaseUrl)("Umsatzsteuererklärung: Kz 48 aus Buchungen o
         expect((await vat.computeVatFigures({ year: 2026, month: 3 })).kz48).toBe(100_000);
 
         const { ust } = await annual.annualOverview(2026, "2027-03-01");
-        const zugeordnet = (ust.figures.kz48Zeile46 ?? 0) + (ust.figures.kz48Zeile47 ?? 0);
+        const zugeordnet = (ust.figures.kz48Zeile46 ?? 0) + (ust.figures.kz48Zeile47 ?? 0) + (ust.figures.kz48Zeile49 ?? 0);
         const gesperrt = ust.kz48Gesperrt.reduce((s, e) => s + e.betrag, 0);
-        // Jeder Cent aus Kz 48 der Voranmeldungen steht in Zeile 46/47 oder sperrt die Erklärung
+        // Jeder Cent aus Kz 48 der Voranmeldungen steht in Zeile 46/47/49 oder sperrt die Erklärung
         expect(zugeordnet + gesperrt).toBe(100_000);
         expect(ust.issues.some((i) => i.tone === "fehler" && /§ 4 UStG/.test(i.text) && /03\/2026/.test(i.text))).toBe(true);
       });

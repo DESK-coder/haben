@@ -1,5 +1,36 @@
+import { discountInput } from "@haben/core";
 import { describe, expect, it } from "vitest";
-import { editorFieldErrors, editorNumber, previewTotalsOf } from "./invoice-editor-figures.ts";
+import { parseLine, positionsFehler, toLineState } from "../lib/editor-lines.ts";
+import { editorFieldErrors, editorNumber, editorPayment, previewTotalsOf } from "./invoice-editor-figures.ts";
+
+describe("Feste Rabatte der Korrekturauswahl im Editor (#3229)", () => {
+  const position = { description: "Beratung", quantity: 1000, unit: "Std.", unitPrice: -12000, taxRate: 1900 as const };
+
+  it("übernimmt einen Positionsrabatt und erhält ihn beim Ändern der Menge", () => {
+    const discount = { kind: "betrag" as const, value: -2000 };
+    const zeile = toLineState({ ...position, discount });
+    expect(zeile.discount).toBe("20,00");
+    expect(positionsFehler(zeile).rabatt).toBeNull();
+    expect(parseLine({ ...zeile, quantity: "2" })).toMatchObject({ valid: true, discount, quantity: 2000 });
+    expect(positionsFehler({ ...zeile, unitPrice: "-19,99" }).rabatt).toMatch(/höher/);
+  });
+
+  it("prüft die Betragsgrenze auch bei einem negativen Positionsrabatt", () => {
+    const zeile = { ...toLineState(position), quantity: "2", unitPrice: "-100.000.000,00" };
+    expect(positionsFehler({ ...zeile, discount: "100.000.000,00" }).rabatt).toBeNull();
+    expect(positionsFehler({ ...zeile, discount: "100.000.000,01" }).rabatt).toMatch(/höchstens 100\.000\.000,00/);
+  });
+
+  it.each([
+    ["korrektur", -12000, -1200, -10800, -12852],
+    ["rechnung", 12000, 1200, 10800, 12852],
+  ] as const)("%s übernimmt das richtige Vorzeichen für den festen Gesamtrabatt", (kind, unitPrice, value, previewNet, previewGross) => {
+    const discount = { kind: "betrag" as const, value };
+    const state = { kind, discountText: discountInput(discount), skontoRows: [], planRows: [], issueDate: "2026-11-12" };
+    const lines = { parsed: [parseLine(toLineState({ ...position, unitPrice }))], deductionPreview: [], grossPrices: false, foreign: false };
+    expect(editorPayment(state as never, lines as never, 0, true)).toMatchObject({ discountIssue: null, discount, previewNet, previewGross });
+  });
+});
 
 describe("Fälligkeit im Rechnungseditor (#2849)", () => {
   it.each([

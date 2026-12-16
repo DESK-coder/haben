@@ -7,6 +7,7 @@ import {
   beleglisteSchema,
   documentStatusText,
   filterBelege,
+  standardFilter,
   sortiere,
   sucheBelege,
 } from "./belegliste.ts";
@@ -21,6 +22,10 @@ const documents = [
 describe("filterBelege", () => {
   it("zeigt ohne Filter alle Belege", () => {
     expect(filterBelege(documents, undefined)).toEqual(documents);
+  });
+
+  it("zeigt mit „alle“ ebenfalls alle Belege", () => {
+    expect(filterBelege(documents, "alle")).toEqual(documents);
   });
 
   it("„Zu prüfen“ zeigt nur ungebuchte Belege", () => {
@@ -195,5 +200,15 @@ describe("Zahlungsstand gebuchter Belege über das Geschäftskonto (#2187)", () 
       zeile("b", { stand: "bezahlt" }),
     ];
     expect(sortiere(rows, "status", "auf", "SKR03").map((r) => r.id)).toEqual(["b", "g", "o", "s", "t"]);
+  });
+});
+
+describe("standardFilter", () => {
+  it("öffnet mit „Zu prüfen“, solange Belege warten (#2872)", () => {
+    expect(standardFilter(3)).toBe("pruefen");
+  });
+
+  it("öffnet mit „Alle“, wenn keiner wartet", () => {
+    expect(standardFilter(0)).toBe("alle");
   });
 });

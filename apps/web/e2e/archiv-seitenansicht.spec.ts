@@ -26,10 +26,14 @@ test("Archiv: Auftragsdokument zeigt Seiten und Text, ein defektes PDF bleibt he
     });
     await page.getByRole("button", { name: "PDF anhängen" }).click();
     const rollen = page.getByRole("region", { name: "Seitenansicht" });
-    const leiste = page.getByRole("group", { name: "Ansicht" });
-    await expect(leiste).toContainText("Seite 1 von 2");
+    const leiste = page.getByRole("group", { name: "Ansicht", exact: true });
+    await expect(leiste.getByRole("textbox", { name: "Seite" })).toHaveValue("1");
+    await expect(leiste).toContainText("/ 2");
     const ersteSeite = rollen.getByRole("img", { name: "Seite 1" });
     await expect.poll(() => ersteSeite.evaluate((bild: HTMLImageElement) => bild.naturalWidth)).toBeGreaterThan(0);
+    // Das Seitenbild kommt aus der Archivquelle, nicht aus der Belegablage
+    expect(await ersteSeite.evaluate((bild: HTMLImageElement) => new URL(bild.currentSrc).searchParams.get("archiv"))).toBe("auftrag");
+    await expect(leiste.getByRole("link", { name: "Öffnen" })).toHaveAttribute("href", /^\/api\/archiv\/auftragsdatei\/[0-9a-f-]{36}$/);
     const wort = rollen.locator(".pdf-text-word").filter({ hasText: "Musterangebot" });
     await expect(wort).toBeVisible();
     expect(
@@ -48,7 +52,16 @@ test("Archiv: Auftragsdokument zeigt Seiten und Text, ein defektes PDF bleibt he
     await page.keyboard.press("ControlOrMeta+c");
     await expect(page.locator("body")).toHaveAttribute("data-kopiert", "Musterangebot");
 
-    const blatt = rollen.locator(".seite").first();
+    // Die Suche fragt den Server mit derselben Archivquelle und findet die zweite Seite
+    const suche = leiste.getByRole("search");
+    const feld = suche.getByRole("searchbox", { name: "Im Beleg suchen" });
+    await feld.fill("Zweite");
+    await feld.press("Enter");
+    await expect(suche.getByRole("status")).toHaveText("1 von 1");
+    await expect(leiste.getByRole("textbox", { name: "Seite" })).toHaveValue("2");
+    await rollen.evaluate((bereich) => bereich.scrollTo(0, 0));
+
+    const blatt = rollen.locator(".pdf-viewer-page").first();
     const vorher = (await blatt.boundingBox())!;
     await leiste.getByRole("button", { name: "Heranzoomen" }).click();
     await expect(leiste.getByRole("button", { name: /^125 %/ })).toBeVisible();
@@ -68,9 +81,9 @@ test("Archiv: Auftragsdokument zeigt Seiten und Text, ein defektes PDF bleibt he
     });
     await page.getByRole("button", { name: "PDF anhängen" }).click();
     await page.getByLabel("Datei auswählen").selectOption({ label: "defekt-2597.pdf" });
-    await expect(page.getByRole("status").filter({ hasText: "Die Datei lässt sich nicht als PDF lesen" })).toBeVisible();
+    const ersatz = page.getByRole("region", { name: "Dateien" }).getByRole("alert");
+    await expect(ersatz).toContainText("Die Datei lässt sich nicht als PDF lesen");
     // Der Bereich „Dateien“ ist schon eine Karte (DESIGN.md, Karten).
-    const ersatz = page.getByRole("region", { name: "Dateien" }).locator(".seiten-ersatz");
     await expect(ersatz).toHaveCSS("border-top-width", "0px");
     await expect(ersatz).toHaveCSS("box-shadow", "none");
     const download = page.locator(".page-head").getByRole("link", { name: "PDF herunterladen" });

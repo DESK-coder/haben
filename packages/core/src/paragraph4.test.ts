@@ -65,7 +65,19 @@ describe("steuerfreiEinordnung", () => {
     expect(steuerfreiEinordnung({ nummer: 9, buchstabe: "b" })).toEqual({ zeile: 47, nummer: { nummer: 9, buchstabe: "b" } });
   });
 
-  it("sperrt Nummern mit der Hilfsumsatz-Frage (Zeile 49)", () => {
+  it("unterscheidet bei ausdrücklicher Antwort die Zeilen 47 und 49", () => {
+    for (const nummer of [
+      { nummer: 8, buchstabe: "h" },
+      { nummer: 9, buchstabe: "a" },
+      { nummer: 10, buchstabe: "b" },
+    ]) {
+      expect(steuerfreiEinordnung(nummer, true)).toEqual({ zeile: 47, nummer });
+      expect(steuerfreiEinordnung(nummer, false)).toEqual({ zeile: 49, nummer });
+      expect(steuerfreiEinordnung(nummer, null)).toEqual({ gesperrt: "hilfsumsatz" });
+    }
+  });
+
+  it("sperrt Nummern mit unbeantworteter Hilfsumsatz-Frage", () => {
     for (const buchstabe of ["a", "b", "c", "d", "e", "f", "g", "h"])
       expect(steuerfreiEinordnung({ nummer: 8, buchstabe })).toEqual({ gesperrt: "hilfsumsatz" });
     expect(steuerfreiEinordnung({ nummer: 9, buchstabe: "a" })).toEqual({ gesperrt: "hilfsumsatz" });

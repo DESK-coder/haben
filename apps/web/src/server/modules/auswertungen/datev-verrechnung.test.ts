@@ -3,6 +3,7 @@ import { parseDatevBuchungsstapel } from "@haben/import";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * DATEV-Export einer Verrechnung zweier Belege (#786, Etappe 3): Die Buchung je Belegseite trägt ihren Beleg als Vorgang,
@@ -51,19 +52,23 @@ describe.skipIf(!testDatabaseUrl)("DATEV-Export: Verrechnung zweier Belege (Post
     lauf++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, lauf % 256, 3, 5]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `datev-verrechnung-${lauf}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Musterpartner GmbH",
-      supplierUstId: "",
-      supplierContactId: input.supplierContactId,
-      invoiceNumber: input.nummer,
-      documentDate: "2026-05-10",
-      dueDate: null,
-      category: "buero",
-      payment: "bank",
-      note: "",
-      erstattetBezahltes: input.erstattetBezahltes ?? false,
-      amounts: [{ taxRate: 1900, net: input.net, tax: input.tax }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Musterpartner GmbH",
+        supplierUstId: "",
+        supplierContactId: input.supplierContactId,
+        invoiceNumber: input.nummer,
+        documentDate: "2026-05-10",
+        dueDate: null,
+        category: "buero",
+        payment: "bank",
+        note: "",
+        erstattetBezahltes: input.erstattetBezahltes ?? false,
+        amounts: [{ taxRate: 1900, net: input.net, tax: input.tax }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

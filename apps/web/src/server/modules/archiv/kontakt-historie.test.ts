@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 // Jede Probe legt hier Rechnungen, Belege und Buchungen an und liest sie über die Kontakthistorie zurück. Auf einem
 // geteilten CI-Läufer braucht die erste davon über fünf Sekunden statt der 0,4 s auf einer freien Maschine; das
@@ -92,20 +93,24 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen und Belege am Kontakt (Postgres)",
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, fileSeq % 256, 9, 27]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `beleg-${fileSeq}.jpg` });
     const net = Math.round(gross / 1.19);
-    await documents.updateDocument(actor, id, {
-      supplierName: "Bürobedarf Schmidt KG",
-      supplierUstId: "",
-      supplierContactId,
-      invoiceNumber: `BS-${fileSeq}`,
-      documentDate: date,
-      dueDate: null,
-      category: "buero",
-      payment: "bank",
-      note: "",
-      reverseCharge: null,
-      asset: null,
-      amounts: [{ taxRate: 1900, net, tax: gross - net }],
-    } as Parameters<typeof documents.updateDocument>[2]);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Bürobedarf Schmidt KG",
+        supplierUstId: "",
+        supplierContactId,
+        invoiceNumber: `BS-${fileSeq}`,
+        documentDate: date,
+        dueDate: null,
+        category: "buero",
+        payment: "bank",
+        note: "",
+        reverseCharge: null,
+        asset: null,
+        amounts: [{ taxRate: 1900, net, tax: gross - net }],
+      } as never),
+    );
     if (book) await documents.bookDocument(actor, id);
     return id;
   }

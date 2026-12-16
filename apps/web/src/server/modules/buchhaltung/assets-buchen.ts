@@ -13,7 +13,7 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { loadCostCenterCodes, type CostCenterCodes } from "../kostenstellen/index.ts";
-import { kleinunternehmerInYear } from "./asset-kleinunternehmer.ts";
+import { kleinunternehmerByYear, kleinunternehmerInYear } from "./asset-kleinunternehmer.ts";
 import { type Asset, AssetUserError, canBookYear, yearPlan } from "./assets.ts";
 import { stapelOpeningCovering } from "./eroeffnung.ts";
 import { iabHerabsetzungen } from "./iab.ts";
@@ -29,12 +29,15 @@ import { openBooks, post } from "./ledger.ts";
 type Books = Awaited<ReturnType<typeof openBooks>>;
 type YearPlan = ReturnType<typeof yearPlan>;
 
-/** Was im Jahr zu buchen ist, und Anlagen mit ungebuchten früheren Jahren (für die Meldung) */
+/**
+ * Was im Jahr zu buchen ist, und Anlagen mit ungebuchten früheren Jahren (für die Meldung). Auch frühere Jahre mit ihrem
+ * Kleinunternehmer-Status: Beim Fahrrad hängt allein an der Umsatzsteuer, ob dort etwas zu buchen war (#530).
+ */
 function todoOfYear(
   assets: Asset[],
   done: Set<string>,
   year: number,
-  kleinunternehmer: Awaited<ReturnType<typeof kleinunternehmerInYear>>,
+  kleinunternehmer: Awaited<ReturnType<typeof kleinunternehmerByYear>>,
   tax: boolean,
   minderungen: Map<string, number>,
 ) {
@@ -44,17 +47,21 @@ function todoOfYear(
     const minderung = minderungen.get(asset.id) ?? 0;
     const start = Number((asset.openingDate ?? asset.acquisitionDate).slice(0, 4));
     const earlier: number[] = [];
-    for (let y = start; y < year; y++) if (yearPlan(asset, y, undefined, tax, minderung).hasWork && !done.has(`${asset.id}|${y}`)) earlier.push(y);
+    for (let y = start; y < year; y++) if (yearPlan(asset, y, kleinunternehmer(y), tax, minderung).hasWork && !done.has(`${asset.id}|${y}`)) earlier.push(y);
     if (earlier.length > 0) missing.push(`${asset.name} (${earlier.join(", ")})`);
-    const plan = yearPlan(asset, year, kleinunternehmer, tax, minderung);
+    const plan = yearPlan(asset, year, kleinunternehmer(year), tax, minderung);
     if (plan.hasWork && !done.has(`${asset.id}|${year}`)) todo.push({ asset, plan });
   }
   return { missing, todo };
 }
 
-/** Eröffnungsbuchung einer übernommenen Anlage bei ihrer ersten AfA (Anlagekonto an Saldenvortrag) */
+/**
+ * Eröffnungsbuchung einer übernommenen Anlage bei ihrer ersten AfA (Anlagekonto an Saldenvortrag). Mit Restbuchwert 0 €
+ * (voll abgeschrieben, weiter privat genutzt) gibt es nichts zu eröffnen: Eine Buchung ohne Zeilen lehnt die
+ * Festschreibung ab. Als gebucht gilt die Anlage dann über ihre erste AfA-Zeile.
+ */
 async function bookOpening(tx: Tx, books: Books, asset: Asset): Promise<void> {
-  if (!asset.openingDate || asset.openingEntryId) return;
+  if (!asset.openingDate || asset.openingEntryId || !asset.openingBookValue) return;
   const kr = books.kontenrahmen;
   // Steht die Anlage schon in der Eröffnung aus dem DATEV-Stapel, verweist sie darauf statt noch einmal zu buchen
   const covering = await stapelOpeningCovering(tx, asset.acquisitionDate);
@@ -118,17 +125,22 @@ async function bookDepreciationRow(tx: Tx, books: Books, asset: Asset, row: Sche
   });
 }
 
-/** Privatnutzung: je Monat eine Entnahme zum Monatsende; die Id der ersten Buchung oder null */
+/**
+ * Privatnutzung: je Monat eine Entnahme zum Monatsende; die Id der ersten Buchung oder null. Ein Fahrrad hat als
+ * Kleinunternehmer weder Entnahme noch Umsatzsteuer, dann gibt es im Monat nichts zu buchen (#530).
+ */
 async function bookPrivateUse(tx: Tx, books: Books, asset: Asset, privateUse: NonNullable<YearPlan["privateUse"]>, year: number) {
   let first: string | null = null;
   for (const [index, month] of privateUse.months.entries()) {
+    const lines = privateUsePosting(privateUse.byMonth[index]!, books.kontenrahmen);
+    if (lines.length === 0) continue;
     const end = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
     const useId = await post(tx, books, {
       date: end,
       description: `Privatnutzung ${String(month).padStart(2, "0")}/${year} · ${asset.name}`,
       sourceType: "asset",
       sourceId: asset.id,
-      lines: privateUsePosting(privateUse.byMonth[index]!, books.kontenrahmen),
+      lines,
     });
     first ??= useId;
   }
@@ -189,7 +201,7 @@ export async function bookDepreciation(actor: string, year: number, today: strin
           )
       : [];
     const done = new Set(rows.map((r) => `${r.assetId}|${r.year}`));
-    const kleinunternehmer = await kleinunternehmerInYear(year);
+    const kleinunternehmer = await kleinunternehmerByYear(tx);
     const tax = !nutztHandelsplan(books.rechtsform);
     const minderungen = tax
       ? await iabHerabsetzungen(
@@ -198,7 +210,7 @@ export async function bookDepreciation(actor: string, year: number, today: strin
         )
       : new Map<string, number>();
     const { missing, todo } = todoOfYear(assets, done, year, kleinunternehmer, tax, minderungen);
-    const vehicles = await vehiclesTodo(tx, year, kleinunternehmer);
+    const vehicles = await vehiclesTodo(tx, year, kleinunternehmer(year));
     missing.push(...vehicles.missing);
     // Ein Fahrzeug aus der Zeit vor Haben braucht „In Haben ab“ statt früherer Jahre (#3085)
     const vorHaben =

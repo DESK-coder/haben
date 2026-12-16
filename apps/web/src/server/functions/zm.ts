@@ -16,7 +16,6 @@ import { env } from "../env.ts";
 import { UserError } from "../errors.ts";
 import { MAX_DOCUMENT_SIZE } from "../grenzen.ts";
 import { authMiddleware } from "../middleware.ts";
-import { today } from "../today.ts";
 
 /** Meldezeitraum der Zusammenfassenden Meldung: ein Kalendervierteljahr (41–44 wie in der Voranmeldung) */
 const quarterSchema = z.object({ year: z.number().int().min(2000).max(2100), month: z.number().int().min(41).max(44) });
@@ -37,7 +36,6 @@ export const getZm = createServerFn({ method: "GET" })
       submissions,
       /** Abgabe außerhalb von Haben, falls vermerkt (#2727) */
       vermerk,
-      today: today(),
       /** Quartale mit Umsätzen für die Meldung, zur Auswahl */
       quartale,
       certificate: certificate ? { filename: certificate.filename, validUntil: certificate.validUntil } : null,

@@ -17,6 +17,7 @@ export {
   updateAsset,
 } from "./assets.ts";
 export {
+  afaBuchenStand,
   depreciationForEuer,
   iabAnlagenGewinn,
   iabAnlagenUeberleitungen,

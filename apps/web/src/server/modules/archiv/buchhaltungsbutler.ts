@@ -118,7 +118,6 @@ async function archiveOriginals(actor: string, parts: ExportPart[], year: number
 }
 
 async function importVoucher(actor: string, importId: string, item: BuchhaltungsbutlerVoucher, linkedContacts: Set<string>): Promise<boolean> {
-  for (const file of item.files) await storeFile(file.bytes);
   return withActor(actor, async (tx) => {
     const [existing] = await tx
       .select({ id: schema.lexofficeVouchers.id })
@@ -162,7 +161,7 @@ async function importVoucher(actor: string, importId: string, item: Buchhaltungs
         lexofficeFileId: null,
         filename: file.filename.slice(0, 200),
         mimeType: file.role === "xml" ? "application/xml" : "application/pdf",
-        sha256: sha256Of(file.bytes),
+        sha256: await storeFile(file.bytes, tx),
         size: file.bytes.byteLength,
       });
     }

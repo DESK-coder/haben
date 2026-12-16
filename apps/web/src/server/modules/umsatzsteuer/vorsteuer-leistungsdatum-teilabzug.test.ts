@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Leistungsdatum nach dem Belegdatum (#693) zusammen mit anteiligem Vorsteuerabzug (#926): Abziehbar ist nur der
@@ -56,21 +57,25 @@ describe.skipIf(!testDatabaseUrl)("Vorsteuer nach Leistungsdatum mit Teilabzug (
     lauf++;
     const bytes = new Uint8Array([...JPEG, lauf % 251, Math.floor(lauf / 251)]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `teilabzug-${lauf}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Stadtwerke Beispiel GmbH",
-      supplierUstId: "",
-      invoiceNumber: `T-${lauf}`,
-      documentDate: "2026-09-01",
-      dueDate: null,
-      serviceFrom: "2026-10-01",
-      serviceTo: "2026-10-31",
-      category: "edv",
-      payment: "bank",
-      note: "",
-      privateShare: 0,
-      vorsteuerAnteil: 5_000,
-      amounts,
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Stadtwerke Beispiel GmbH",
+        supplierUstId: "",
+        invoiceNumber: `T-${lauf}`,
+        documentDate: "2026-09-01",
+        dueDate: null,
+        serviceFrom: "2026-10-01",
+        serviceTo: "2026-10-31",
+        category: "edv",
+        payment: "bank",
+        note: "",
+        privateShare: 0,
+        vorsteuerAnteil: 5_000,
+        amounts,
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

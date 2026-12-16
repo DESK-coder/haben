@@ -3,7 +3,7 @@ import { istAnlagenabgangKonto, istRechnungsErloesKonto } from "./anlagenverkauf
 import { kostenartOf } from "./bwa-kostenart.ts";
 import { DARLEHEN_KONTEN } from "./darlehen.ts";
 import { istErgebnisverwendung } from "./ergebnisverwendung.ts";
-import type { EuerLineKey } from "./euer.ts";
+import { EUER_LABELS, type EuerLineKey } from "./euer.ts";
 import { GUV_POSTEN, postenForSaldo } from "./hgb.ts";
 import type { JournalZeile } from "./journal-kennzahlen.ts";
 import { heutigesKonto } from "./kontenaenderungen.ts";
@@ -13,11 +13,12 @@ import { LOHN_KONTEN } from "./lohn-buchung.ts";
 import { roundHalfAwayFromZero, type Cents } from "./money.ts";
 import { resolveOwnAccount } from "./own-accounts.ts";
 import { pauschaleArtDesKontos } from "./pauschalen.ts";
+import { istOffenerPostenKonto } from "./personenkonten.ts";
 import { ACCOUNTS, EXPENSE_CATEGORIES, hatEigenschaft, type ExpenseCategory, type Kontenrahmen } from "./posting.ts";
 import { isLegacyLineOnNewInputTaxAccount } from "./legacy-input-tax-lines.ts";
 import { PRIVATE_USE_ACCOUNTS } from "./private-use.ts";
 import { abziehbareNebenleistungen, nichtAbziehbareNebenleistungen, STEUER_KONTEN } from "./steuerzahlung.ts";
-import { DATEV_13B_OHNE_SATZ, DATEV_UST_AUS_UMSAETZEN, istDatevSteuerkonto, ustVerrechnungskonten } from "./ust-verrechnung.ts";
+import { DATEV_13B_OHNE_SATZ, DATEV_UST_AUS_UMSAETZEN, importSteuer, istDatevSteuerkonto, istEuUstKonto, ustVerrechnungskonten } from "./ust-verrechnung.ts";
 
 /*
  * EÜR-Zeilen aus Konto und Herkunft der Journalzeilen (#542): die Grundlage der EÜR und der Übersicht nach Zahlung, die
@@ -95,6 +96,36 @@ export function euerZuordnung(
   /** Schlüssel der Zeile: Auf den Konten, die #696 neu bebucht, ist nur eine Zeile mit ihrem Schlüssel Vorsteuer */
   taxCode?: string | null,
 ): EuerZuordnung | null {
+  return zuordnungMitHinweis(kontenrahmen, konto, herkunft, kleinunternehmer, taxCode).zuordnung;
+}
+
+function zuordnungMitHinweis(
+  kr: Kontenrahmen,
+  konto: string,
+  herkunft: EuerHerkunft,
+  kleinunternehmer: boolean,
+  taxCode?: string | null,
+): { zuordnung: EuerZuordnung | null; hinweis?: string; euUst?: boolean } {
+  if (herkunft === "importZahlung") {
+    const steuer = importSteuer(kr, konto, kleinunternehmer);
+    if (steuer) return steuer;
+  }
+  return { zuordnung: kontoZuordnung(kr, konto, herkunft, kleinunternehmer, taxCode) };
+}
+
+/** Für Teilzahlungen auch ausländische Umsatzsteuer getrennt vom Nettoerlös runden. */
+export function istEuerSteueranteil(kr: Kontenrahmen, zeile: Pick<JournalZeile, "account" | "taxCode">, herkunft: EuerHerkunft): boolean {
+  const { zuordnung, euUst } = zuordnungMitHinweis(kr, zeile.account, herkunft, false, zeile.taxCode);
+  return zuordnung === "vereinnahmteUst" || zuordnung === "vorsteuer" || euUst === true;
+}
+
+function kontoZuordnung(
+  kontenrahmen: Kontenrahmen,
+  konto: string,
+  herkunft: EuerHerkunft,
+  kleinunternehmer: boolean,
+  taxCode?: string | null,
+): EuerZuordnung | null {
   const a = ACCOUNTS[kontenrahmen];
   // Ein früheres Konto zählt wie sein heutiges (kontenaenderungen.ts); das Arbeitszimmer nur für eine Pauschale (#2015),
   // andere Buchungen dort zählen nach dem Konto
@@ -107,7 +138,6 @@ export function euerZuordnung(
   if (account === a.ustNichtFaellig[1900] || account === a.ustNichtFaellig[700]) return "vereinnahmteUst";
   if (Object.values(a.vorsteuer).includes(account as never) && !isLegacyLineOnNewInputTaxAccount(kontenrahmen, { account, taxCode })) return "vorsteuer";
   if (account === EXPENSE_CATEGORIES.einfuhrumsatzsteuer[kontenrahmen]) return "vorsteuer";
-  const steuer = STEUER_KONTEN[kontenrahmen];
   // Vorauszahlungen und Abschlusszahlungen, auch über „Umsatzsteuer laufendes Jahr“ (#2647): vom bzw. an das Finanzamt
   // gezahlte und ggf. verrechnete Umsatzsteuer (Anleitung EÜR 2025, Zeilen 18 und 58)
   if (ustVerrechnungskonten(kontenrahmen).includes(account)) return "ustZahlung";
@@ -128,6 +158,7 @@ export function euerZuordnung(
   if (account === a.schadenersatz) return steuerfrei;
   // Das Konto für sonstige betriebliche Erträge allein belegt keine nicht steuerbare Gutschrift.
   if (account === a.kartenCashback && herkunft === "kartenCashback") return steuerfrei;
+  const steuer = STEUER_KONTEN[kontenrahmen];
   if (account === a.zinsertraege || account === steuer.erstattungszinsen) return steuerfrei;
   if (account === a.kursErtrag) return "kursgewinne";
   if (account === a.kursAufwand) return "kursverluste";
@@ -218,6 +249,12 @@ export function sonstigeNachKontoart(kontenrahmen: Kontenrahmen, account: string
 
 export interface EuerAusJournal {
   zeilen: Partial<Record<EuerLineKey, Cents>>;
+  /** Je Konto und betroffener Zeile ein Hinweis, auch bei mehreren Zahlungen. */
+  importHinweise?: Map<string, EuerLineKey>;
+  /** Gesondert gebuchte EU-Umsatzsteuer in den Einnahmen, die in den monatlichen Nettowerten entfällt. */
+  importEuUst?: Cents;
+  /** Im Inland nicht steuerbarer Anteil aus Importen, in Zeile 12 enthalten und in Zeile 13 nachrichtlich. */
+  importKuAbzuege?: Cents;
   /**
    * Teil von Zeile 19, der nicht aus dem Anlagenverzeichnis kommt: Verkaufserlöse (#2022). Fehlt, solange es keinen gibt.
    * Die EÜR braucht ihn getrennt, solange Anlagen des Jahres noch nicht gebucht sind (euer-quelle.ts).
@@ -268,10 +305,14 @@ export function euerAusZeilen(
   const konto = (zeile: EuerKontoZeile, account: string, betrag: Cents) => {
     if (betrag !== 0) summe.konten?.push({ zeile, kontenrahmen, konto: account, betrag });
   };
-  const add = (key: EuerLineKey, betrag: Cents, account?: string) => {
+  const add = (key: EuerLineKey, betrag: Cents, account?: string, hinweis?: string) => {
     if (betrag === 0) return;
     summe.zeilen[key] = (summe.zeilen[key] ?? 0) + betrag;
     if (account !== undefined) konto(key, account, betrag);
+    if (hinweis) {
+      summe.importHinweise ??= new Map();
+      summe.importHinweise.set(`${kontenrahmen} Konto ${account} – ${hinweis}`, key);
+    }
   };
   if (istAusbuchung(kontenrahmen, zeilen)) return summe;
   // § 13b und Erwerb: die nicht abziehbare Steuer geht mit der Voranmeldung ans Finanzamt, sie ist keine Ausgabe des Belegs
@@ -280,17 +321,19 @@ export function euerAusZeilen(
   // (gezahlte Umsatzsteuer). Er zählt deshalb als Umsatzsteuer auf die Entnahme, wie bei DATEV, wo die Konten der
   // selbst geschuldeten Steuer in Zeile 17 stehen: Steuer im Haben abzüglich Vorsteuer und nicht abziehbarer Steuer.
   if (selbstGeschuldet) add("vereinnahmteUst", privateSelbstGeschuldeteSteuer(kontenrahmen, zeilen));
+  // Anlage EÜR 2026, Zeile 13: Beim EU-Umsatz gehört auch der zugehörige Erlös (DATEV 8339/4339) zum nicht steuerbaren Betrag.
+  const euUmsatz = kleinunternehmer && herkunft === "importZahlung" && zeilen.some((z) => istEuUstKonto(kontenrahmen, z.account));
   for (const zeile of zeilen) {
     if (selbstGeschuldet && zeile.taxCode === "keineVSt") continue;
     const soll = zeile.debit - zeile.credit;
-    const zuordnung =
-      euerZuordnung(kontenrahmen, zeile.account, herkunft, kleinunternehmer, zeile.taxCode) ??
-      (nachKontoart ? sonstigeNachKontoart(kontenrahmen, zeile.account, soll) : null);
+    if (soll === 0) continue;
+    const { zuordnung: direkt, hinweis, euUst } = zuordnungMitHinweis(kontenrahmen, zeile.account, herkunft, kleinunternehmer, zeile.taxCode);
+    const zuordnung = direkt ?? (nachKontoart ? sonstigeNachKontoart(kontenrahmen, zeile.account, soll) : null);
     if (zuordnung === null) continue;
     if (zuordnung === "ustZahlung") {
-      // Soll: an das Finanzamt gezahlt; Haben: erstattet
-      if (soll > 0) add("gezahlteUst", soll, zeile.account);
-      else add("erstatteteUst", -soll, zeile.account);
+      // Soll: an das Finanzamt gezahlt, Haben: erstattet.
+      const key = soll > 0 ? "gezahlteUst" : "erstatteteUst";
+      add(key, Math.abs(soll), zeile.account, hinweis && `${EUER_LABELS[key]} – ${hinweis}`);
     } else if (zuordnung === "nichtAbziehbar") {
       summe.gewerbesteuerNichtAbziehbar += soll;
       konto("gewerbesteuerNichtAbziehbar", zeile.account, soll);
@@ -305,8 +348,12 @@ export function euerAusZeilen(
       summe.bewirtungNichtAbziehbar += soll - abziehbar;
       konto("bewirtungNichtAbziehbar", zeile.account, soll - abziehbar);
     } else {
-      add(zuordnung, EINNAHMEN.has(zuordnung) ? -soll : soll, zeile.account);
-      if (zuordnung === "anlagenabgang" && herkunft !== "asset" && soll !== 0) summe.anlagenverkauf = (summe.anlagenverkauf ?? 0) - soll;
+      const betrag = EINNAHMEN.has(zuordnung) ? -soll : soll;
+      add(zuordnung, betrag, zeile.account, hinweis);
+      if (euUst) summe.importEuUst = (summe.importEuUst ?? 0) + betrag;
+      if (euUmsatz && (euUst || zeile.account === ACCOUNTS[kontenrahmen].erloeseSonder.eu_sonstige))
+        summe.importKuAbzuege = (summe.importKuAbzuege ?? 0) + betrag;
+      if (zuordnung === "anlagenabgang" && herkunft !== "asset") summe.anlagenverkauf = (summe.anlagenverkauf ?? 0) - soll;
     }
   }
   return summe;
@@ -331,17 +378,16 @@ function privateSelbstGeschuldeteSteuer(kontenrahmen: Kontenrahmen, zeilen: read
  * istDatevSteuerkonto), Umsatzsteuer an das Finanzamt, Forderungen,
  * Verbindlichkeiten und die Verbindlichkeiten der Lohnabrechnung. Der Gewinn ist der negative Saldo dieser Konten im
  * Jahr: Erlöse und Aufwand nach Rechnungs- bzw. Belegdatum, korrigiert um die Veränderung von Forderungen und
- * Verbindlichkeiten, also nach Zahlung. Bank, Kasse, Privat, Anlagen und Darlehen gehören nicht dazu.
+ * Verbindlichkeiten, also nach Zahlung. Bank, Kasse, Privat, Anlagen und Darlehen gehören nicht dazu. Debitoren und
+ * Kreditoren aus einem Belegimport (#2777) zählen wie Forderungen und Verbindlichkeiten.
  */
 export function datevFormelKonto(kontenrahmen: Kontenrahmen, account: string): boolean {
-  if (kontoart(kontenrahmen, account) !== "bestand") return true;
+  if (kontoart(kontenrahmen, account) !== "bestand" || istOffenerPostenKonto(kontenrahmen, account)) return true;
   const a = ACCOUNTS[kontenrahmen];
   // Die Zwischenkonten (noch nicht abziehbare Vorsteuer, geparkte Steuer nach § 13b) zählt erst die Gegenprobe in
   // euer-formel.ts (#930, #2181), alle übrigen Steuerkonten des DATEV-Kontenrahmens zählen hier
   if (account === a.vorsteuerNochNichtAbziehbar || account === a.ustRcNochNichtEntstanden) return false;
   if (istDatevSteuerkonto(kontenrahmen, account)) return true;
   const lohn = LOHN_KONTEN[kontenrahmen];
-  return [...ustVerrechnungskonten(kontenrahmen), a.forderungen, a.verbindlichkeiten, lohn.verbLohn, lohn.verbLohnsteuer, lohn.verbSv].includes(
-    account as never,
-  );
+  return [...ustVerrechnungskonten(kontenrahmen), lohn.verbLohn, lohn.verbLohnsteuer, lohn.verbSv].includes(account as never);
 }

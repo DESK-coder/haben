@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { toFields, type Extraction } from "./extraction-schema.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * #2485 über die ganze Kette: Auslesung mit Vorzeichen je Betragszeile, Speichern, Buchen.
@@ -11,8 +12,8 @@ import { toFields, type Extraction } from "./extraction-schema.ts";
  * sich um die Gutschrift. Die Nutzlast kommt aus `toFields`, damit die Naht zwischen Auslesung und Speichern mitgeprüft
  * wird und nicht nur die Buchung.
  *
- * Zwei Wege führen vom ausgelesenen Beleg zum gespeicherten: die Beträge je Steuersatz (bisheriges Formular) und die
- * erkannten Belegzeilen als Positionen (#2463, `documents.ts:302`, `beleg-eingabe.ts:60`). Beide stehen hier, weil
+ * Zwei Wege führen vom ausgelesenen Beleg zum gespeicherten: die Beträge je Steuersatz ohne Positionen und die
+ * erkannten Belegzeilen als Positionen (#2463, `documents.ts`, `positionenDerEingabe` in `beleg-eingabe.ts`). Beide stehen hier, weil
  * der Positionsweg die Beträge aus dem Vorzeichen je Zeile ableitet und damit die Vorsteuer tragen muss.
  */
 
@@ -89,24 +90,28 @@ describe.skipIf(!testDatabaseUrl)("Gutschrift ohne Steuer neben 19 % bucht die a
     }));
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 7, 42]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: "vorzeichen-2485.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: felder.supplierName,
-      supplierUstId: felder.supplierUstId,
-      invoiceNumber: felder.invoiceNumber,
-      documentDate: felder.documentDate,
-      dueDate: null,
-      // Mit Positionen steht die Kategorie in den Positionen, nicht am Beleg
-      category: mitPositionen ? null : felder.category,
-      payment: "bank",
-      note: "",
-      privateShare: 0,
-      reverseCharge: null,
-      currency: felder.currency,
-      exchangeRate: null,
-      amounts: felder.amounts,
-      ...(mitPositionen ? { positions: positionen } : {}),
-      ...({ statedGross: felder.statedGross } as Record<string, unknown>),
-    } as Parameters<typeof documents.updateDocument>[2]);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: felder.supplierName,
+        supplierUstId: felder.supplierUstId,
+        invoiceNumber: felder.invoiceNumber,
+        documentDate: felder.documentDate,
+        dueDate: null,
+        // Mit Positionen steht die Kategorie in den Positionen, nicht am Beleg
+        category: mitPositionen ? null : felder.category,
+        payment: "bank",
+        note: "",
+        privateShare: 0,
+        reverseCharge: null,
+        currency: felder.currency,
+        exchangeRate: null,
+        amounts: felder.amounts,
+        ...(mitPositionen ? { positions: positionen } : {}),
+        ...({ statedGross: felder.statedGross } as Record<string, unknown>),
+      } as never),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

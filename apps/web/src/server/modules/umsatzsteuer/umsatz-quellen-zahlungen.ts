@@ -11,13 +11,14 @@ export function anzahlungsQuellen(advances: Awaited<ReturnType<VatFiguresContext
   for (const { original, changes } of advances)
     for (const change of changes) {
       if (change.date < start || change.date >= end) continue;
+      const beleg = change.lieferbeleg ?? original;
       for (const share of change.shares)
         revenue.push({
           type: "invoice",
           date: change.date,
-          invoiceId: original.id,
-          number: original.number ?? "",
-          customer: original.buyer?.name ?? "",
+          invoiceId: beleg.id,
+          number: beleg.number ?? "",
+          customer: beleg.buyer?.name ?? "",
           treatment: original.taxTreatment,
           exemptionReason: original.exemptionReason,
           ...share,

@@ -13,12 +13,13 @@ import {
   type ExpenseCategory,
   type Kontenrahmen,
   type TaxTreatment,
+  type TaxShare,
   type DocumentEuerEffect,
   type Prozent,
 } from "@haben/core";
 import { eq, inArray } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
-import { auswertungsKontierung, belegKategorie, loadPositionen, positionenJeBeleg } from "../belege/index.ts";
+import { abrechnungPrivatteil, auswertungsKontierung, belegKategorie, loadPositionen, positionenJeBeleg } from "../belege/index.ts";
 import { loadOwnAccountNumbers } from "../eigene-konten/index.ts";
 import { documentsMitEntnahme } from "../umsatzsteuer/index.ts";
 import { invoiceTotalsById } from "../rechnungen/index.ts";
@@ -38,6 +39,11 @@ export interface BelegNebenbuch {
   vorsteuerAbzug: boolean;
   privateShare: Prozent;
   splits?: AllocatedSplitLine[];
+  /**
+   * Entnahme je Steuersatz aus der Aufstellung einer Abrechnung (#3005): Sie gilt für die Differenz, die Positionen
+   * selbst sind nur die Aufstellung und gehen nicht als `splits` in die Zahlungsanteile.
+   */
+  entnahme?: TaxShare[];
   /** § 13b und Erwerb: selbst geschuldete Steuer je Steuersatz */
   selbstGeschuldet?: number[];
   effects?: ReadonlyMap<string, DocumentEuerEffect>;
@@ -55,6 +61,7 @@ export async function belegNebenbuecher(q: Db | Tx, ids: string[]): Promise<Map<
         vorsteuerAnteil: d.vorsteuerAnteil,
         privateShare: d.privateShare,
         reverseCharge: d.reverseCharge,
+        abrechnung: d.abrechnung,
       })
       .from(d)
       .where(inArray(d.id, block));
@@ -64,11 +71,21 @@ export async function belegNebenbuecher(q: Db | Tx, ids: string[]): Promise<Map<
     // Teilabzug braucht die ursprüngliche Steuer je Satz: Der Betrag der Aufwandszeile enthält auch den nicht
     // abziehbaren Teil. Ein neuer Satzoverride darf deshalb nicht vom Boolean am Beleg übergangen werden. Eine
     // Entnahmezeile rundet Teilzahlungen wie der Privatanteil am Beleg kumuliert, auch bei vollem Abzug (#1975).
+    const abrechnungIds = docs.filter((doc) => doc.abrechnung !== null).map((doc) => doc.id);
+    const abrechnungPositionen = await positionenJeBeleg(abrechnungIds, q);
+    const entnahmeJe = new Map<string, TaxShare[]>();
+    for (const id of abrechnungIds) {
+      const positionen = abrechnungPositionen.get(id);
+      if (!positionen?.length) continue;
+      const privat = abrechnungPrivatteil(amounts.get(id) ?? [], positionen);
+      if (!privat.verschieden && privat.privatteil.length > 0) entnahmeJe.set(id, privat.privatteil);
+    }
     const mitEntnahme = await documentsMitEntnahme(block, q);
     const noetig = docs.filter(
       (doc) =>
         hatPrivatanteil(doc.privateShare) ||
         mitEntnahme.has(doc.id) ||
+        entnahmeJe.has(doc.id) ||
         (amounts.get(doc.id) ?? []).some((a) => gespeicherterAnteil(doc, a.vorsteuerAnteil) !== 10_000),
     );
     if (noetig.length === 0) continue;
@@ -92,7 +109,10 @@ export async function belegNebenbuecher(q: Db | Tx, ids: string[]): Promise<Map<
         category,
         vorsteuerAbzug: doc.vorsteuerAbzug,
         privateShare: doc.privateShare,
-        ...(splits ? { splits } : {}),
+        // Die Beträge einer Abrechnung sind die Differenz; die Kostenpositionen sind nur die Aufstellung (#3005). Ihre
+        // Entnahme je Steuersatz trägt `entnahme`, nicht `splits`.
+        ...(doc.abrechnung === null && splits ? { splits } : {}),
+        ...(entnahmeJe.has(doc.id) ? { entnahme: entnahmeJe.get(doc.id) } : {}),
         ...(doc.reverseCharge ? { selbstGeschuldet: (amounts.get(doc.id) ?? []).map((a) => a.tax) } : {}),
         ...(effects.size > 0 ? { effects } : {}),
       });

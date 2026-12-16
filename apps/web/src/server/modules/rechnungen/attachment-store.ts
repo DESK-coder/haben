@@ -7,6 +7,7 @@ import { db, type schema, type Db, type Tx } from "../../db/index.ts";
 import { attachmentFileProblem, storeAttachmentFile, type AttachmentFile } from "../../pdf-anhang.ts";
 import { loadFile } from "../../storage.ts";
 import { MAX_INVOICE_ATTACHMENTS } from "./attachment-limit.ts";
+import { draftVersion } from "./draft-version.ts";
 
 /**
  * Zusätzliche PDF-Anhänge an Rechnungen (#272) und Angeboten (#415), einmal gebaut: Prüfung der Datei, Dateiname,
@@ -23,6 +24,8 @@ export type MailAttachment = { filename: string; content: Buffer; contentType: s
 type AttachmentTable = typeof schema.invoiceAttachments | typeof schema.quoteAttachments;
 
 export interface AttachmentOwner {
+  /** Belegart für den Stand des Entwurfs (draft-version.ts) */
+  kind: "rechnung" | "angebot";
   table: AttachmentTable;
   /** Spalte mit dem Beleg, an dem der Anhang hängt */
   owner: AnyPgColumn;
@@ -75,36 +78,54 @@ export function attachmentStore(spec: AttachmentOwner) {
   }
 
   /**
+   * Neuer Stand des Entwurfs, wenn er vorher `basis` war: So führt der Editor seinen Stand mit, ohne die Änderung eines
+   * anderen Tabs zu übernehmen (draft-version.ts); sonst null. Ohne `basis` undefined
+   */
+  async function nextVersion(tx: Tx, ownerId: string, basis: string | undefined, before: string | null) {
+    if (basis === undefined) return undefined;
+    return before === basis ? await draftVersion(tx, spec.kind, ownerId) : null;
+  }
+
+  /**
    * Hängt eine PDF-Datei an einen Entwurf. Dieselbe Datei ein zweites Mal liefert den vorhandenen Anhang. Die Datei wird
    * unter der Sperre auf ihren Hash (lockFileUse) abgelegt, damit ein gleichzeitiges Entfernen derselben Datei an anderer
    * Stelle sie nicht nach dem Ablegen löscht; scheitert die Transaktion, bleibt sie unter ihrem Hash liegen, ohne Schaden.
    */
-  async function add(actor: string, ownerId: string, file: AttachmentFile): Promise<{ id: string; duplicate: boolean }> {
+  async function add(
+    actor: string,
+    ownerId: string,
+    file: AttachmentFile,
+    basis?: string,
+  ): Promise<{ id: string; duplicate: boolean; version?: string | null }> {
     const problem = attachmentFileProblem(file);
     if (problem) throw fail(problem);
     return withActor(actor, async (tx) => {
       await spec.lockDraft(tx, ownerId);
+      const before = basis === undefined ? null : await draftVersion(tx, spec.kind, ownerId);
       const stored = await storeAttachmentFile(tx, file);
       const existing = await list(ownerId, tx);
       const same = existing.find((a) => a.sha256 === stored.sha256);
-      if (same) return { id: same.id, duplicate: true };
+      if (same) return { id: same.id, duplicate: true, version: await nextVersion(tx, ownerId, basis, before) };
       if (existing.length >= MAX_INVOICE_ATTACHMENTS) throw fail(`Höchstens ${MAX_INVOICE_ATTACHMENTS} Anhänge ${spec.perOwner}.`);
-      return { id: await insert(tx, ownerId, stored), duplicate: false };
+      const id = await insert(tx, ownerId, stored);
+      return { id, duplicate: false, version: await nextVersion(tx, ownerId, basis, before) };
     });
   }
 
   /** Entfernt einen Anhang aus dem Entwurf; die Datei geht mit, solange sie sonst niemand nutzt */
-  async function remove(actor: string, ownerId: string, attachmentId: string): Promise<void> {
-    const unused = await withActor(actor, async (tx) => {
+  async function remove(actor: string, ownerId: string, attachmentId: string, basis?: string): Promise<{ version?: string | null }> {
+    const { unused, version } = await withActor(actor, async (tx) => {
       await spec.lockDraft(tx, ownerId);
+      const before = basis === undefined ? null : await draftVersion(tx, spec.kind, ownerId);
       const [removed] = await tx
         .delete(table)
         .where(and(eq(table.id, attachmentId), eq(owner, ownerId)))
         .returning({ sha256: table.sha256 });
       if (!removed) throw fail("Anhang nicht gefunden.");
-      return unusedFiles(tx, [removed.sha256]);
+      return { unused: await unusedFiles(tx, [removed.sha256]), version: await nextVersion(tx, ownerId, basis, before) };
     });
     await removeFiles(unused);
+    return { version };
   }
 
   /** Dateien der Anhänge eines Belegs, bevor er gelöscht wird (Entwurf löschen) */

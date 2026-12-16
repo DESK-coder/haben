@@ -3,6 +3,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "./test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * „Warum?“ je Zeile der BWA (#1380, Teil 2): die Abweichung einer Zeile zum Vorjahr nach Kontakt, aus denselben Anteilen wie
@@ -107,20 +108,24 @@ describe.skipIf(!testDatabaseUrl)("BWA: Warum? je Zeile (Postgres, #1380)", () =
     docSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq % 256, Math.floor(docSeq / 256), 11]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `w${docSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName,
-      supplierContactId,
-      supplierUstId,
-      invoiceNumber: `W${docSeq}`,
-      documentDate: date,
-      dueDate: null,
-      category: "edv",
-      payment: "privat",
-      note: "",
-      amounts: [{ taxRate: 1900, net, tax: Math.round(net * 0.19) }],
-      privateShare: 0,
-      reverseCharge: null,
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName,
+        supplierContactId,
+        supplierUstId,
+        invoiceNumber: `W${docSeq}`,
+        documentDate: date,
+        dueDate: null,
+        category: "edv",
+        payment: "privat",
+        note: "",
+        amounts: [{ taxRate: 1900, net, tax: Math.round(net * 0.19) }],
+        privateShare: 0,
+        reverseCharge: null,
+      }),
+    );
     // Aus Lexware Office übernommen: der Kontakt steht nur am archivierten Beleg (wie auf der Kontaktseite, lieferant-belege.ts)
     if (lexwareKontakt) await sql`update documents set lexoffice_voucher_id = ${await archivBeleg(date, net, lexwareKontakt, "ausgabe")} where id = ${id}`;
     await documents.bookDocument(actor, id);

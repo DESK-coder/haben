@@ -2,7 +2,7 @@ import { formatEuro } from "@haben/core";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { formatDateTime } from "../lib/format.ts";
-import { integrityNotice, pruefwertNotice, weitereText } from "../lib/pruefbericht.ts";
+import { integrityNotice, pruefwertNotice, verwaisteDateienText, weitereText } from "../lib/pruefbericht.ts";
 import { releaseNotesUrl } from "../lib/release-notes.ts";
 import { useAction } from "../lib/use-action.ts";
 import { NoticeBanner } from "./NoticeBanner.tsx";
@@ -58,6 +58,7 @@ function InventoryChecksumResult({ checksum }: { checksum: IntegrityReport["inve
 /** Letzte Vollprüfung der Dateien im Dokumentenspeicher: Zeitpunkt, Anzahl und je Datei mit Befund Art und Name */
 function FileCheckResult({ files }: { files: IntegrityReport["files"] }) {
   if (!files) return <p className="small muted">Belegdateien: noch nicht vollständig geprüft. Haben prüft sie einmal am Tag.</p>;
+  const verwaist = verwaisteDateienText(files);
   return (
     <div className="small">
       <div className="muted">
@@ -75,6 +76,7 @@ function FileCheckResult({ files }: { files: IntegrityReport["files"] }) {
           {files.problemCount > files.problems.length && <li className="muted">und {files.problemCount - files.problems.length} weitere</li>}
         </ul>
       )}
+      {verwaist && <div className="muted">{verwaist}</div>}
     </div>
   );
 }

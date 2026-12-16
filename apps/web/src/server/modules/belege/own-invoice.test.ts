@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { alsBeleg } from "./test-kontierung.ts";
 import { invoiceDocument, ownSeller } from "./own-invoice-fixtures.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 import { hasPdftotext } from "./test-text-pdf.ts";
@@ -43,7 +44,6 @@ const kiExtraction = {
 
 describe.skipIf(!testDatabaseUrl)("Eigene Ausgangsrechnung beim Beleg-Upload erkennen (Postgres)", () => {
   let documents: typeof import("./documents.ts");
-  let eingabe: typeof import("./beleg-eingabe.ts");
   let extraction: typeof import("./extraction.ts");
   let dokumente: typeof import("@haben/dokumente");
   let sql: postgres.Sql;
@@ -52,7 +52,6 @@ describe.skipIf(!testDatabaseUrl)("Eigene Ausgangsrechnung beim Beleg-Upload erk
   beforeAll(async () => {
     sql = await setupTestDb();
     documents = await import("./documents.ts");
-    eingabe = await import("./beleg-eingabe.ts");
     extraction = await import("./extraction.ts");
     dokumente = await import("@haben/dokumente");
   }, 30_000);
@@ -127,7 +126,7 @@ describe.skipIf(!testDatabaseUrl)("Eigene Ausgangsrechnung beim Beleg-Upload erk
     });
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, 1]), filename: "druck.jpg" });
     const geladen = (await documents.getDocument(id))!;
-    expect(eingabe.formularansicht(geladen.document, geladen.positionen).document).toMatchObject({ category: "werbung", extractionError: null });
+    expect(alsBeleg(geladen)).toMatchObject({ category: "werbung", extractionError: null });
   });
 
   it.skipIf(!hasPdftotext)("ohne KI-Auslesung: eigene PDF-Rechnung ohne XML an der Textebene erkannt", async () => {
@@ -189,6 +188,6 @@ describe.skipIf(!testDatabaseUrl)("Eigene Ausgangsrechnung beim Beleg-Upload erk
 
     const other = await documents.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, 3]), filename: "b.jpg" });
     const anderer = (await documents.getDocument(other.id))!;
-    expect(eingabe.formularansicht(anderer.document, anderer.positionen).document).toMatchObject({ extractionError: null, category: "werbung" });
+    expect(alsBeleg(anderer)).toMatchObject({ extractionError: null, category: "werbung" });
   });
 });

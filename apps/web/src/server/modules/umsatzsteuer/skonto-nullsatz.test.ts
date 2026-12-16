@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Eingangsbeleg mit 7 % und 0 % und erhaltenem Skonto (#2033, § 17 Abs. 1 Satz 2 UStG):
@@ -48,21 +49,25 @@ describe.skipIf(!testDatabaseUrl)("Erhaltenes Skonto bei Beleg mit 7 % und 0 % (
     seq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, seq % 256, Math.floor(seq / 256), 77]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `skonto-nullsatz-${seq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Musterlieferant GmbH",
-      supplierUstId: "",
-      invoiceNumber: `SK-${seq}`,
-      documentDate: "2026-09-10",
-      dueDate: null,
-      category: "sonstiges",
-      payment: "bank",
-      note: "",
-      privateShare: 0,
-      reverseCharge: null,
-      currency: "EUR",
-      exchangeRate: null,
-      amounts,
-    } as Parameters<typeof documents.updateDocument>[2]);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Musterlieferant GmbH",
+        supplierUstId: "",
+        invoiceNumber: `SK-${seq}`,
+        documentDate: "2026-09-10",
+        dueDate: null,
+        category: "sonstiges",
+        payment: "bank",
+        note: "",
+        privateShare: 0,
+        reverseCharge: null,
+        currency: "EUR",
+        exchangeRate: null,
+        amounts,
+      } as never),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

@@ -437,6 +437,6 @@ test("Escape bei geschlossenem Namen führt in der Belegansicht weiter zur Liste
   // Die Seite reagiert erst nach dem Hydrieren auf Escape; bis dahin wiederholen, es geht nur ums Ergebnis
   await expect(async () => {
     await page.keyboard.press("Escape");
-    await expect(page).toHaveURL(/\/belege$/, { timeout: 1_000 });
+    await expect(page).toHaveURL(/\/belege(\?.*)?$/, { timeout: 1_000 });
   }).toPass();
 });

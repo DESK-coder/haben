@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import type { LegacyFileState, LexofficeImportProgress } from "../../db/schema.ts";
-import { sha256Of, sniff, storeFile } from "../../storage.ts";
+import { sniff, storeFile } from "../../storage.ts";
 import { legacyFileStatus, recordFileState } from "./dateistand.ts";
 import { progressMessage } from "./umzug-gemeinsam.ts";
 
@@ -333,8 +333,7 @@ async function openCounts() {
 
 /** true, wenn eine Zeile entstand; dieselben Bytes hängen je Beleg nur einmal an */
 async function appendFile(tx: Tx, voucherId: string, role: "pdf" | "xml" | "anhang", fileId: string | null, file: SevFile, lexofficeId: string) {
-  const sha256 = sha256Of(file.bytes);
-  await storeFile(file.bytes);
+  const sha256 = await storeFile(file.bytes, tx);
   const kind = sniff(file.bytes)?.kind;
   const extension = role === "xml" ? "xml" : kind === "jpeg" ? "jpg" : (kind ?? "pdf");
   const added = await tx

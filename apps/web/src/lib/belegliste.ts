@@ -9,11 +9,12 @@ import { imZeitraum, type ListenZeitraum, zeitraumFelder } from "./listen-zeitra
  */
 
 /**
- * Filter der Belegliste in der Adresse; ohne Angabe „Alle“. „Gebucht“ zählt auch stornierte Belege, die im Code „gebucht“
+ * Filter der Belegliste in der Adresse. Ohne Angabe wählt die Seite „Zu prüfen“, solange Belege warten, sonst „Alle“
+ * (#2872); „Alle“ steht deshalb ausdrücklich als `alle` in der Adresse. „Gebucht“ zählt auch stornierte Belege, die im Code „gebucht“
  * bleiben. „Kein Beleg“ sind die ungebuchten, die laut KI gar kein Beleg sind (#2353); sie zählen auch zu „Zu prüfen“.
  */
-export type BelegFilter = "pruefen" | "kein-beleg" | "gebucht";
-export const BELEG_FILTER = ["pruefen", "kein-beleg", "gebucht"] as const satisfies readonly BelegFilter[];
+export type BelegFilter = "alle" | "pruefen" | "kein-beleg" | "gebucht";
+export const BELEG_FILTER = ["alle", "pruefen", "kein-beleg", "gebucht"] as const satisfies readonly BelegFilter[];
 
 /** Spaltenköpfe, nach denen die Liste sortiert (#1112) */
 export const BELEG_SPALTEN = ["datum", "lieferant", "kategorie", "brutto", "status"] as const;
@@ -92,10 +93,13 @@ export function documentStatusText({ status, extractionStatus, cancelled = false
  * „Gebucht“ zeigt auch die wartenden: Sie sind gebucht, nur der Kurs fehlt noch
  */
 export function filterBelege<T extends { status: "neu" | "gebucht" | "wartend"; keinBeleg?: boolean }>(documents: T[], filter: BelegFilter | undefined): T[] {
-  if (!filter) return documents;
+  if (!filter || filter === "alle") return documents;
   if (filter === "kein-beleg") return documents.filter((doc) => doc.status === "neu" && doc.keinBeleg === true);
   return documents.filter((doc) => (filter === "pruefen" ? doc.status === "neu" : doc.status !== "neu"));
 }
+
+/** Der Filter, mit dem die Liste ohne Angabe in der Adresse öffnet (#2872): „Zu prüfen“, solange Belege warten, sonst „Alle“ */
+export const standardFilter = (offen: number): "pruefen" | "alle" => (offen > 0 ? "pruefen" : "alle");
 
 /** Belege im Zeitraum (#2330) nach Belegdatum; ohne Belegdatum (noch nicht ausgelesen) zählt der Tag des Hochladens */
 export function belegeImZeitraum<T extends { documentDate: string | null; uploadedAt: Date | string }>(documents: T[], zeitraum: ListenZeitraum): T[] {

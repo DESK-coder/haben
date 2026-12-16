@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 describe.skipIf(!testDatabaseUrl)("Kassenbuch (Postgres)", () => {
   let cash: typeof import("./cash.ts");
@@ -28,17 +29,21 @@ describe.skipIf(!testDatabaseUrl)("Kassenbuch (Postgres)", () => {
   async function cashDocument(date: string, net: number, tax: number) {
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, net % 256, tax % 256, 7]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: "kassenbon.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Schreibwaren Huber",
-      supplierUstId: "",
-      invoiceNumber: "B-17",
-      documentDate: date,
-      dueDate: null,
-      category: "buero",
-      payment: "kasse",
-      note: "",
-      amounts: [{ taxRate: 1900, net, tax }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Schreibwaren Huber",
+        supplierUstId: "",
+        invoiceNumber: "B-17",
+        documentDate: date,
+        dueDate: null,
+        category: "buero",
+        payment: "kasse",
+        note: "",
+        amounts: [{ taxRate: 1900, net, tax }],
+      }),
+    );
     return id;
   }
 

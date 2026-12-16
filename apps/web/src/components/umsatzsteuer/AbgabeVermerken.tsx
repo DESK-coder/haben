@@ -3,6 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState, type FormEvent } from "react";
 import { formatDate } from "../../lib/format.ts";
+import { useHeute } from "../../lib/heute.ts";
 import { useAction } from "../../lib/use-action.ts";
 import { useSubmitCheck } from "../../lib/use-submit-check.ts";
 import { fileVatReturnElsewhere } from "../../server/functions/vat.ts";
@@ -25,7 +26,6 @@ export function AbgabeVermerken({
   source,
   paidInPreviousBooks,
   blocked,
-  today,
   onFiled,
 }: {
   returnId: string;
@@ -36,9 +36,9 @@ export function AbgabeVermerken({
   /** Vorbelegung des Hakens: bei einer Berichtigung wie beim Vermerk der berichtigten Anmeldung */
   paidInPreviousBooks: boolean;
   blocked: boolean;
-  today: string;
   onFiled: (paidInPreviousBooks: boolean) => void;
 }) {
+  const today = useHeute();
   const router = useRouter();
   const vermerken = useServerFn(fileVatReturnElsewhere);
   const action = useAction();

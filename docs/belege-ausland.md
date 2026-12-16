@@ -84,7 +84,7 @@ Regeln, Parkkonten und Ausnahmen stehen unter [§ 13b als Leistungsempfänger](u
 
 ??? info "Mit Privatanteil"
 
-    Mit Privatanteil ist die Steuer voll geschuldet, abziehbar nur der betriebliche Teil; beim Erwerb ebenso. Den privaten Teil der Steuer zahlt der Betrieb mit der Voranmeldung, er ist aber keine Betriebsausgabe: Die EÜR zählt ihn mit der Zahlung des Belegs in Zeile 17 („Vereinnahmte Umsatzsteuer sowie Umsatzsteuer auf unentgeltliche Wertabgaben“).
+    Mit Privatanteil ist die Steuer wie beim Erwerb voll geschuldet. Abziehbar ist nur der betriebliche Teil. Beachte bei Gegenständen die [Mindestnutzung](belege.md#mindestnutzung-für-den-vorsteuerabzug). Den privaten Teil der Steuer zahlt der Betrieb mit der Voranmeldung, er ist aber keine Betriebsausgabe: Die EÜR zählt ihn mit der Zahlung des Belegs in Zeile 17 („Vereinnahmte Umsatzsteuer sowie Umsatzsteuer auf unentgeltliche Wertabgaben“).
 
     Beispiel: 1.000,00 € netto, 190,00 € Steuer, Privatanteil 30 %: 700,00 € Ausgabe, 57,00 € in Zeile 17; mit der Voranmeldung gehen 57,00 € ans Finanzamt (190,00 € Steuer, 133,00 € Vorsteuer).
 
@@ -114,7 +114,7 @@ Der Aufwand steht auf dem Konto der Kategorie, nicht auf den DATEV-Automatikkont
 
 - **[Voranmeldung](umsatzsteuer.md#innergemeinschaftlicher-erwerb):** das Netto in **Kz 89** (19 %) bzw. **Kz 93** (7 %), die Vorsteuer in **Kz 61**; beides hebt sich auf.
 - **Monat:** Die Erwerbsteuer zählt im Monat des **Belegdatums**, auch bei Ist-Versteuerung, spätestens im Monat nach der Lieferung (§ 13 Abs. 1 Nr. 6 UStG). Beispiel: Lieferung am 20.10., Rechnung vom 10.01.: Voranmeldung November.
-- **Privatanteil:** Die Erwerbsteuer ist voll geschuldet, als Vorsteuer abziehbar nur der betriebliche Teil (§ 15 Abs. 1 Satz 1 Nr. 3 UStG).
+- **Privatanteil:** Die Erwerbsteuer ist voll geschuldet, als Vorsteuer abziehbar nur der betriebliche Teil (§ 15 Abs. 1 Satz 1 Nr. 3 UStG). Unterhalb der [Mindestnutzung](belege.md#mindestnutzung-für-den-vorsteuerabzug) hält Haben beim Buchen an.
 - **EÜR:** Es zählt der gezahlte Nettobetrag; Erwerbsteuer und Vorsteuer heben sich auf.
 
 ### Kein Erwerb

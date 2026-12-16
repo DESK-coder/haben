@@ -3,6 +3,7 @@ import { buildUstvaXml } from "@haben/elster";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Einfuhrumsatzsteuer (Roadmap Platz 13, Kz 62): Beleg der Kategorie „Einfuhrumsatzsteuer“ (Bescheid des Zolls), gebucht
@@ -55,19 +56,23 @@ describe.skipIf(!testDatabaseUrl)("Einfuhrumsatzsteuer (Postgres)", () => {
     fileSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, fileSeq % 256, 7, 62]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `zoll-${fileSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Hauptzollamt Regensburg",
-      supplierUstId: "",
-      invoiceNumber: `ATB-${fileSeq}`,
-      documentDate: date,
-      dueDate: null,
-      category: "einfuhrumsatzsteuer",
-      payment: "bank",
-      note: "",
-      reverseCharge: null,
-      asset: null,
-      amounts,
-    } as Parameters<typeof documents.updateDocument>[2]);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Hauptzollamt Regensburg",
+        supplierUstId: "",
+        invoiceNumber: `ATB-${fileSeq}`,
+        documentDate: date,
+        dueDate: null,
+        category: "einfuhrumsatzsteuer",
+        payment: "bank",
+        note: "",
+        reverseCharge: null,
+        asset: null,
+        amounts,
+      } as never),
+    );
     return id;
   }
 

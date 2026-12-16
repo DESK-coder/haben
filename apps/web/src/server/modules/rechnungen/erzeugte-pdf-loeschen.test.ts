@@ -84,7 +84,7 @@ describe.skipIf(!testDatabaseUrl)("Erzeugte Dokumente: Löschen derselben Datei 
 
   /**
    * Hält das Entfernen der Datei an, sobald es erreicht ist, lässt in diesem Fenster die Übernahme derselben Datei als
-   * Rechnung laufen, bis sie fertig ist oder auf die Sperre des Entfernens wartet, und gibt das Entfernen dann frei.
+   * Rechnung oder Beleg laufen, bis sie fertig ist oder auf die Sperre des Entfernens wartet, und gibt das Entfernen dann frei.
    */
   async function uebernahmeWaehrendDesLoeschens(loeschen: () => Promise<unknown>, uebernahme: () => Promise<{ id: string }>) {
     const entfernen = vi.mocked(storage.removeFile).getMockImplementation()!;
@@ -113,6 +113,18 @@ describe.skipIf(!testDatabaseUrl)("Erzeugte Dokumente: Löschen derselben Datei 
       freigeben();
     }
   }
+
+  it("Beleg erneut hochladen, während das Entfernen der Datei nach dem Commit schon läuft", async () => {
+    const bytes = pdf("Wiederholter Upload");
+    const erste = await belege.uploadDocument(actor, { bytes, filename: "erste.pdf" });
+    const zweite = await uebernahmeWaehrendDesLoeschens(
+      () => belege.deleteDocument(actor, erste.id),
+      () => belege.uploadDocument(actor, { bytes, filename: "zweite.pdf" }),
+    );
+    expect(zweite.id).not.toBe(erste.id);
+    expect(await storage.loadFile(storage.sha256Of(bytes))).toEqual(Buffer.from(bytes));
+    expect((await fileCheck.runFileCheck()).problems).toEqual([]);
+  }, 20_000);
 
   it("Beleg löschen: das Original einer gleichzeitig übernommenen Rechnung mit derselben Datei bleibt im Speicher", async () => {
     const original = pdf("Ausgangsrechnung aus dem Fremdsystem, versehentlich auch als Beleg hochgeladen");

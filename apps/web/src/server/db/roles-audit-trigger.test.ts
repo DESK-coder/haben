@@ -64,6 +64,22 @@ describe.skipIf(!testDatabaseUrl)("App-Anmeldung schreibt Audit-Log und Siegel n
     ).rejects.toMatchObject({ code: "42501" });
   });
 
+  it("erlaubt Änderungen am Kleinunternehmer-Verlauf nur über die Firmendaten", async () => {
+    await expect(
+      app.begin(async (tx) => {
+        await tx`update company set kleinunternehmer = true`;
+        expect(await tx`select kleinunternehmer from kleinunternehmer_changes`).toEqual([{ kleinunternehmer: true }]);
+        await expect(
+          tx.savepoint(
+            (probe) => probe`insert into kleinunternehmer_changes (id, effective_date, kleinunternehmer, explicit_date)
+            select max(seq), '2024-01-01', false, true from audit_log`,
+          ),
+        ).rejects.toMatchObject({ code: "42501" });
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
+  });
+
   it("lehnt ein Siegel ab, das nicht die Festschreibung schreibt", async () => {
     // Ein vorab eingetragenes Siegel blockiert sonst die spätere Festschreibung (seals_row) oder täuscht eine vor.
     await expect(
@@ -77,6 +93,7 @@ describe.skipIf(!testDatabaseUrl)("App-Anmeldung schreibt Audit-Log und Siegel n
 
   it.each([
     ["insert", "seals"],
+    ["insert", "kleinunternehmer_changes"],
     ["delete", "audit_log"],
     ["update", "audit_chain"],
   ] as const)(
@@ -87,7 +104,9 @@ describe.skipIf(!testDatabaseUrl)("App-Anmeldung schreibt Audit-Log und Siegel n
       try {
         const child = migrate();
         expect(child.status).toBe(1);
-        expect(`${child.stdout}\n${child.stderr}`).toContain("Die Anmeldung kann Audit-Log, Kopf der Kette oder Siegel direkt schreiben.");
+        expect(`${child.stdout}\n${child.stderr}`).toContain(
+          "Die Anmeldung kann Audit-Log, Kopf der Kette, Siegel oder Kleinunternehmer-Verlauf direkt schreiben.",
+        );
       } finally {
         await admin.unsafe(`revoke ${privilege} on public.${table} from public`);
       }

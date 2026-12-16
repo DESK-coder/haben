@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import type { LegacyFileState, LexofficeImportProgress } from "../../db/schema.ts";
-import { sha256Of, sniff, storeFile } from "../../storage.ts";
+import { sniff, storeFile } from "../../storage.ts";
 import { latestFileStates, recordFileState } from "./dateistand.ts";
 import { progressMessage } from "./umzug-gemeinsam.ts";
 
@@ -63,11 +63,10 @@ export async function importSevdeskTemplateFiles(
       if (voucherIds.length === 0) continue;
       const file = await download(documentId);
       if (!file) continue;
-      const sha256 = sha256Of(file.bytes);
-      await storeFile(file.bytes);
       const kind = sniff(file.bytes)?.kind;
       const filename = (file.filename ?? `Vorlage_${templateId}.${kind === "jpeg" ? "jpg" : (kind ?? "pdf")}`).slice(0, 200);
       const added = await withActor(actor, async (tx) => {
+        const sha256 = await storeFile(file.bytes, tx);
         const rows = await tx
           .insert(schema.lexofficeVoucherFiles)
           .values(

@@ -5,7 +5,8 @@ import type { EuerYear, Issue, IssueOptions } from "./typen.ts";
 
 export function euerIssues(data: EuerYear, { vermerkt = false }: IssueOptions = {}): Issue[] {
   const issues: Issue[] = [];
-  // Zeile 18 und 58 der Anlage EÜR nehmen kein Vorzeichen an: ein negativer Saldo wird umgegliedert (#933, Vorgabe aus #708)
+  for (const text of data.importHinweise) issues.push({ tone: "hinweis", text });
+  // Gezahlte und erstattete Umsatzsteuer nehmen kein Vorzeichen an. Ein negativer Saldo wird umgegliedert (#933, #708).
   for (const text of data.ustUmgliederung) issues.push({ tone: "hinweis", text, link: "/bank" });
   // Rückfall: bliebe danach ein negativer Betrag übrig, lehnt ERiC beim Senden ab (#708)
   for (const text of euerVorzeichenMeldungen(data.figures, data.year)) issues.push({ tone: "fehler", text, link: "/bank" });
@@ -14,6 +15,7 @@ export function euerIssues(data: EuerYear, { vermerkt = false }: IssueOptions = 
       tone: "fehler",
       text: `Für ${offeneAfaText({ anlagen: data.pendingAssets, fahrzeuge: data.pendingVehicles })} ist die AfA bzw. Privatnutzung des Jahres noch nicht gebucht; Entnahmen und Anlagenverzeichnis wären unvollständig.`,
       link: "/anlagen",
+      aktion: "afa-buchen",
     });
   }
   // Siehe ustIssues: der Vermerk „außerhalb von Haben abgegeben“ ersetzt die Meldung über Habens leere Daten

@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Bauleistung im Inland nach § 13b (#1934) bar oder privat bezahlt, wie Drittland (#2147): Der Beleg wird zum Tag gebucht,
@@ -54,23 +55,27 @@ describe.skipIf(!testDatabaseUrl)("§ 13b Bauleistung im Inland bar oder privat 
     lauf++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 95, lauf % 251, Math.floor(lauf / 251)]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `bz-${lauf}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: input.rc === "bau" ? "Beispiel Montagebau GmbH" : "Beispiel Cloud Ltd.",
-      supplierUstId: input.rc === "ig_erwerb" ? "ATU12345675" : input.rc === "bau" ? "DE123456788" : "",
-      invoiceNumber: `BZ-${lauf}`,
-      documentDate: input.datum,
-      dueDate: null,
-      serviceFrom: input.von ?? "2026-10-01",
-      serviceTo: input.bis === undefined ? "2026-10-31" : input.bis,
-      category: input.rc === "ig_erwerb" ? "wareneinkauf" : input.rc === "bau" ? "fremdleistung" : "software",
-      payment: input.payment,
-      note: "",
-      reverseCharge: input.rc ?? "eu",
-      currency: "EUR",
-      exchangeRate: null,
-      // Die Steuer nach § 13b rechnet Haben beim Speichern selbst aus Netto und Satz
-      amounts: [{ taxRate: 1900, net: input.netto ?? 100_000, tax: 0 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: input.rc === "bau" ? "Beispiel Montagebau GmbH" : "Beispiel Cloud Ltd.",
+        supplierUstId: input.rc === "ig_erwerb" ? "ATU12345675" : input.rc === "bau" ? "DE123456788" : "",
+        invoiceNumber: `BZ-${lauf}`,
+        documentDate: input.datum,
+        dueDate: null,
+        serviceFrom: input.von ?? "2026-10-01",
+        serviceTo: input.bis === undefined ? "2026-10-31" : input.bis,
+        category: input.rc === "ig_erwerb" ? "wareneinkauf" : input.rc === "bau" ? "fremdleistung" : "software",
+        payment: input.payment,
+        note: "",
+        reverseCharge: input.rc ?? "eu",
+        currency: "EUR",
+        exchangeRate: null,
+        // Die Steuer nach § 13b rechnet Haben beim Speichern selbst aus Netto und Satz
+        amounts: [{ taxRate: 1900, net: input.netto ?? 100_000, tax: 0 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }
@@ -125,22 +130,26 @@ describe.skipIf(!testDatabaseUrl)("§ 13b Bauleistung im Inland bar oder privat 
       lauf++;
       const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 96, lauf % 251, 7]);
       const { id } = await documents.uploadDocument(actor, { bytes, filename: `vr-${lauf}.jpg` });
-      await documents.updateDocument(actor, id, {
-        supplierName: rc === "bau" ? "Beispiel Montagebau GmbH" : "Example Inc.",
-        supplierUstId: rc === "bau" ? "DE123456788" : "",
-        invoiceNumber: `VR-${lauf}`,
-        documentDate: "2026-10-10",
-        dueDate: null,
-        serviceFrom: "2026-12-01",
-        serviceTo: "2026-12-31",
-        category: "fremdleistung",
-        payment: "bank",
-        note: "",
-        reverseCharge: rc,
-        currency: "EUR",
-        exchangeRate: null,
-        amounts: [{ taxRate: 1900, net: 100_000, tax: 0 }],
-      });
+      await documents.updateDocument(
+        actor,
+        id,
+        mitKontierung({
+          supplierName: rc === "bau" ? "Beispiel Montagebau GmbH" : "Example Inc.",
+          supplierUstId: rc === "bau" ? "DE123456788" : "",
+          invoiceNumber: `VR-${lauf}`,
+          documentDate: "2026-10-10",
+          dueDate: null,
+          serviceFrom: "2026-12-01",
+          serviceTo: "2026-12-31",
+          category: "fremdleistung",
+          payment: "bank",
+          note: "",
+          reverseCharge: rc,
+          currency: "EUR",
+          exchangeRate: null,
+          amounts: [{ taxRate: 1900, net: 100_000, tax: 0 }],
+        }),
+      );
       await documents.bookDocument(actor, id);
       ids[rc] = id;
     }

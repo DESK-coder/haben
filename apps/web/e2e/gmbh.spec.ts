@@ -119,6 +119,48 @@ test("Einrichtung als GmbH mit SKR04", async () => {
   await expect(page.getByRole("heading", { name: /Einkommensteuererklärung/ })).toHaveCount(0);
 });
 
+test("Sphären an KOST1 erfassen, auswerten und wieder ausschalten (#497)", async () => {
+  await go("/einstellungen?bereich=konten");
+  const karte = page.getByRole("region", { name: "Kostenstellen", exact: true });
+  const schalter = karte.getByRole("checkbox", { name: /Sphären erfassen/ });
+  const neu = karte.getByRole("form", { name: "Neue Kostenstelle" });
+  const auswahl = neu.getByRole("combobox", { name: "Sphäre" });
+  await expect(auswahl).toHaveCount(0);
+  await schalter.check();
+  await expect(karte.getByText("Sphären eingeschaltet.")).toBeVisible();
+  const feld = neu.getByRole("combobox", { name: "DATEV-Feld" });
+  await pickOption(feld, "KOST2");
+  await expect(auswahl).toHaveCount(0);
+  await pickOption(feld, "KOST1");
+  await pickOption(auswahl, "Ideeller Bereich");
+  await neu.getByLabel("Kennung").fill("KULTUR");
+  await neu.getByLabel("Name", { exact: true }).fill("Kulturverein");
+  await neu.getByRole("button", { name: "Kostenstelle anlegen" }).click();
+  await expect(karte.getByText("KOST1 · KULTUR")).toBeVisible();
+
+  await pickOption(auswahl, "Sammelposten");
+  await neu.getByLabel("Kennung").fill("9");
+  await neu.getByLabel("Name", { exact: true }).fill("Gemeinsame Kosten");
+  await neu.getByRole("button", { name: "Kostenstelle anlegen" }).click();
+  await expect(karte.getByText("KOST1 · 9")).toBeVisible();
+
+  await go("/auswertungen");
+  await page.getByRole("link", { name: "Sphären", exact: true }).click();
+  await page.getByRole("link", { name: "Ideeller Bereich", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Buchungen · Ideeller Bereich" })).toBeVisible();
+  const adresse = page.url();
+
+  await go("/einstellungen?bereich=konten");
+  await karte.getByRole("button", { name: "Kostenstelle KOST1 KULTUR archivieren" }).click();
+  await expect(karte.getByRole("button", { name: "Kostenstelle KOST1 KULTUR wieder aktivieren" })).toBeVisible();
+  await schalter.uncheck();
+  await expect(karte.getByText("Sphären ausgeschaltet.")).toBeVisible();
+  await expect(karte.getByText("Ideeller Bereich", { exact: true })).toHaveCount(0);
+  await go(adresse);
+  await expect(page.getByRole("heading", { name: /^Auswertungen / })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sphären", exact: true })).toHaveCount(0);
+});
+
 test("Manuelle Buchung: Konten nach Namen suchen, auswählen und leeren", async () => {
   await go("/buchungen/neu");
   await kontensuchePruefen(page);
@@ -1412,7 +1454,8 @@ test("Anzeige nach Rechtsform: nichts, was es nur im Einzelunternehmen gibt", as
   expect(ziel).toMatch(/^#(ust|kst|gewst)$/);
   await naechster.click();
   await expect(page.locator(ziel!)).toBeInViewport();
-  await expect(page.getByText(/private Kfz-Nutzung/)).toHaveCount(0);
+  // Hinweis unter der Umsatzsteuer (UstTabelle), nur im Einzelunternehmen
+  await expect(page.getByText(/Privatnutzung von Firmenwagen und Fahrrädern/)).toHaveCount(0);
   // Anlage EÜR und Einkommensteuer gibt es für eine Kapitalgesellschaft nicht, auch nicht im Stand der Erklärungen
   await expect(page.getByRole("link", { name: "Anlage EÜR", exact: true })).toHaveCount(0);
 
@@ -1442,10 +1485,10 @@ test("Anzeige nach Rechtsform: nichts, was es nur im Einzelunternehmen gibt", as
   await go("/kasse");
   await expect(page.getByText(/Einlagen,\s+Entnahmen/)).toHaveCount(0);
 
-  // Anlage aus dem Test davor: die AfA steht vor dem Buchen in keiner EÜR, private Kfz-Nutzung gibt es nicht
+  // Anlage aus dem Test davor: die AfA steht vor dem Buchen in keiner EÜR, Privatnutzung gibt es nicht
   await go(`/anlagen?jahr=${jahr}`);
   await expect(page.getByText(/In der EÜR/)).toHaveCount(0);
-  await expect(page.getByText(/private Kfz-Nutzung/)).toHaveCount(0);
+  await expect(page.getByText(/und die Privatnutzung/)).toHaveCount(0);
 
   // Persönliche Angaben braucht ELSTER für Nachrichten und Postfach; die Vorauszahlungen zur Einkommensteuer nicht
   await go("/einstellungen?bereich=persoenlich");

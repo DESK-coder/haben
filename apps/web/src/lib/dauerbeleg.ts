@@ -151,16 +151,26 @@ export function flaechenBetraege(
 ): { betraege: { taxRate: VorlagenBetrag["taxRate"]; net: number; tax: number }[]; allocation: (Allocation | null)[] } {
   const geteilt = betraege.map((b) => ({ ...b }));
   const allocation = zeilen.map((z) => (z.flaeche ? flaecheAlsAllocation(z.flaeche) : null));
+  // Je Steuersatz und Flächensatz eine Rundungsgruppe (#3035): Der Anteil wird einmal aus der Summe gerundet und
+  // nach dem größten Rest verteilt. Sonst hinge der Cent der Entnahme davon ab, in wie viele Positionen die Vorlage
+  // geschnitten ist; zwei verschiedene Flächen teilten sich sonst einen Cent.
+  const gruppen = new Map<number, { anteil: number; ausgang: number }[]>();
   zeilen.forEach((zeile, i) => {
-    const flaeche = allocation[i];
-    if (!flaeche) return;
+    if (!allocation[i]) return;
     const ausgang = zeile.parentKey ? zeilen.findIndex((z) => z.zeilenKey === zeile.parentKey) : -1;
     if (ausgang < 0) return;
-    const teile = flaechenTeile({ net: geteilt[ausgang]!.net, tax: geteilt[ausgang]!.tax }, flaeche);
-    if (!teile) return;
-    geteilt[ausgang] = { ...geteilt[ausgang]!, net: teile.business.net, tax: teile.business.tax };
-    geteilt[i] = { ...geteilt[i]!, net: teile.private.net, tax: teile.private.tax };
+    const satz = geteilt[ausgang]!.taxRate;
+    gruppen.set(satz, [...(gruppen.get(satz) ?? []), { anteil: i, ausgang }]);
   });
+  for (const gruppe of gruppen.values()) {
+    const teile = flaechenTeile(
+      gruppe.map((g) => ({ betrag: { net: geteilt[g.ausgang]!.net, tax: geteilt[g.ausgang]!.tax }, allocation: allocation[g.anteil]! })),
+    );
+    gruppe.forEach((g, k) => {
+      geteilt[g.ausgang] = { ...geteilt[g.ausgang]!, net: teile[k]!.business.net, tax: teile[k]!.business.tax };
+      geteilt[g.anteil] = { ...geteilt[g.anteil]!, net: teile[k]!.private.net, tax: teile[k]!.private.tax };
+    });
+  }
   return { betraege: geteilt, allocation };
 }
 

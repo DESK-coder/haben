@@ -1,5 +1,6 @@
 import { csvDecimal, toCsv, type Cents } from "./money.ts";
 import { istBankSachkonto } from "./bank-sachkonto.ts";
+import { istPersonenkonto } from "./personenkonten.ts";
 import { ACCOUNTS, EXPENSE_CATEGORIES, type Kontenrahmen } from "./posting.ts";
 
 /** Kontenklassen nach der ersten Ziffer der Kontonummer */
@@ -39,9 +40,11 @@ export type Kontoart = "ertrag" | "aufwand" | "bestand";
  * 3970–3989 Bestände an Roh-, Hilfs- und Betriebsstoffen und Waren, also Bestandskonten; 3990 „Verrechnete Stoffkosten“
  * ist wieder Materialaufwand. Geprüft gegen die Bilanz- und GuV-Posten im DATEV-Kontenrahmen 2026 (Art.-Nr. 11174 und
  * 11175): Bilanzposten genau bei Bestandskonten, ausgenommen die Konten der Ergebnisverwendung (SKR03 2795–2868,
- * SKR04 7700–7751), die nach dem Jahresergebnis stehen.
+ * SKR04 7700–7751), die nach dem Jahresergebnis stehen. Personenkonten (fünfstellig, dort S. 36) sind Forderungen bzw.
+ * Verbindlichkeiten je Kunde oder Lieferant, also Bestand, gleich mit welcher Ziffer sie beginnen.
  */
 export function kontoart(kontenrahmen: Kontenrahmen, account: string, saldo = 0): Kontoart {
+  if (istPersonenkonto(account)) return "bestand";
   const klasse = account.charAt(0);
   const gemischt = saldo < 0 ? "ertrag" : "aufwand";
   if (kontenrahmen === "SKR03") {

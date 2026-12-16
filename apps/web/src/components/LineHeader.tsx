@@ -4,7 +4,7 @@ import { Icon } from "./Icon.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "./MoreActionsMenu.tsx";
 
 // Bausteine der Linie über einer Position (#355): Griff, Nummer, Zusatz und am Ende Menü und Mülleimer. Rechnung, Angebot,
-// Eingangsbeleg und Dauerbeleg nutzen sie; das Aussehen steht in DESIGN.md unter „Positionen“
+// Eingangsbeleg, Dauerbeleg und freier Lieferschein nutzen sie; das Aussehen steht in DESIGN.md unter „Positionen“
 
 /**
  * Nummer der Position wie die Spalte „Pos.“ auf dem Blatt (3, im Angebot 1a, gegliedert 2.1); vorgelesen nennt sie der Griff.

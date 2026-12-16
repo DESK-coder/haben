@@ -26,6 +26,7 @@ import {
   allocateSplit,
   allocationSchema,
   gemeldeteVoranmeldungen,
+  gemeldeteUstJahre,
   createAccount,
   createProviderAccount,
   providerAccountSchema,
@@ -109,6 +110,7 @@ export const getBankOverview = createServerFn({ method: "GET" })
       gbrPartners: company.rechtsform === "gbr" ? await listGbrPartners() : null,
       /** Monate mit abgegebener Voranmeldung: danach ist der Tag der Aufhebung vorbelegt (#782) */
       gemeldeteMonate: await gemeldeteVoranmeldungen(),
+      gemeldeteUstJahre: await gemeldeteUstJahre(),
       accountId: allAccounts ? null : (account?.id ?? null),
       allAccounts,
       excludeBlockedBy,

@@ -22,10 +22,27 @@ import { importBankCsv } from "../server/functions/bank-csv.ts";
 import { Field } from "./Field.tsx";
 import { FormDialog } from "./FormDialog.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
-import { type ZuordnungStart, zuordnungNachladen } from "./bank-csv-zuordnung-start.ts";
+import { type ZuordnungStart, kontoNachladen, zuordnungNachladen } from "./bank-csv-zuordnung-start.ts";
 
 export type ImportedCsv = Awaited<ReturnType<typeof importBankCsv>>;
 export type ZuordnungKonto = { id: string; name: string; csvMapping: BankCsvMapping | null };
+
+function useKontoAuswahl(accounts: ZuordnungKonto[], accountId: string) {
+  // Das Konto beim Öffnen: wechselt die Seite dahinter, bleibt das Ziel des Imports
+  const [vorgabe] = useState(accountId);
+  const [konto, setKonto] = useState(accounts.some((a) => a.id === vorgabe) ? vorgabe : "");
+  const [manuellGeaendert, setManuellGeaendert] = useState(false);
+  useEffect(() => setKonto((bisher) => kontoNachladen(bisher, vorgabe, accounts, manuellGeaendert)), [vorgabe, accounts, manuellGeaendert]);
+  return { konto, setKonto, setManuellGeaendert };
+}
+
+function useBankCsv(file: File) {
+  const [csv, setCsv] = useState<BankCsvFile | { error: string } | null>(null);
+  useEffect(() => {
+    void file.arrayBuffer().then((buffer) => setCsv(readBankCsv(new Uint8Array(buffer))));
+  }, [file]);
+  return { csv, records: csv && !("error" in csv) ? csv.records : null };
+}
 
 /** Felder nach Gewicht: ohne Pflicht kein Umsatz, die Gegenseite braucht der Abgleich, der Rest ist eingeklappt */
 const PFLICHT: readonly BankCsvField[] = ["bookingDate", "amount", "debit", "credit"];
@@ -55,19 +72,13 @@ export function BankCsvZuordnung({
 }) {
   const importFn = useServerFn(importBankCsv);
   const { busy, notice, setNotice, run } = useAction();
-  const [konto, setKonto] = useState(accounts.some((a) => a.id === accountId) ? accountId : "");
-  const [csv, setCsv] = useState<BankCsvFile | { error: string } | null>(null);
+  const { konto, setKonto, setManuellGeaendert: setKontoBearbeitet } = useKontoAuswahl(accounts, accountId);
+  const { csv, records } = useBankCsv(file);
   const [start, setStart] = useState<ZuordnungStart | null>(null);
   const [bearbeitet, setBearbeitet] = useState(false);
   const { form, error, check } = useSubmitCheck({ konto: konto ? null : "Wähle das Konto, zu dem die Datei gehört." });
   const stored = accounts.find((a) => a.id === konto)?.csvMapping ?? null;
 
-  // Die Datei einmal lesen; danach rechnet jede Änderung nur noch im Browser
-  useEffect(() => {
-    void file.arrayBuffer().then((buffer) => setCsv(readBankCsv(new Uint8Array(buffer))));
-  }, [file]);
-
-  const records = csv && !("error" in csv) ? csv.records : null;
   useEffect(() => {
     if (records) setStart((bisher) => zuordnungNachladen(bisher, records, stored, bearbeitet));
   }, [records, stored, bearbeitet]);
@@ -138,6 +149,7 @@ export function BankCsvZuordnung({
               required
               onChange={(e) => {
                 setKonto(e.target.value);
+                setKontoBearbeitet(true);
                 setBearbeitet(true);
                 // Nur eine Zuordnung des neuen Kontos für diese Datei ersetzt die gewählte; sonst bleibt, was man schon zugeordnet hat
                 const next = accounts.find((a) => a.id === e.target.value)?.csvMapping ?? null;

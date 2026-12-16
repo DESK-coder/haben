@@ -101,7 +101,7 @@ describe.skipIf(!testDatabaseUrl)("Privater Umsatz ohne Buchungsart (Postgres)",
   it("steht mit Kennzeichnen und Aufheben im Änderungsprotokoll (CLAUDE.md: neue Tabelle mit Audit-Trigger)", async () => {
     const privatKonto = await konto("privat", "Privatkonto", "DE44500105175407324931");
     const id = await umsatz(privatKonto, "2026-11-11", 1_032_197);
-    await leeren(sql)`truncate audit_log`;
+    await leeren(sql)`truncate audit_log cascade`;
 
     await privat.markierePrivat(actor, id, "Einkommensteuer 2025, privat");
     await privat.hebePrivatAuf(actor, id);

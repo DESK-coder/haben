@@ -430,17 +430,26 @@ describe.skipIf(!testDatabaseUrl)("Migration: Hashes von PDF und XML im Bestand 
     ]);
   }, 120_000);
 
-  it("ein vorab angehängter Eintrag, der sich nicht lesen lässt, hält das Update nicht auf; die Prüfung meldet ihn (Review zu #2072)", async () => {
+  it("meldet nach dem Update beide unlesbaren Einträge und prüft das nachgetragene PDF weiter (#2135)", async () => {
     const id = await uebermittlung(Buffer.from("%PDF-1.7 Protokoll"));
-    await sql`insert into audit_log (actor, table_name, row_id, action, old_value, new_value)
+    const defekt = await sql`insert into audit_log (actor, table_name, row_id, action, old_value, new_value)
       values ('test', 'vat_return_submissions', ${id}, 'INSERT', null, ${JSON.stringify({ id, created_at: "kaputt" })}::jsonb),
-             ('test', 'vat_return_submissions', ${id}, 'INSERT', null, '"kaputt"'::jsonb)`;
+             ('test', 'vat_return_submissions', ${id}, 'INSERT', null, '"kaputt"'::jsonb) returning seq`;
     await migrieren(sql);
     // Die Zeile bekommt ihren Nachtrag trotzdem
-    const nachtrag = await sql`select row_id from audit_log where actor = 'system:migration' and table_name = 'vat_return_submissions'`;
+    const nachtrag = await sql`select row_id, seq from audit_log where actor = 'system:migration' and table_name = 'vat_return_submissions'`;
     expect(nachtrag.map((e) => e.row_id)).toEqual([id]);
-    expect(await problems(sql)).toEqual([
-      expect.objectContaining({ tabelle: "vat_return_submissions", zeile: null, befund: expect.stringMatching(/^Abgleich mit dem Audit-Log nicht möglich/) }),
+    const unlesbar = defekt.map(({ seq }) => ({
+      art: "siegel",
+      tabelle: "vat_return_submissions",
+      zeile: null,
+      seq,
+      befund: "Eintrag im Audit-Log nicht lesbar",
+    }));
+    expect(await problems(sql)).toEqual(unlesbar);
+    expect(await nachTausch(id, Buffer.from("%PDF-1.7 getauscht"))).toEqual([
+      { art: "siegel", tabelle: "vat_return_submissions", zeile: id, seq: nachtrag[0]!.seq, befund: "Spalte protocol_pdf weicht vom Audit-Log ab" },
+      ...unlesbar,
     ]);
   }, 120_000);
 });

@@ -291,12 +291,12 @@ async function insertArchiveFile(tx: Tx, item: ArchiveItem): Promise<string> {
 
 /** Legt die Dateien eines Uploads in einer Transaktion ab; wirft ArchiveError, wenn eine nicht (mehr) ablegbar ist */
 export async function addArchiveFiles(actor: string, items: readonly ArchiveItem[]): Promise<string[]> {
-  for (const item of items) {
-    const bytes = item.bytes instanceof File ? new Uint8Array(await item.bytes.arrayBuffer()) : item.bytes;
-    if ((await storeFile(bytes)) !== item.sha256)
-      throw new ArchiveError(`${item.filename}: Die Datei hat sich nach dem Prüfen verändert. Bitte erneut hochladen.`);
-  }
   return withActor(actor, async (tx) => {
+    for (const item of items) {
+      const bytes = item.bytes instanceof File ? new Uint8Array(await item.bytes.arrayBuffer()) : item.bytes;
+      if ((await storeFile(bytes, tx)) !== item.sha256)
+        throw new ArchiveError(`${item.filename}: Die Datei hat sich nach dem Prüfen verändert. Bitte erneut hochladen.`);
+    }
     // Zwei gleichzeitige Uploads sähen sonst beide noch keinen Stapel und würden beide übernommen
     if (items.some((i) => i.meta)) await tx.execute(sql`select pg_advisory_xact_lock(hashtext('haben.archive.datev'))`);
     const problem = (await archiveProblems(tx, items)).find((p) => p !== null);

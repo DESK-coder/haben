@@ -77,6 +77,11 @@ export function correctionEvents(original: Invoice, invoices: Invoice[], totals:
     });
 }
 
+interface Schlusslieferung {
+  beleg: Pick<Invoice, "id" | "number" | "buyer">;
+  leistungen: AdvanceVatEvent[];
+}
+
 /** Beim neuen Bilanzverfahren bleibt eine tatsächlich erbrachte Leistung auch nach bloßem Rechnungsaustausch bestehen. */
 async function performanceEvents(original: Invoice, q: Db | Tx, taxes: ReturnType<typeof invoiceTaxReader>, transition = false) {
   const finals = await q
@@ -86,6 +91,14 @@ async function performanceEvents(original: Invoice, q: Db | Tx, taxes: ReturnTyp
     .where(and(eq(schema.invoiceLines.deductionOf, original.id), eq(schema.invoices.kind, "rechnung"), eq(schema.invoices.status, "final")));
   const events: AdvanceVatEvent[] = [];
   const balanceEvents: AdvanceBalanceEvent[] = [];
+  const lieferungen: Schlusslieferung[] = [];
+  function melde(invoice: Invoice, leistungen: AdvanceVatEvent[]) {
+    if (original.igAdvanceOnDelivery) {
+      // Jede Schlussrechnung hat ihren eigenen Meldetag und ihr eigenes Storno. Wird die Lieferung vorab abgesagt,
+      // dürfen deren Ereignisse auch eine zwischenzeitlich neu abgerechnete Lieferung nicht verschieben.
+      lieferungen.push({ beleg: { id: invoice.id, number: invoice.number, buyer: invoice.buyer }, leistungen });
+    } else events.push(...leistungen);
+  }
   for (const { invoice } of finals) {
     if (transition && !invoice.replacesInvoiceId) balanceEvents.push({ date: invoice.serviceTo ?? invoice.serviceFrom ?? invoice.issueDate, performance: 1 });
     if (original.advanceAccounting === "deferred" || invoice.advanceAccounting === "deferred") {
@@ -98,19 +111,20 @@ async function performanceEvents(original: Invoice, q: Db | Tx, taxes: ReturnTyp
       // Steuerzeitpunkt: https://www.gesetze-im-internet.de/ustg_1980/__13.html
       if (original.advanceAccounting === "deferred") balanceEvents.push({ date, performance: 1 });
       if (!advanceUsesPayments(original.taxTreatment) || (await taxes.companyMode(invoice)) === "soll") {
-        events.push({ date: advanceUsesPayments(original.taxTreatment) ? date : await taxes.date(invoice), performance: 1 });
+        melde(invoice, [{ date: advanceUsesPayments(original.taxTreatment) ? date : await taxes.date(invoice), performance: 1 }]);
       }
       continue;
     }
-    if ((await taxes.companyMode(invoice)) !== "soll") continue;
-    events.push({ date: await taxes.date(invoice), performance: 1 });
+    if (!original.igAdvanceOnDelivery && (await taxes.companyMode(invoice)) !== "soll") continue;
+    const beginn = { date: await taxes.date(invoice), performance: 1 as const };
     const cancellations = await q
       .select()
       .from(schema.invoices)
       .where(and(eq(schema.invoices.correctsId, invoice.id), eq(schema.invoices.kind, "storno"), eq(schema.invoices.status, "final")));
-    events.push(...cancellations.map((c) => ({ date: c.issueDate, performance: -1 as const })));
+    const leistungen = [beginn, ...cancellations.map((c) => ({ date: c.issueDate, performance: -1 as const }))];
+    melde(invoice, leistungen);
   }
-  return { vat: events, balance: balanceEvents };
+  return { vat: events, balance: balanceEvents, lieferungen };
 }
 
 export interface ManagedAdvancePlan {
@@ -122,7 +136,7 @@ export interface ManagedAdvancePlan {
   kind: "advance" | "refund";
   /** Belege, deren normale Zahlungs- und Rechnungszeilen der Plan ersetzt; bei „refund“ keine */
   invoiceIds: Set<string>;
-  changes: AdvanceVatChange[];
+  changes: (AdvanceVatChange & { lieferbeleg?: Schlusslieferung["beleg"] })[];
   /** Sonderumsätze: normale Ausbuchungsbasis abziehen, damit deren Neutralisierung nicht doppelt gemeldet wird. */
   postingChanges: AdvanceVatChange[];
   balanceChanges: AdvanceBalanceChange[];
@@ -147,6 +161,21 @@ export const refundOnly = (original: Pick<Invoice, "advanceType" | "advanceAccou
 /** Bis zur Rückzahlung gehaltener Teil der Minderungen (advanceVatSchedule, „held“) */
 export const heldUntilRefund = (original: Invoice, invoices: Invoice[], totals: Map<string, { taxes: TaxShare[] }>, events: AdvanceBalanceEvent[]) =>
   advanceVatSchedule(totals.get(original.id)!.taxes, [...events, ...correctionEvents(original, invoices, totals)], "held");
+
+// Sonderumsätze verwenden denselben Plan, aber keine Zahlungsereignisse (§ 18b UStG).
+const sonderumsatzNachLeistung = (original: Invoice) =>
+  original.igAdvanceOnDelivery ||
+  (original.advanceAccounting === "deferred" && ["reverse_charge", "ig_lieferung", "drittland"].includes(original.taxTreatment));
+
+/** ZM: Die gesamte Lieferung zählt zur USt-IdNr. des Erwerbers bei Ausführung (§ 18a Abs. 7 Satz 1 Nr. 1 UStG),
+ * auch wenn sich die USt-IdNr. seit der Anforderung geändert hat. https://www.gesetze-im-internet.de/ustg_1980/__18a.html */
+function sonderumsatzAenderungen(total: TaxShare[], events: AdvanceVatEvent[], performance: Awaited<ReturnType<typeof performanceEvents>>) {
+  const minderungen = events.filter((event) => !event.paid);
+  if (!performance.lieferungen.length) return advanceVatSchedule(total, [...minderungen, ...performance.vat]);
+  return performance.lieferungen.flatMap(({ beleg, leistungen }) =>
+    advanceVatSchedule(total, [...minderungen, ...leistungen]).map((change) => ({ ...change, lieferbeleg: beleg })),
+  );
+}
 
 /** Leistungsdatum und Papierstorno gelten im bisherigen Rechnungsverfahren unverändert. */
 async function planPerformance(
@@ -176,6 +205,7 @@ async function planPerformance(
             ? [...performed, ...(performed.length && cancellation ? [{ date: cancellation.issueDate, performance: -1 as const }] : [])]
             : [],
         balance: performed,
+        lieferungen: [],
       }
     : await performanceEvents(original, q, taxes, transition);
 }
@@ -229,12 +259,11 @@ export async function loadAdvanceVatPlan(
     original.issueDate < `${transitionYear}-01-01`;
   const performance = await planPerformance(original, invoices, corrections, q, taxes, transition);
   events.push(...correctionEvents(original, corrections, totals));
-  // Sonderumsätze verwenden denselben Plan, aber keine Zahlungsereignisse (§ 18b UStG).
-  const special = original.advanceAccounting === "deferred" && ["reverse_charge", "ig_lieferung", "drittland"].includes(original.taxTreatment);
+  const special = sonderumsatzNachLeistung(original);
   const changes = advanceUsesPayments(original.taxTreatment)
     ? advanceVatSchedule(total, [...events, ...performance.vat])
     : special
-      ? advanceVatSchedule(total, [...events.filter((event) => !event.paid), ...performance.vat])
+      ? sonderumsatzAenderungen(total, events, performance)
       : [];
   const normalWriteOffs = events.flatMap((event) =>
     event.writtenOff?.length ? [{ date: event.date, shares: event.writtenOff.map((share) => ({ ...share, base: -share.base, tax: -share.tax })) }] : [],
@@ -288,7 +317,7 @@ export async function advanceVatPlans(q: Db | Tx, year: number, taxes = invoiceT
   ), family(root_id, id) as (
     select id, id from invoices where status = 'final' and (
       (advance_type = 'anzahlung' and (tax_treatment in ('regulaer', 'steuerfrei', 'ausfuhr', 'steuerfrei_vorsteuer')
-        or (advance_accounting = 'deferred' and tax_treatment in ('reverse_charge', 'ig_lieferung', 'drittland'))))
+        or ig_advance_on_delivery or (advance_accounting = 'deferred' and tax_treatment in ('reverse_charge', 'ig_lieferung', 'drittland'))))
       or (variant is null and corrects_id is null and replaces_invoice_id is null and advance_accounting = 'deferred')
       or (id in (select id from up where parent is null) and advance_type is distinct from 'anzahlung'
         and (advance_accounting is null or variant = 'schluss') and tax_treatment in ('regulaer', 'steuerfrei', 'ausfuhr', 'steuerfrei_vorsteuer'))

@@ -1,4 +1,4 @@
-import type { createCsrfMiddleware } from "@tanstack/react-start";
+import { createServerOnlyFn, type createCsrfMiddleware } from "@tanstack/react-start";
 import { env } from "./env.ts";
 
 type CsrfOptions = NonNullable<Parameters<typeof createCsrfMiddleware>[0]>;
@@ -17,7 +17,8 @@ const API_PREFIX = "/api/v1/";
 export const csrfOptions: CsrfOptions = {
   filter: ({ request, pathname }) =>
     !SAFE_METHODS.has(request.method) && !OWN_CHECK.has(pathname) && !pathname.startsWith(API_PREFIX) && !pathname.startsWith("/api/eingang/"),
-  origin: (origin) => origin === new URL(env().BETTER_AUTH_URL).origin,
+  // Nur im Server: start.ts läuft auch im Browser, und env.ts zöge dort die Konfiguration und node:fs mit (start.test.ts)
+  origin: createServerOnlyFn((origin: string) => origin === new URL(env().BETTER_AUTH_URL).origin),
   allowRequestsWithoutOriginCheck: true,
   failureResponse: () => new Response("Anfrage von fremder Seite abgelehnt", { status: 403 }),
 };

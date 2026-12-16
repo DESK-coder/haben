@@ -57,6 +57,16 @@ describe.each(KONTENRAHMEN)("Kennzahlen aus dem Journal (%s)", (kr) => {
     expect(kennzahlen(kr, invoicePaymentPosting(t, t.gross, kr, "ist"), "ist")).toEqual({ kz81: 100_000, tax81: 19_000 });
   });
 
+  it("Ist: Rechnung auf einem Debitor aus dem Belegimport zählt wie auf dem Sammelkonto erst mit der Zahlung (#2777)", () => {
+    const t = totals({ rate: 1900, base: 100_000 });
+    const debitor = (lines: PostingLine[]) => lines.map((l) => (l.account === ACCOUNTS[kr].forderungen ? { ...l, account: "10001" } : l));
+    expect(kennzahlen(kr, debitor(invoicePosting(t, kr, "ist")), "ist")).toEqual({});
+    expect(kennzahlen(kr, debitor(invoicePaymentPosting(t, t.gross, kr, "ist")), "ist")).toEqual({ kz81: 100_000, tax81: 19_000 });
+    // Ein Kreditor ist wie die Verbindlichkeiten kein Verkauf auf Ziel
+    const kreditor = debitor(invoicePosting(t, kr, "soll")).map((l) => (l.account === "10001" ? { ...l, account: "70001" } : l));
+    expect(kennzahlen(kr, kreditor, "ist")).toEqual({ kz81: 100_000, tax81: 19_000 });
+  });
+
   // #542 Schritt 4: Bei Ist trägt die Zahlungsbuchung die Bemessungsgrundlage des bezahlten Anteils, wie bei DATEV der
   // Steuerschlüssel am Zahlungseingang (DATEV-Dok. 1080673)
   it("Ist: Zahlung meldet Bemessungsgrundlage und Steuer je Satz, auch als Teilzahlung", () => {

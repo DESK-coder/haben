@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Leistungsdatum (#693) mit Teilabzug (#926) in Kombination: Aufteilung, Privatanteil, Verrechnung. Kz 66 aus Journal
@@ -60,21 +61,25 @@ describe.skipIf(!testDatabaseUrl)("Vorsteuer nach Leistungsdatum mit Teilabzug, 
       bytes: new Uint8Array([...JPEG, lauf % 251, Math.floor(lauf / 251)]),
       filename: `mix-${lauf}.jpg`,
     });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Stadtwerke Beispiel GmbH",
-      supplierUstId: "",
-      invoiceNumber: `M-${lauf}`,
-      documentDate: o.datum ?? "2026-09-01",
-      dueDate: null,
-      ...(o.leistung === false ? {} : { serviceFrom: "2026-10-01", serviceTo: "2026-10-31" }),
-      category: o.splits ? "sonstiges" : "edv",
-      payment: "bank",
-      note: "",
-      privateShare: o.privateShare ?? 0,
-      vorsteuerAnteil: o.vorsteuerAnteil === undefined ? 5_000 : o.vorsteuerAnteil,
-      amounts: [{ taxRate: 1900, net: netto, tax: Math.round((netto * 1_900) / 10_000) }],
-      ...(o.splits ? { splits: o.splits } : {}),
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Stadtwerke Beispiel GmbH",
+        supplierUstId: "",
+        invoiceNumber: `M-${lauf}`,
+        documentDate: o.datum ?? "2026-09-01",
+        dueDate: null,
+        ...(o.leistung === false ? {} : { serviceFrom: "2026-10-01", serviceTo: "2026-10-31" }),
+        category: o.splits ? "sonstiges" : "edv",
+        payment: "bank",
+        note: "",
+        privateShare: o.privateShare ?? 0,
+        vorsteuerAnteil: o.vorsteuerAnteil === undefined ? 5_000 : o.vorsteuerAnteil,
+        amounts: [{ taxRate: 1900, net: netto, tax: Math.round((netto * 1_900) / 10_000) }],
+        ...(o.splits ? { positions: o.splits } : {}),
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

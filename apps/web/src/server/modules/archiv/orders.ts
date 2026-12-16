@@ -5,7 +5,7 @@ import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { textebeneAnfrage } from "../../db/volltext.ts";
 import { UserError } from "../../errors.ts";
-import { loadFile, sha256Of, storeFile } from "../../storage.ts";
+import { loadFile, storeFile } from "../../storage.ts";
 import { storeLegacyOrder } from "./legacy-store.ts";
 import { archivPdfIds } from "./search.ts";
 
@@ -190,9 +190,8 @@ export async function attachOrderPdf(actor: string, orderId: string, file: { byt
     .from(schema.legacyOrderDocuments)
     .where(eq(schema.legacyOrderDocuments.id, orderId));
   if (!document) throw new OrderArchiveError("Archivdokument nicht gefunden.");
-  const sha256 = sha256Of(file.bytes);
-  await storeFile(file.bytes);
   return withActor(actor, async (tx) => {
+    const sha256 = await storeFile(file.bytes, tx);
     const [row] = await tx
       .insert(schema.legacyOrderFiles)
       .values({

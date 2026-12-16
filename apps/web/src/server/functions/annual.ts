@@ -3,6 +3,10 @@ import { z } from "zod";
 import {
   AnnualError,
   annualOverview,
+  arbeitszimmerAufstellungVorhanden,
+  berichtigung15aSchema,
+  loescheBerichtigung15a,
+  speichereBerichtigung15a,
   euerZeilenFuerListe,
   gbrFeststellung,
   gbrKapitalkonten,
@@ -52,6 +56,9 @@ export const getAnnualReturns = createServerFn({ method: "GET" })
       gbrKapital: gbr ? await gbrKapitalkonten(year, overview.euer.gewinn) : null,
       // Einlagen und Entnahmen ohne Gesellschafter an der Buchung, nachträglich zuzuordnen (#2540)
       gbrZuordnung: gbr ? await gbrOhneZuordnung(year) : null,
+      // Der Abruf der Jahresaufstellung hängt an der Datenlage, nicht an der Zahl der Anlage EÜR (#2934): ein Beleg auf
+      // Ziel steht im Journal und damit auf dem Blatt, in figures.arbeitszimmer erst mit der Zahlung (§ 11 EStG)
+      arbeitszimmerAufstellung: await arbeitszimmerAufstellungVorhanden(year),
       // Zeilen der Anlage EÜR aus derselben Fassung, die übermittelt wird: Der Ausschluss der Tagespauschale fällt
       // aus der Zeile und nicht nur aus der Summe (#3151)
       euerRows: euerZeilenFuerListe(overview.euer),
@@ -60,7 +67,6 @@ export const getAnnualReturns = createServerFn({ method: "GET" })
       certificate: certificate ? { filename: certificate.filename, validUntil: certificate.validUntil } : null,
       mode: elsterMode(),
       herstellerIdConfigured: Boolean(env().ELSTER_HERSTELLER_ID) && elsterMode() === "eric",
-      today: now,
     };
   });
 
@@ -204,3 +210,14 @@ export const saveKapgErklaerung = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ year: yearSchema, angaben: kapgErklaerungSchema }))
   .handler(({ data, context }) => saveKapgErklaerungAngaben(context.user.id, data.year, data.angaben));
+
+/** Berichtigung nach § 15a für die Umsatzsteuererklärung eines Jahres eintragen oder ändern (#3144) */
+export const saveBerichtigung15a = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({ year: yearSchema, angaben: berichtigung15aSchema }))
+  .handler(({ data, context }) => speichereBerichtigung15a(context.user.id, data.year, data.angaben));
+
+export const deleteBerichtigung15a = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({ year: yearSchema }))
+  .handler(({ data, context }) => loescheBerichtigung15a(context.user.id, data.year));

@@ -1,4 +1,4 @@
-import { DUNNING_LEVELS, formatEuro, type DunningLevel } from "@haben/core";
+import { DUNNING_LEVELS, formatEuro, positionNumbers, type DunningLevel } from "@haben/core";
 import { Link, useNavigate, useRouter, getRouteApi } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -11,6 +11,7 @@ import { zeigtZahlungskarte } from "../../../lib/invoice.ts";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { useAction } from "../../../lib/use-action.ts";
 import { useBereichAktiv } from "../../../lib/use-bereich.ts";
+import type { CorrectionSelection } from "../../../server/modules/rechnungen/index.ts";
 import { cancelFinalInvoice, correctFinalInvoice } from "../../../server/functions/invoices.ts";
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
 import { KorrekturAktionen } from "../../../components/KorrekturAktionen.tsx";
@@ -94,7 +95,7 @@ export function FinalInvoice({ data }: { data: Detail }) {
           )}
 
           {inhaber && invoice.kind !== "storno" && (data.open > 0 || data.writeOffs.length > 0) && (
-            <WriteOffs invoiceId={invoice.id} open={data.open} ausbuchbar={data.ausbuchbar} writeOffs={data.writeOffs} today={data.today} />
+            <WriteOffs invoiceId={invoice.id} open={data.open} ausbuchbar={data.ausbuchbar} writeOffs={data.writeOffs} />
           )}
 
           {invoice.status === "final" && invoice.kind !== "storno" && <RechnungVerrechnung invoiceId={invoice.id} readOnly={!inhaber} />}
@@ -193,12 +194,13 @@ function Korrigieren({ data, action }: { data: Detail; action: Pick<ReturnType<t
       await navigate({ to: "/rechnungen/$id", params: { id: storno.id } });
     });
   };
-  const onCorrect = () =>
+  const onCorrect = (selection?: CorrectionSelection) =>
     action.run(async () => {
-      const draft = await correct({ data: invoice.id });
+      const draft = await correct({ data: { id: invoice.id, selection } });
       await navigate({ to: "/rechnungen/$id", params: { id: draft.id } });
     });
   const buyer = invoice.buyer as { name: string } | null;
+  const nummern = positionNumbers(data.lines, invoice.groupedNumbering);
   const hatKorrekturen = correctedBy.some((c) => c.kind === "korrektur" && c.status === "final");
   return (
     <section className="card" aria-labelledby="amend-heading">
@@ -224,7 +226,15 @@ function Korrigieren({ data, action }: { data: Detail; action: Pick<ReturnType<t
           {hatKorrekturen && " Jede festgeschriebene Korrektur bekommt ein eigenes Storno."}
         </p>
       </ConfirmDialog>
-      <KorrekturAktionen busy={action.busy} onCancel={() => setConfirming(true)} onCorrect={onCorrect} />
+      <KorrekturAktionen
+        busy={action.busy}
+        positionen={data.lines.flatMap((line, i) => (line.deductionOf ? [] : [{ ...line, nummer: nummern[i]! }]))}
+        waehrung={invoice.currency}
+        preise={invoice.priceMode}
+        rest={data.correctionRemainder}
+        onCancel={() => setConfirming(true)}
+        onCorrect={onCorrect}
+      />
     </section>
   );
 }

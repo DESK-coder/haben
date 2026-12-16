@@ -5,7 +5,7 @@ import { defaultFetchFrom, fetchFromForConnect } from "../lib/bank-connect.ts";
 import { errorMessage, formatDate } from "../lib/format.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { connectVivid, type getVividSettings } from "../server/functions/vivid.ts";
-import { today as todayInGermany } from "../server/today.ts";
+import { useHeute } from "../lib/heute.ts";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
 import { EinklappAbschnitt } from "./firma/EinklappAbschnitt.tsx";
@@ -16,7 +16,7 @@ const VIVID_ANLEITUNG = "https://github.com/Speicherstadt/haben/blob/main/docs/i
 
 function VerbindenForm({ onErgebnis }: { onErgebnis: (e: Ergebnis) => Promise<void> }) {
   const connect = useServerFn(connectVivid);
-  const today = todayInGermany();
+  const today = useHeute();
   const [apiKey, setApiKey] = useState("");
   const [fetchFrom, setFetchFrom] = useState(defaultFetchFrom(today));
   const [busy, setBusy] = useState(false);

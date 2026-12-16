@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "./test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Offene Posten zum Stichtag 31.12. (#1110, Schritt 2): Die Ansicht zeigt den Abschlussstand des gewählten Jahres.
@@ -75,17 +76,21 @@ describe.skipIf(!testDatabaseUrl)("Offene Posten zum Stichtag (Postgres)", () =>
   /** Gebuchter Beleg, über die Bank zu zahlen (`payment: "bank"`), also eine offene Verbindlichkeit */
   async function bookedDocument(marker: number, fields: { supplierName: string; documentDate: string; net: number; tax: number }) {
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, marker]), filename: `beleg-${marker}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: fields.supplierName,
-      supplierUstId: "",
-      invoiceNumber: `B-${marker}`,
-      documentDate: fields.documentDate,
-      dueDate: null,
-      category: "software",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: fields.net, tax: fields.tax }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: fields.supplierName,
+        supplierUstId: "",
+        invoiceNumber: `B-${marker}`,
+        documentDate: fields.documentDate,
+        dueDate: null,
+        category: "software",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: fields.net, tax: fields.tax }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

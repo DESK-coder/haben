@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Vorschläge bestätigen (#1440), die übrigen Wege: Rechnung, Beleg und die einfachen Arten buchen beim Bestätigen
@@ -159,17 +160,21 @@ describe.skipIf(!testDatabaseUrl)("Vorschläge bestätigen: Rechnung, Beleg, ein
       folge++;
       const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, folge % 256, 37]);
       const { id } = await documents.uploadDocument(actor, { bytes, filename: `beleg-${folge}.jpg` });
-      await documents.updateDocument(actor, id, {
-        supplierName: "Codewerk Lizenzen GmbH",
-        supplierUstId: "",
-        invoiceNumber: nummer,
-        documentDate: "2026-09-15",
-        dueDate: null,
-        category: "software",
-        payment: "bank",
-        note: "",
-        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-      });
+      await documents.updateDocument(
+        actor,
+        id,
+        mitKontierung({
+          supplierName: "Codewerk Lizenzen GmbH",
+          supplierUstId: "",
+          invoiceNumber: nummer,
+          documentDate: "2026-09-15",
+          dueDate: null,
+          category: "software",
+          payment: "bank",
+          note: "",
+          amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+        }),
+      );
       await documents.bookDocument(actor, id);
       return id;
     };
@@ -299,18 +304,22 @@ describe.skipIf(!testDatabaseUrl)("Vorschläge bestätigen: Rechnung, Beleg, ein
     folge++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, folge % 256, 37]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: "gutschrift.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Codewerk Lizenzen GmbH",
-      supplierUstId: "",
-      invoiceNumber: "GS-2026-04",
-      documentDate: "2026-02-12",
-      dueDate: null,
-      category: "software",
-      payment: "bank",
-      note: "",
-      erstattetBezahltes: true,
-      amounts: [{ taxRate: 1900, net: -587, tax: -112 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Codewerk Lizenzen GmbH",
+        supplierUstId: "",
+        invoiceNumber: "GS-2026-04",
+        documentDate: "2026-02-12",
+        dueDate: null,
+        category: "software",
+        payment: "bank",
+        note: "",
+        erstattetBezahltes: true,
+        amounts: [{ taxRate: 1900, net: -587, tax: -112 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     expect(await bank.openItems()).toContainEqual(expect.objectContaining({ id, type: "document", open: 699 }));
 
@@ -332,18 +341,22 @@ describe.skipIf(!testDatabaseUrl)("Vorschläge bestätigen: Rechnung, Beleg, ein
     folge++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, folge % 256, 37]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: "gutschrift.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Codewerk Lizenzen GmbH",
-      supplierUstId: "",
-      invoiceNumber: "GS-2026-04",
-      documentDate: "2026-02-12",
-      dueDate: null,
-      category: "software",
-      payment: "bank",
-      note: "",
-      erstattetBezahltes: true,
-      amounts: [{ taxRate: 1900, net: -587, tax: -112 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Codewerk Lizenzen GmbH",
+        supplierUstId: "",
+        invoiceNumber: "GS-2026-04",
+        documentDate: "2026-02-12",
+        dueDate: null,
+        category: "software",
+        payment: "bank",
+        note: "",
+        erstattetBezahltes: true,
+        amounts: [{ taxRate: 1900, net: -587, tax: -112 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     expect(await bank.openItems()).toContainEqual(expect.objectContaining({ id, type: "document", open: 699 }));
 
@@ -482,18 +495,22 @@ describe.skipIf(!testDatabaseUrl)("Vorschläge bestätigen: Rechnung, Beleg, ein
     folge++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, folge % 256, 37]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: "gutschrift.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Codewerk Lizenzen GmbH",
-      supplierUstId: "",
-      invoiceNumber: "GS-2026-04",
-      documentDate: "2022-10-02",
-      dueDate: null,
-      category: "software",
-      payment: "bank",
-      note: "",
-      erstattetBezahltes: true,
-      amounts: [{ taxRate: 1900, net: -556, tax: -106 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Codewerk Lizenzen GmbH",
+        supplierUstId: "",
+        invoiceNumber: "GS-2026-04",
+        documentDate: "2022-10-02",
+        dueDate: null,
+        category: "software",
+        payment: "bank",
+        note: "",
+        erstattetBezahltes: true,
+        amounts: [{ taxRate: 1900, net: -556, tax: -106 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     expect(await bank.openItems()).toContainEqual(expect.objectContaining({ id, type: "document", open: 662 }));
 
@@ -521,17 +538,21 @@ describe.skipIf(!testDatabaseUrl)("Vorschläge bestätigen: Rechnung, Beleg, ein
     folge++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, folge % 256, 37]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `beleg-${folge}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Codewerk Lizenzen GmbH",
-      supplierUstId: "",
-      invoiceNumber: "L-2001",
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: "software",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Codewerk Lizenzen GmbH",
+        supplierUstId: "",
+        invoiceNumber: "L-2001",
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: "software",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     await bank.importStatement(actor, dkbCsv([["20.09.26", "Codewerk Lizenzen GmbH", "L-2001", "-119,00"]]), null);
     await sql`update bank_accounts set purpose = 'zahlungsdienstleister', provider = 'paypal', ledger_index = 1, iban = null`;

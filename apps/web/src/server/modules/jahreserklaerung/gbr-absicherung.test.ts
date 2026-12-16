@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { UserError } from "../../errors.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 const actor = "test-user";
 
@@ -148,20 +149,24 @@ describe.skipIf(!testDatabaseUrl)("GbR: Zuordnung gleichzeitig, Storno-Hinweis u
     docSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq % 256, Math.floor(docSeq / 256), 49]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `r${docSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Bürobedarf Muster",
-      supplierUstId: "",
-      invoiceNumber: `R${docSeq}`,
-      documentDate: "2025-03-10",
-      dueDate: null,
-      category: "sonstiges",
-      payment: "privat",
-      note: "",
-      privateShare: 0,
-      reverseCharge: null,
-      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-      splits: [],
-    } as never);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Bürobedarf Muster",
+        supplierUstId: "",
+        invoiceNumber: `R${docSeq}`,
+        documentDate: "2025-03-10",
+        dueDate: null,
+        category: "sonstiges",
+        payment: "privat",
+        note: "",
+        privateShare: 0,
+        reverseCharge: null,
+        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+        positions: [],
+      } as never),
+    );
     return id;
   }
 

@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { faelle13b } from "../auswertungen/test-13b-vorher.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 describe.skipIf(!testDatabaseUrl)("Wartende Belege mit § 13b-Teilleistungen", () => {
   let sql: postgres.Sql;
@@ -25,23 +26,27 @@ describe.skipIf(!testDatabaseUrl)("Wartende Belege mit § 13b-Teilleistungen", (
       bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]),
       filename: "teilleistungen.jpg",
     });
-    await documents.updateDocument("wartende-13b", id, {
-      supplierName: "Beispiel Cloud Ltd.",
-      supplierUstId: "",
-      invoiceNumber: "T-1",
-      documentDate: "2026-04-05",
-      dueDate: null,
-      serviceFrom: "2026-01-01",
-      serviceTo: "2026-03-31",
-      category: "software",
-      teilleistungen13b: true,
-      payment: "bank",
-      note: "",
-      reverseCharge: "eu",
-      currency: "USD",
-      exchangeRate: null,
-      amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 30_000, originalTax: 0 }],
-    });
+    await documents.updateDocument(
+      "wartende-13b",
+      id,
+      mitKontierung({
+        supplierName: "Beispiel Cloud Ltd.",
+        supplierUstId: "",
+        invoiceNumber: "T-1",
+        documentDate: "2026-04-05",
+        dueDate: null,
+        serviceFrom: "2026-01-01",
+        serviceTo: "2026-03-31",
+        category: "software",
+        teilleistungen13b: true,
+        payment: "bank",
+        note: "",
+        reverseCharge: "eu",
+        currency: "USD",
+        exchangeRate: null,
+        amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 30_000, originalTax: 0 }],
+      }),
+    );
     await expect(documents.bookDocument("wartende-13b", id)).rejects.toThrow(/Teilleistungen in Fremdwährung/);
     expect((await documents.getDocument(id))?.document.status).toBe("neu");
     for (const month of [1, 2, 3, 4]) {

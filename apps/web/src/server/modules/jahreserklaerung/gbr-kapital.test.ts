@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 const actor = "test-user";
 
@@ -45,25 +46,29 @@ describe.skipIf(!testDatabaseUrl)("GbR: Kapitalkonten je Gesellschafter (Postgre
     docSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq % 256, Math.floor(docSeq / 256), 47]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `g${docSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Bürobedarf Muster",
-      supplierUstId: "",
-      invoiceNumber: `G${docSeq}`,
-      documentDate: "2025-03-10",
-      dueDate: null,
-      category: "sonstiges",
-      payment,
-      note: "",
-      privateShare: 0,
-      reverseCharge: null,
-      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-      splits: privatanteil
-        ? [
-            { category: "sonstiges", taxRate: 1900, net: 8_000 },
-            { category: "privatentnahme", taxRate: 1900, net: 2_000 },
-          ]
-        : [],
-    } as never);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Bürobedarf Muster",
+        supplierUstId: "",
+        invoiceNumber: `G${docSeq}`,
+        documentDate: "2025-03-10",
+        dueDate: null,
+        category: "sonstiges",
+        payment,
+        note: "",
+        privateShare: 0,
+        reverseCharge: null,
+        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+        positions: privatanteil
+          ? [
+              { category: "sonstiges", taxRate: 1900, net: 8_000 },
+              { category: "privatentnahme", taxRate: 1900, net: 2_000 },
+            ]
+          : [],
+      } as never),
+    );
     return id;
   }
 

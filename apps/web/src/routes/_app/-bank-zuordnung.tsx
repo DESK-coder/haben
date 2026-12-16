@@ -77,6 +77,12 @@ function Stand({ z }: { z: Zuordnung }) {
         allocations={allocations}
         gesellschaft={gesellschaft}
         busy={busy}
+        onBeleg={(id, file) => {
+          const data = new FormData();
+          data.set("id", id);
+          data.set("file", file);
+          void run(() => aufrufe.uploadFileFn({ data }));
+        }}
         onAufheben={(a) => z.setReversing(zuAufhebendeZuordnung(a, allocations, gesellschaft, tx.bookingDate, z.gemeldeteMonate))}
       />
       {detail.storePayout && tx.open === tx.amount && (

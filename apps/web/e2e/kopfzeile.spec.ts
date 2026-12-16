@@ -474,8 +474,8 @@ test("Bank: keine Konto- oder Importaktion im Kopf", async ({ page }) => {
   await expect(head.getByRole("button")).toHaveCount(0);
 });
 
-// Am Handy stehen die Aktionen des Rechnungsentwurfs in der Leiste (#396, #355 Variante E); dass die Aktionen im Kopf des
-// Mahnungseditors die Breite füllen, prüft app.spec.ts, weil es nur dort eine überfällige Rechnung gibt
+// Am Handy stehen die Aktionen des Rechnungsentwurfs in der Leiste (#396, #355 Variante E); die Leiste des
+// Mahnungseditors prüft app.spec.ts, weil es nur dort eine überfällige Rechnung gibt
 test("Aktionen am Handy füllen weiter die volle Breite des Kopfes", async ({ page }) => {
   await page.setViewportSize(HANDY);
   await gehe(page, "/rechnungen/neu");

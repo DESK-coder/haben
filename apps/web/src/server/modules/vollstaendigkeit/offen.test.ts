@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import type { StripeClient } from "@haben/import";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Was in einem Zeitraum offen ist und wie weit die Umsätze der Konten reichen (#1635). Die Vorprüfung der Voranmeldung zählt
@@ -59,19 +60,23 @@ describe.skipIf(!testDatabaseUrl)("Vollständigkeit: offene Vorgänge und Abdeck
     docSeq++;
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq % 256, 7]), filename: `b${docSeq}.jpg` });
     if (documentDate)
-      await documents.updateDocument(actor, id, {
-        supplierName: "Rechenzentrum Süd",
-        supplierUstId: "",
-        invoiceNumber: `R${docSeq}`,
-        documentDate,
-        dueDate: null,
-        category: "software",
-        payment: "bank",
-        note: "",
-        amounts: [{ taxRate: 1900, net: 1_000, tax: 190 }],
-        privateShare: 0,
-        reverseCharge: null,
-      });
+      await documents.updateDocument(
+        actor,
+        id,
+        mitKontierung({
+          supplierName: "Rechenzentrum Süd",
+          supplierUstId: "",
+          invoiceNumber: `R${docSeq}`,
+          documentDate,
+          dueDate: null,
+          category: "software",
+          payment: "bank",
+          note: "",
+          amounts: [{ taxRate: 1900, net: 1_000, tax: 190 }],
+          privateShare: 0,
+          reverseCharge: null,
+        }),
+      );
   }
 
   async function entwurf(issueDate: string) {

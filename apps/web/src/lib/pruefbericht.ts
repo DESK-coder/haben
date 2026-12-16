@@ -1,9 +1,19 @@
-import type { FileProblem, IntegrityReport, PruefwertResult } from "../server/modules/auswertungen/index.ts";
+import type { FileCheck, FileProblem, IntegrityReport, PruefwertResult } from "../server/modules/auswertungen/index.ts";
+import { formatSize } from "./format.ts";
 import type { Notice } from "./use-action.ts";
 
 /** Texte zur Prüfung von Kette, Siegeln, Sperren und Dateien, gleich in „Änderungsprotokoll prüfen“ und der Wochenmail */
 
 export const dateienText = (n: number) => (n === 1 ? "1 Datei fehlt oder ist verändert" : `${n} Dateien fehlen oder sind verändert`);
+
+/** Frühere Läufe haben verwaiste Dateien nicht gezählt. */
+export function verwaisteDateienText({ orphanCount, orphanBytes }: Pick<FileCheck, "orphanCount" | "orphanBytes">, form: "kurz" | "hinweis" = "kurz"): string {
+  if (orphanCount === null || orphanBytes === null) return "";
+  if (orphanCount === 0) return "Keine verwaisten Dateien (0 B).";
+  const dateien = `${orphanCount.toLocaleString("de-DE")} verwaiste ${orphanCount === 1 ? "Datei" : "Dateien"} (${formatSize(orphanBytes)})`;
+  if (form === "kurz") return `Dazu ${orphanCount === 1 ? "kommt" : "kommen"} ${dateien}.`;
+  return `Auf ${dateien} verweist kein Datensatz. „haben dateien-aufraeumen“ zeigt sie auf dem Server an, ohne sie zu löschen.`;
+}
 
 /** „und 1 weiterer Datensatz“, wenn mehrere Datensätze auf dieselbe Datei verweisen, sonst leer */
 export const weitereText = (weitere: number) => (weitere === 0 ? "" : ` (und ${weitere} ${weitere === 1 ? "weiterer Datensatz" : "weitere Datensätze"})`);
@@ -14,8 +24,15 @@ export const dateiBefund = (p: FileProblem) => `${p.art} ${p.datei}: ${p.befund}
 /** Anfang des Befunds, wenn haben_integrity_problems abbricht (auswertungen/integrity.ts, #1604, #1716) */
 export const PRUEFUNG_ABGEBROCHEN = "Prüfung von Kette und Siegeln abgebrochen";
 
-/** Meldung nach „Kette prüfen“ oder „Dateien prüfen“: Befunde zuerst, Abweichungen immer dazu, dann Kollisionen */
+/** Dateien ohne Verweis sind ein Hinweis. Ein gleichzeitiger Integritätsfehler bleibt ein Alarm. */
 export function integrityNotice(result: IntegrityReport): NonNullable<Notice> {
+  const notice = pruefmeldung(result);
+  if (!result.files?.orphanCount) return notice;
+  return { tone: notice.tone === "danger" ? "danger" : "info", text: `${notice.text}\n${verwaisteDateienText(result.files, "hinweis")}` };
+}
+
+/** Befunde zuerst, Abweichungen immer dazu, dann Kollisionen */
+function pruefmeldung(result: IntegrityReport): NonNullable<Notice> {
   const differences = result.abgleich.abweichungen.length;
   const collisions = result.accountCollisions.length;
   const fileProblems = result.files?.problemCount ?? 0;

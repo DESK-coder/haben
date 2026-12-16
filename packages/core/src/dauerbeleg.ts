@@ -219,7 +219,7 @@ export function dauerbelegProbleme(vorlage: {
     return probleme;
   }
   // § 15 Abs. 1 Nr. 1 UStG: Vorsteuer nur aus einer Rechnung mit gesondert ausgewiesener Steuer (§ 14 Abs. 4 Nr. 8 UStG);
-  // ein Vertrag gilt als Rechnung, wenn er die Angaben enthält (UStAE 14.1 Abs. 2)
+  // ein Vertrag gilt als Rechnung, wenn er die Angaben enthält (§ 14 Abs. 4 UStG mit § 31 Abs. 1 UStDV)
   if (!vorlage.taxShown && vorlage.amounts.some((a) => a.tax !== 0)) probleme.push(VORSTEUER_HINWEIS);
   return probleme;
 }

@@ -1,16 +1,16 @@
 import { inCents, previousMonthKey } from "@haben/core";
 import { notFound } from "@tanstack/react-router";
 import {
-  correctionBasis,
+  correctionDetails,
+  correctionSelectionSchema,
   invoiceIdsByText,
   invoicesSentByMail,
   leistungsmonatHinweisFuer,
   listDeliveryNotes,
-  listInvoiceAttachments,
   mailsForInvoice,
 } from "../modules/rechnungen/index.ts";
 import { createServerFn } from "@tanstack/react-start";
-import { and, asc, eq, isNull, or } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { bankkontoStand } from "../../lib/kontenkarten.ts";
 import { ausbuchbarerRest, invoicePaymentList, listAccounts, listWriteOffs, zahlungVonHandMoeglich } from "../modules/bank/index.ts";
@@ -32,7 +32,7 @@ import {
   finalizeInvoice,
   UmsatzgrenzeError,
   finalizeIssues,
-  getInvoice,
+  type getInvoice,
   invoiceSummary,
   lastFinalizedByCircle,
   listInvoices,
@@ -50,9 +50,9 @@ import {
   updateDraft,
 } from "../modules/rechnungen/index.ts";
 import { db, schema } from "../db/index.ts";
-import { dunningsFor } from "../modules/rechnungen/index.ts";
+import { dunningsFor, invoiceWithVersion, quoteOfInvoice } from "../modules/rechnungen/index.ts";
 import { today } from "../today.ts";
-import { detailId, textSucheSchema } from "./schemas.ts";
+import { detailId, draftVersionSchema, textSucheSchema } from "./schemas.ts";
 
 /** Ohne PDF und XML, die gehen über die Download-Routen; das PDF liegt in der Spalte oder im Dokumentenspeicher (#2835) */
 function withoutFiles<T extends { pdf: unknown; pdfSha256: string | null; xml: unknown }>({ pdf, xml, ...rest }: T) {
@@ -171,7 +171,7 @@ async function invoiceEditorContext(status: "draft" | "final") {
 
 export const getNewInvoice = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async () => ({ draft: await newDraftDefaults(today()), ...(await invoiceEditorContext("draft")) }));
+  .handler(async () => ({ draft: await newDraftDefaults(today()), kontext: await invoiceEditorContext("draft") }));
 
 /** Bezüge für den Rechnungsaustausch im Editor und am festgeschriebenen Beleg. */
 async function replacementReferences({ invoice, correctedBy }: NonNullable<Awaited<ReturnType<typeof getInvoice>>>) {
@@ -197,7 +197,7 @@ export const getInvoiceDetail = createServerFn({ method: "GET" })
   .middleware([readMiddleware])
   .validator(detailId)
   .handler(async ({ data, context }) => {
-    const result = await getInvoice(data);
+    const { found: result, attachments, version } = await invoiceWithVersion(data);
     if (!result || (context.user.role !== "inhaber" && result.invoice.status === "draft")) throw notFound();
     const issues = result.invoice.status === "draft" ? await finalizeIssues(data) : [];
     // Hinweis statt Sperre (#694): Der Leistungsmonat kann in einer schon übermittelten Voranmeldung liegen.
@@ -206,16 +206,13 @@ export const getInvoiceDetail = createServerFn({ method: "GET" })
     const listed = result.invoice.status === "final" ? (await listInvoices(today(), data))[0] : undefined;
     return {
       ...result,
+      version,
       invoice: withoutFiles(result.invoice),
       ...(await replacementReferences(result)),
       issues,
-      // Entwurf einer Korrektur: der Editor rechnet ihre Steuer aus dem Gesamtstand wie der Server (#2079)
-      correctionBasis:
-        result.invoice.status === "draft" && result.invoice.kind === "korrektur" && result.invoice.correctsId
-          ? (await correctionBasis(db, result.invoice.correctsId)).document
-          : null,
+      ...(context.user.role === "inhaber" ? await correctionDetails(result.invoice) : { correctionBasis: null, correctionRemainder: null }),
       leistungsmonat,
-      attachments: (await listInvoiceAttachments(data)).map(({ id, filename, size }) => ({ id, filename, size })),
+      attachments: attachments.map(({ id, filename, size }) => ({ id, filename, size })),
       dunnings: await dunningsFor([data]),
       // Lieferscheine aus der festgeschriebenen Rechnung (#2995); nur für den Inhaber, die Steuerberatung sieht keine Lieferscheine
       deliveryNotes:
@@ -228,16 +225,7 @@ export const getInvoiceDetail = createServerFn({ method: "GET" })
       overdue: listed?.listStatus === "ueberfaellig",
       // Buchung der Rechnung im Journal (#1855); Zahlungen führen über ihren Umsatz dorthin
       buchungen: (await buchungenZu(["invoice"], [data])).get(data) ?? [],
-      // Angebot der Rechnung: über invoices.quote_id oder (ältere Rechnungen aus dem Angebot) über quotes.invoice_id
-      fromQuote:
-        (
-          await db
-            .select({ id: schema.quotes.id, number: schema.quotes.number })
-            .from(schema.quotes)
-            .where(
-              result.invoice.quoteId ? or(eq(schema.quotes.id, result.invoice.quoteId), eq(schema.quotes.invoiceId, data)) : eq(schema.quotes.invoiceId, data),
-            )
-        )[0] ?? null,
+      fromQuote: await quoteOfInvoice(data, result.invoice.quoteId),
       open: listed?.open ?? 0,
       listStatus: listed?.listStatus ?? null,
       /** Für die Auskunft unter dem Status im Seitenkopf */
@@ -262,10 +250,8 @@ export const getInvoiceDetail = createServerFn({ method: "GET" })
       zahlungVonHand: result.invoice.status === "final" && (await zahlungVonHandMoeglich(context.user.role, { kind: "invoice", invoiceId: data })),
       /** Leistungen, aus denen die Rechnung entstanden ist (Nachweis); die Steuerberatung sieht sie nicht, wie die Seite Leistungen */
       serviceEntries: context.user.role === "inhaber" ? await serviceEntriesOfInvoice(data) : [],
-      /** Vorschlag für das Datum einer Ausbuchung, nach deutscher Zeit */
-      today: today(),
       ...(await abschlagLinks(data)),
-      ...(await invoiceEditorContext(result.invoice.status)),
+      kontext: await invoiceEditorContext(result.invoice.status),
     };
   });
 
@@ -293,10 +279,11 @@ export const reverseInvoiceSettlementFn = createServerFn({ method: "POST" })
 
 export const saveInvoiceDraft = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ id: z.uuid().nullable(), draft: draftSchema }))
+  // basis: nur beim Speichern direkt vor dem Festschreiben (draft-version.ts)
+  .validator(z.object({ id: z.uuid().nullable(), draft: draftSchema, basis: draftVersionSchema.optional() }))
   .handler(async ({ data, context }) => {
-    const saved = data.id ? await updateDraft(context.user.id, data.id, data.draft) : await createDraft(context.user.id, data.draft);
-    return { id: saved.id };
+    const saved = data.id ? await updateDraft(context.user.id, data.id, data.draft, data.basis) : await createDraft(context.user.id, data.draft);
+    return { id: saved.id, version: saved.version };
   });
 
 export const removeInvoiceDraft = createServerFn({ method: "POST" })
@@ -312,6 +299,8 @@ export const finalizeInvoiceDraft = createServerFn({ method: "POST" })
   .validator(
     z.object({
       id: z.uuid(),
+      /** Stand, den der Editor gespeichert oder geladen hat (draft-version.ts) */
+      version: draftVersionSchema,
       bestaetigt: z
         .object({ umsatz: inCents(z.int()), rechnung: inCents(z.int()), grenze: inCents(z.int()), vorjahresumsatz: inCents(z.int()).optional() })
         .optional(),
@@ -319,7 +308,7 @@ export const finalizeInvoiceDraft = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     try {
-      const invoice = await finalizeInvoice(context.user.id, data.id, kleinunternehmerStand, data.bestaetigt);
+      const invoice = await finalizeInvoice(context.user.id, data.id, kleinunternehmerStand, data.bestaetigt, data.version);
       deliverSoon();
       return { status: "final" as const, id: invoice.id };
     } catch (error) {
@@ -346,9 +335,9 @@ export const cancelFinalInvoice = createServerFn({ method: "POST" })
 
 export const correctFinalInvoice = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.uuid())
+  .validator(z.object({ id: z.uuid(), selection: correctionSelectionSchema.optional() }))
   .handler(async ({ data, context }) => {
-    const draft = await createCorrection(context.user.id, data, today());
+    const draft = await createCorrection(context.user.id, data.id, today(), data.selection);
     return { id: draft.id };
   });
 

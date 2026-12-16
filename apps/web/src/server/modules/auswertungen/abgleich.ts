@@ -213,7 +213,7 @@ export async function vatAbgleich(period: VatPeriod): Promise<Abgleich> {
   return ohneUebernommene(period.year, abgleich, await uebernommeneBefunde(db));
 }
 
-/** Abgleich für die EÜR eines Jahres: AfA und Privatnutzung, Gewinn nach der DATEV-Formel, Importe auf Konten ohne Zeile */
+/** EÜR eines Jahres: AfA und Privatnutzung, Gewinn nach der DATEV-Formel und Hinweise zu übernommenen Konten */
 export async function euerAbgleich(year: number, q: Db | Tx = db): Promise<Abgleich> {
   const { from, to } = yearRange(year);
   const sums = await journalSums(from, to, q);
@@ -238,6 +238,7 @@ export async function euerAbgleich(year: number, q: Db | Tx = db): Promise<Abgle
   const ohneZeile = await importeOhneEuerZeile(year, firma?.rechtsform ?? null, q);
   zeilen.push(...ohneZeile.zeilen);
   hinweise.push(...ohneZeile.hinweise);
+  for (const text of ausJournal?.summe.importHinweise?.keys() ?? []) hinweise.push(`EÜR ${year} – ${text}`);
   if (ausJournal && ausJournal.ungeklaerteImporte > 0)
     hinweise.push(
       `${ausJournal.ungeklaerteImporte} Import-Buchungen auf Forderungen oder Verbindlichkeiten haben keinen Zahlungsbezug. Vor der EÜR die Quellzuordnung prüfen; daraus werden keine Einnahmen oder Ausgaben geschätzt.`,

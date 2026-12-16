@@ -19,6 +19,7 @@ import {
   inCents,
   inMillis,
 } from "@haben/core";
+import { land } from "../../../lib/land.ts";
 import {
   asDraft,
   type Buyer,
@@ -174,7 +175,7 @@ async function previewBuyer(contactId: string | null, contactPersonId: string | 
     found && (await contactPersonProblem(db, found.contact.id, contactPersonId, contactPersonId)) === null
       ? await ansprechpartnerSnapshot(db, contactPersonId)
       : undefined;
-  return found ? buyerFrom(found.contact, person) : { name: "[Kunde wählen]", strasse: "", plz: "", ort: "", land: "DE" };
+  return found ? buyerFrom(found.contact, person) : { name: "[Kunde wählen]", strasse: "", plz: "", ort: "", land: land.inland };
 }
 
 function invoiceDocument(

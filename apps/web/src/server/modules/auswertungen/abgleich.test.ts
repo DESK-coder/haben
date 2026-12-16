@@ -3,6 +3,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "./test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 function dkbCsv(rows: string[][]) {
   const header = `"Girokonto";"DE12 1203 0000 1234 5678 90"\n""\n`;
@@ -128,19 +129,23 @@ describe.skipIf(!testDatabaseUrl)("Abgleich im Journal (Postgres)", () => {
     docSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq % 256, Math.floor(docSeq / 256), 7]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `b${docSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Lieferant",
-      supplierUstId: "",
-      invoiceNumber: `R${docSeq}`,
-      documentDate: date,
-      dueDate: null,
-      category: extra.category ?? "edv",
-      payment: extra.payment ?? "bank",
-      note: "",
-      amounts,
-      privateShare: extra.privateShare ?? 0,
-      reverseCharge: extra.reverseCharge ?? null,
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Lieferant",
+        supplierUstId: "",
+        invoiceNumber: `R${docSeq}`,
+        documentDate: date,
+        dueDate: null,
+        category: extra.category ?? "edv",
+        payment: extra.payment ?? "bank",
+        note: "",
+        amounts,
+        privateShare: extra.privateShare ?? 0,
+        reverseCharge: extra.reverseCharge ?? null,
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

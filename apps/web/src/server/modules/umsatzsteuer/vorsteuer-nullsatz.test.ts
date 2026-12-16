@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Beleg mit drei Steuersätzen (19 %, 7 %, 0 % als größter Posten) und Teilzahlung (#2026):
@@ -49,21 +50,25 @@ describe.skipIf(!testDatabaseUrl)("Teilzahlung mit 0-%-Satz als größtem Posten
     seq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, seq % 256, Math.floor(seq / 256), 42]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `nullsatz-${seq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Musterlieferant GmbH",
-      supplierUstId: "",
-      invoiceNumber: `NS-${seq}`,
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: "sonstiges",
-      payment: "bank",
-      note: "",
-      privateShare: 0,
-      reverseCharge: null,
-      currency: "EUR",
-      exchangeRate: null,
-      ...input,
-    } as Parameters<typeof documents.updateDocument>[2]);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Musterlieferant GmbH",
+        supplierUstId: "",
+        invoiceNumber: `NS-${seq}`,
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: "sonstiges",
+        payment: "bank",
+        note: "",
+        privateShare: 0,
+        reverseCharge: null,
+        currency: "EUR",
+        exchangeRate: null,
+        ...input,
+      } as never),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

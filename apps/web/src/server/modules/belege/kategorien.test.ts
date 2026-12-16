@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 // Konten nach DATEV-Kontenrahmen 2026, Zeilen der Anlage EÜR nach dem BMF-Vordruck für 2026.
 const KATEGORIEN = {
@@ -54,19 +55,23 @@ describe.skipIf(!testDatabaseUrl)("Weitere Ausgabekategorien (Postgres)", () => 
     fileSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, fileSeq % 256, 31, 2]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `beleg-${fileSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Lieferant GmbH",
-      supplierUstId: "",
-      invoiceNumber: `R-${fileSeq}`,
-      documentDate: date,
-      dueDate: null,
-      category,
-      payment: "privat",
-      note: "",
-      reverseCharge: null,
-      asset: null,
-      amounts: [{ taxRate: 1900, net: 100_00, tax: 19_00 }],
-    } as Parameters<typeof documents.updateDocument>[2]);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Lieferant GmbH",
+        supplierUstId: "",
+        invoiceNumber: `R-${fileSeq}`,
+        documentDate: date,
+        dueDate: null,
+        category,
+        payment: "privat",
+        note: "",
+        reverseCharge: null,
+        asset: null,
+        amounts: [{ taxRate: 1900, net: 100_00, tax: 19_00 }],
+      } as never),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

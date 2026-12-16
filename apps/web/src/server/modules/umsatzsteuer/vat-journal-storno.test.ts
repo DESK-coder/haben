@@ -3,6 +3,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Stornos im Folgejahr von Buchungen, die noch im Format vor #551 bzw. #552 gebucht sind (Fälle aus Runde 3 des TDD-Reviews
@@ -103,19 +104,23 @@ describe.skipIf(!testDatabaseUrl)("Stornos im Folgejahr von Buchungen im alten F
     docSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq % 256, Math.floor(docSeq / 256), 21]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `r${docSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Lieferant EU",
-      supplierUstId: "ATU12345678",
-      invoiceNumber: `X${docSeq}`,
-      documentDate: date,
-      dueDate: null,
-      category: "edv",
-      payment: opts.payment ?? "privat",
-      note: "",
-      amounts: opts.amounts ?? [{ taxRate: 1900, net: 100_000, tax: 19_000 }],
-      privateShare: opts.privateShare ?? 0,
-      reverseCharge: opts.reverseCharge ?? "eu",
-    } as never);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Lieferant EU",
+        supplierUstId: "ATU12345678",
+        invoiceNumber: `X${docSeq}`,
+        documentDate: date,
+        dueDate: null,
+        category: "edv",
+        payment: opts.payment ?? "privat",
+        note: "",
+        amounts: opts.amounts ?? [{ taxRate: 1900, net: 100_000, tax: 19_000 }],
+        privateShare: opts.privateShare ?? 0,
+        reverseCharge: opts.reverseCharge ?? "eu",
+      } as never),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }
@@ -169,24 +174,28 @@ describe.skipIf(!testDatabaseUrl)("Stornos im Folgejahr von Buchungen im alten F
       docSeq++;
       const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq % 256, Math.floor(docSeq / 256), 31]);
       const { id } = await documents.uploadDocument(actor, { bytes, filename: `s${docSeq}.jpg` });
-      await documents.updateDocument(actor, id, {
-        supplierName: "Payments Inc.",
-        supplierUstId: "",
-        invoiceNumber: `S${docSeq}`,
-        documentDate: "2025-12-05",
-        dueDate: null,
-        category: "sonstiges",
-        payment: "privat",
-        note: "",
-        privateShare: 0,
-        reverseCharge: "drittland",
-        amounts: [{ taxRate: 1900, net: 25_000, tax: 4_750 }],
-        splits: [
-          { category: "geldverkehr", taxRate: 1900, net: 13_333 },
-          { category: "fremdleistung", taxRate: 1900, net: 6_667 },
-          { category: "werbung", taxRate: 1900, net: 5_000 },
-        ],
-      } as never);
+      await documents.updateDocument(
+        actor,
+        id,
+        mitKontierung({
+          supplierName: "Payments Inc.",
+          supplierUstId: "",
+          invoiceNumber: `S${docSeq}`,
+          documentDate: "2025-12-05",
+          dueDate: null,
+          category: "sonstiges",
+          payment: "privat",
+          note: "",
+          privateShare: 0,
+          reverseCharge: "drittland",
+          amounts: [{ taxRate: 1900, net: 25_000, tax: 4_750 }],
+          positions: [
+            { category: "geldverkehr", taxRate: 1900, net: 13_333 },
+            { category: "fremdleistung", taxRate: 1900, net: 6_667 },
+            { category: "werbung", taxRate: 1900, net: 5_000 },
+          ],
+        } as never),
+      );
       const net = 25_000;
       await documents.bookDocument(actor, id);
       await vor551(id);

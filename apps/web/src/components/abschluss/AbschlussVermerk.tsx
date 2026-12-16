@@ -2,6 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { formatDate } from "../../lib/format.ts";
+import { useHeute } from "../../lib/heute.ts";
 import { useAction } from "../../lib/use-action.ts";
 import { datumFehler, useSubmitCheck } from "../../lib/use-submit-check.ts";
 import { nimmAbschlussVermerkZurueckFn, vermerkeAbschlussFn } from "../../server/functions/abschluss.ts";
@@ -44,24 +45,14 @@ const TEXT = {
  * optionaler Notiz. Ohne Vermerk ein Knopf, der den Dialog öffnet; mit Vermerk der Stand und „Vermerk zurücknehmen“ nach einer
  * Rückfrage. Keine eigene Karte: E-Bilanz und Hinterlegung setzen den Teil in ihren Abschnitt.
  */
-export function AbschlussVermerk({
-  art,
-  year,
-  today,
-  vermerk,
-}: {
-  art: AbschlussVermerkArt;
-  year: number;
-  today: string;
-  vermerk: AbschlussVermerkStand | null;
-}) {
+export function AbschlussVermerk({ art, year, vermerk }: { art: AbschlussVermerkArt; year: number; vermerk: AbschlussVermerkStand | null }) {
   const router = useRouter();
   const zuruecknehmen = useServerFn(nimmAbschlussVermerkZurueckFn);
   const { busy, notice, run } = useAction();
   const [fragen, setFragen] = useState(false);
   const text = TEXT[art];
 
-  if (!vermerk) return <VermerkenKnopf art={art} year={year} today={today} />;
+  if (!vermerk) return <VermerkenKnopf art={art} year={year} />;
   return (
     <div className="stack" style={{ gap: 8 }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -100,7 +91,8 @@ export function AbschlussVermerk({
   );
 }
 
-function VermerkenKnopf({ art, year, today }: { art: AbschlussVermerkArt; year: number; today: string }) {
+function VermerkenKnopf({ art, year }: { art: AbschlussVermerkArt; year: number }) {
+  const today = useHeute();
   const router = useRouter();
   const vermerken = useServerFn(vermerkeAbschlussFn);
   const { busy, notice, run } = useAction();

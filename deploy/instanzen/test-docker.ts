@@ -57,12 +57,68 @@ export interface Zustaende {
   statusFehler: Map<string, { code: number; stderr?: string }>;
   /** `haben kennzeichen` scheitert mit diesem Code (3 ist dort kein Fehler, sondern „kein Logo“) */
   kennzeichenFehler: Map<string, number>;
+  /** `pull` scheitert, etwa weil es den Tag in der Registry nicht gibt */
+  pullKaputt: Set<string>;
+  /** `config --images` scheitert, etwa an einer fehlerhaften Override-Datei */
+  configKaputt: Set<string>;
+  /** Version in `haben status --json` je Instanz; ohne Eintrag 9.9.9 aus STATUS_JSON */
+  versionen: Map<string, string>;
+  /** Tag des Checkouts für `git describe --tags --exact-match`; null: kein Tag auf HEAD */
+  tag: string | null;
+  /** Image der App, das `up -d` zuletzt gestartet hat */
+  gestartet: Map<string, string>;
+  /** Image der App laut den Dateien in dem Moment, in dem backup.sh bzw. pull lief */
+  beimBackup: Map<string, string>;
+  beimPull: Map<string, string>;
 }
 
 export const STATUS_JSON = JSON.stringify({
   version: "9.9.9",
   summary: { eric: "44.3.6.0", backup: "2026-11-10 03:15", speicher: "Datenbank 45,2 MB, Belege 1,3 GB" },
 });
+
+type ComposeDienste = Record<string, { image?: string; profiles?: string[] }>;
+
+/**
+ * Die Images der Dienste, wie Compose sie aus compose.yml und compose.override.yml liest: image und profiles der
+ * Override-Datei gelten vor denen aus compose.yml (Compose-Doku, „Merge Compose files“). Bun.YAML löst dabei die
+ * Anker und `<<:` auf. Ohne `alle` nur die Dienste ohne Profil.
+ */
+export function bilderAus(dir: string, alle = false): Map<string, string> {
+  const lesen = (datei: string): ComposeDienste => {
+    const pfad = join(dir, datei);
+    if (!existsSync(pfad)) return {};
+    return (Bun.YAML.parse(readFileSync(pfad, "utf8")) as { services?: ComposeDienste } | null)?.services ?? {};
+  };
+  const basis = lesen("compose.yml");
+  const ueber = lesen("compose.override.yml");
+  const bilder = new Map<string, string>();
+  for (const name of new Set([...Object.keys(basis), ...Object.keys(ueber)])) {
+    const profile = ueber[name]?.profiles ?? basis[name]?.profiles ?? [];
+    const image = ueber[name]?.image ?? basis[name]?.image;
+    if (image && (alle || profile.length === 0)) bilder.set(name, image);
+  }
+  return bilder;
+}
+
+/** config --images, pull und backup.sh im Verzeichnis einer Instanz oder in proxy/ */
+function imageBefehl(z: Zustaende, d: string, sub: string, cwd: string): Ergebnis | undefined {
+  if (sub === "--profile * config --images")
+    return z.configKaputt.has(d)
+      ? { code: 1, stdout: "", stderr: "yaml: line 3: mapping values are not allowed" }
+      : ok(`${[...bilderAus(cwd, true).values()].join("\n")}\n`);
+  if (sub === "pull --policy missing") {
+    const bilder = bilderAus(cwd);
+    z.beimPull.set(d, bilder.get("app") ?? "");
+    if (z.pullKaputt.has(d)) return { code: 1, stdout: "", stderr: "manifest unknown" };
+    return ok();
+  }
+  if (sub === "exec -T backup backup.sh") {
+    z.beimBackup.set(d, bilderAus(cwd).get("app") ?? "");
+    return { code: z.backupKaputt.has(d) ? 1 : 0, stdout: "", stderr: "" };
+  }
+  return undefined;
+}
 
 /** Die Netze in compose.override.yml eines Verzeichnisses, wie das Werkzeug sie für den Caddy schreibt */
 function netzeAus(dir: string): string[] {
@@ -84,7 +140,13 @@ function habenBefehl(z: Zustaende, d: string, sub: string, binaer?: boolean): Er
             stdout: "",
             stderr: 'OCI runtime exec failed: exec failed: unable to start container process: exec: "haben": executable file not found in $PATH',
           }
-        : ok(z.zeichen.has(d) ? JSON.stringify({ ...JSON.parse(STATUS_JSON), zeichen: z.zeichen.get(d) }) : STATUS_JSON);
+        : ok(
+            JSON.stringify({
+              ...JSON.parse(STATUS_JSON),
+              ...(z.versionen.has(d) ? { version: z.versionen.get(d) } : {}),
+              ...(z.zeichen.has(d) ? { zeichen: z.zeichen.get(d) } : {}),
+            }),
+          );
   if (sub === "exec -T app haben kennzeichen") {
     if (!binaer) return { code: 2, stdout: "", stderr: "kennzeichen nur als Bytes lesen" };
     if (z.zuAlt.has(d)) return { code: 127, stdout: "", stderr: "executable file not found", daten: new Uint8Array() };
@@ -188,6 +250,13 @@ function neuerZustand(): Zustaende {
     logos: new Map(),
     statusFehler: new Map(),
     kennzeichenFehler: new Map(),
+    pullKaputt: new Set(),
+    configKaputt: new Set(),
+    versionen: new Map(),
+    tag: null,
+    gestartet: new Map(),
+    beimBackup: new Map(),
+    beimPull: new Map(),
   };
 }
 
@@ -210,6 +279,7 @@ export function nachbau() {
     umgebungen.push({ aufruf, env });
     if (zeitlimit !== undefined) zeitlimits.push({ aufruf, zeitlimit });
     if (eingabe !== undefined) eingaben.push({ aufruf, eingabe });
+    if (programm === "git") return z.tag ? ok(`${z.tag}\n`) : { code: 128, stdout: "", stderr: "fatal: no tag exactly matches" };
     if (programm !== "docker") return { code: 127, stdout: "", stderr: `${programm}: not found` };
     if (z.tot) return { code: 1, stdout: "", stderr: "permission denied while trying to connect to the Docker daemon socket" };
     if (args[0] === "volume") return ok(z.volumen.join("\n"));
@@ -242,7 +312,8 @@ export function nachbau() {
         ]),
       );
     }
-    if (sub === "exec -T backup backup.sh") return { code: z.backupKaputt.has(d) ? 1 : 0, stdout: "", stderr: "" };
+    const image = imageBefehl(z, d, sub, cwd);
+    if (image) return image;
     const haben = habenBefehl(z, d, sub, binaer);
     if (haben) return haben;
     if (sub === "logs app") return ok("app-1  | Haben ist noch nicht eingerichtet. Einrichtungscode für https://x/setup: abcd-efgh\n");
@@ -252,12 +323,12 @@ export function nachbau() {
     if (sub === "up -d") {
       if (z.upKaputt.has(d)) return { code: 1, stdout: "", stderr: "pull access denied" };
       hochgefahren.add(d);
+      z.gestartet.set(d, bilderAus(cwd).get("app") ?? "");
       if (z.kaputt.has(d)) neugestartet.add(d);
       return ok();
     }
     // Nur der Dienst backup, ohne seine Abhängigkeiten (db, über sie die App): backup-zeit
     if (sub === "up -d --no-deps backup") return z.upKaputt.has(d) ? { code: 1, stdout: "", stderr: "pull access denied" } : ok();
-    if (sub === "pull") return ok();
     return { code: 2, stdout: "", stderr: `unbekannt: ${sub}` };
   };
   return { z, aufrufe, umgebungen, zeitlimits, eingaben, ausfuehren };
@@ -270,6 +341,9 @@ export function umgebung() {
   const docker = nachbau();
   let shell: Record<string, string> = { PATH: "/usr/bin:/bin", HOME: dir };
   let eingabe: string | (() => string) | null = null;
+  /** Antwort von GitHub auf releases/latest; null wie ohne Netz */
+  let release: unknown = { tag_name: "v10.0.0" };
+  const abfragen: string[] = [];
   async function lauf(...args: string[]) {
     const stdout: string[] = [];
     const stderr: string[] = [];
@@ -278,6 +352,10 @@ export function umgebung() {
       ausfuehren: docker.ausfuehren,
       shell,
       abrufen: async () => 200,
+      abrufenJson: async (url) => {
+        abfragen.push(url);
+        return release;
+      },
       schlafen: async () => {},
       warten: 3,
       takt: 0,
@@ -296,6 +374,12 @@ export function umgebung() {
     basis,
     docker,
     lauf,
+    /** URLs, die das Werkzeug als JSON abgefragt hat (GitHub releases/latest) */
+    abfragen,
+    /** Antwort auf releases/latest; Vorgabe v10.0.0, neuer als 9.9.9 aus STATUS_JSON */
+    release: (antwort: unknown) => {
+      release = antwort;
+    },
     /** Was auf der Standardeingabe ankommt, oder was beim Lesen passiert */
     eingabe: (text: string | (() => string)) => {
       eingabe = text;

@@ -1,6 +1,7 @@
 import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { land } from "../../lib/land.ts";
 import { authMiddleware } from "../middleware.ts";
 import {
   cancelDeliveryNote,
@@ -12,6 +13,8 @@ import {
   deliveryNoteCount,
   deliveryNoteDraftSchema,
   deliveryNoteNumberNeedsCustomer,
+  deliveryNotePreview,
+  deliveryNotePreviewSchema,
   finalizeDeliveryNote,
   freeDeliveryNoteDraftSchema,
   getDeliveryNote,
@@ -19,10 +22,19 @@ import {
   listAllDeliveryNotes,
   updateDeliveryNoteDraft,
   updateFreeDeliveryNoteDraft,
+  withDraftVersion,
 } from "../modules/rechnungen/index.ts";
-import { activeUnitLabels, articleOptions, getContact, listArticles, listCustomerChoicesWithDelivery, listUnits } from "../modules/stammdaten/index.ts";
+import {
+  activeUnitLabels,
+  articleOptions,
+  getContact,
+  listArticles,
+  listTextBlocks,
+  listCustomerChoicesWithDelivery,
+  listUnits,
+} from "../modules/stammdaten/index.ts";
 import { today } from "../today.ts";
-import { detailId } from "./schemas.ts";
+import { detailId, draftVersionSchema } from "./schemas.ts";
 
 /** Lieferscheine zur Auftragsbestätigung (#2479) und frei ohne sie (#390) */
 
@@ -44,17 +56,28 @@ export const getDeliveryNoteDetail = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator(detailId)
   .handler(async ({ data }) => {
-    const note = await getDeliveryNote(data);
+    const { version, result: note } = await withDraftVersion("lieferschein", data, () => getDeliveryNote(data));
     if (!note) throw notFound();
     // Im Entwurf stehen die gespeicherten Lieferanschriften des Kunden zur Wahl (#913)
     const contactId = note.status !== "draft" ? null : note.confirmation ? (await getOrderConfirmation(note.confirmation.id))?.contactId : note.contactId;
     const contact = contactId ? await getContact(contactId) : null;
     return {
       ...note,
+      /** Stand des Entwurfs fürs Festschreiben (draft-version.ts) */
+      version: note.status === "draft" ? version : null,
       lieferanschriften: contact?.contact.lieferanschriften ?? [],
       // Auch für einen archivierten Kunden des freien Entwurfs, der in der Auswahl fehlt
-      customerLand: contact?.contact.land ?? "DE",
+      customerLand: contact?.contact.land ?? land.inland,
+      // Kunde des Entwurfs, auch zur Auftragsbestätigung: Seine Textbausteine stehen im Fußtext zuerst
+      customerContactId: contactId ?? null,
       freeChoices: note.status === "draft" && !note.confirmation ? await freeDraftChoices() : null,
+      // Bausteine für den Fußtext des Entwurfs (Kopftext hat der Lieferschein nicht)
+      textBlocks:
+        note.status === "draft"
+          ? (await listTextBlocks())
+              .filter((block) => block.kind === "fuss")
+              .map(({ id, name, kind, text, contactId }) => ({ id, name, kind, text, contactId }))
+          : [],
     };
   });
 
@@ -86,10 +109,9 @@ export const newInvoiceDeliveryNote = createServerFn({ method: "POST" })
 
 export const saveFreeDeliveryNote = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ id: z.uuid(), draft: freeDeliveryNoteDraftSchema }))
+  .validator(z.object({ id: z.uuid(), draft: freeDeliveryNoteDraftSchema, basis: draftVersionSchema.optional() }))
   .handler(async ({ data, context }) => {
-    await updateFreeDeliveryNoteDraft(context.user.id, data.id, data.draft);
-    return { ok: true };
+    return updateFreeDeliveryNoteDraft(context.user.id, data.id, data.draft, data.basis);
   });
 
 export const newDeliveryNote = createServerFn({ method: "POST" })
@@ -99,10 +121,10 @@ export const newDeliveryNote = createServerFn({ method: "POST" })
 
 export const saveDeliveryNote = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ id: z.uuid(), draft: deliveryNoteDraftSchema }))
+  // basis: nur beim Speichern direkt vor dem Festschreiben (draft-version.ts)
+  .validator(z.object({ id: z.uuid(), draft: deliveryNoteDraftSchema, basis: draftVersionSchema.optional() }))
   .handler(async ({ data, context }) => {
-    await updateDeliveryNoteDraft(context.user.id, data.id, data.draft);
-    return { ok: true };
+    return updateDeliveryNoteDraft(context.user.id, data.id, data.draft, data.basis);
   });
 
 export const removeDeliveryNote = createServerFn({ method: "POST" })
@@ -113,10 +135,17 @@ export const removeDeliveryNote = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** Blatt aus dem ungespeicherten Entwurf für die Vorschau neben dem Formular (#3119) */
+export const renderDeliveryNotePreview = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(deliveryNotePreviewSchema)
+  .handler(({ data }) => deliveryNotePreview(data));
+
+/** Festschreiben des Stands, den das Speichern davor zurückgegeben hat (draft-version.ts) */
 export const finalizeDeliveryNoteDraft = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.uuid())
-  .handler(({ data, context }) => finalizeDeliveryNote(context.user.id, data));
+  .validator(z.object({ id: z.uuid(), version: draftVersionSchema }))
+  .handler(({ data, context }) => finalizeDeliveryNote(context.user.id, data.id, data.version));
 
 /** Storno eines festgeschriebenen Lieferscheins (#2711) */
 export const cancelDeliveryNoteFn = createServerFn({ method: "POST" })

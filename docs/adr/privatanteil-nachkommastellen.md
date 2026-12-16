@@ -36,3 +36,7 @@ description: >-
 - [§ 15 UStG](https://www.gesetze-im-internet.de/ustg_1980/__15.html)
 - [UStAE beim BMF](https://www.bundesfinanzministerium.de/Web/DE/Themen/Steuern/Steuerarten/Umsatzsteuer/Umsatzsteuer_Anwendungserlass/umsatzsteuer_anwendungserlass.html): 15.2c Abs. 2 und 8, 15.17 Abs. 3 und 3a
 - [#2623](https://github.com/Speicherstadt/haben/issues/2623), [#2723](https://github.com/Speicherstadt/haben/pull/2723)
+
+### Nachtrag: Übergang beendet (#1975, 13.12.2026)
+
+Das bisherige Formular ist entfallen. Die Spalte `private_share` am Beleg steht nur noch an festgeschriebenem Altbestand.

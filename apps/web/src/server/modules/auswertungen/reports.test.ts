@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "./test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 function dkbCsv(rows: string[][]) {
   const header = `"Girokonto";"DE12 1203 0000 1234 5678 90"\n""\n"Kontostand vom 01.10.2026:";"10.000,00 €"\n""\n`;
@@ -68,17 +69,21 @@ describe.skipIf(!testDatabaseUrl)("Auswertungen (Postgres)", () => {
     },
   ) {
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, marker]), filename: `beleg-${marker}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: fields.supplierName,
-      supplierUstId: "",
-      invoiceNumber: `B-${marker}`,
-      documentDate: fields.documentDate,
-      dueDate: fields.dueDate,
-      category: fields.category,
-      payment: fields.payment,
-      note: "",
-      amounts: [{ taxRate: 1900, net: fields.net, tax: fields.tax }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: fields.supplierName,
+        supplierUstId: "",
+        invoiceNumber: `B-${marker}`,
+        documentDate: fields.documentDate,
+        dueDate: fields.dueDate,
+        category: fields.category,
+        payment: fields.payment,
+        note: "",
+        amounts: [{ taxRate: 1900, net: fields.net, tax: fields.tax }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

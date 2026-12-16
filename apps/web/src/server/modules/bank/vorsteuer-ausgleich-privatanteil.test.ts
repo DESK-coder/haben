@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Gutschrift „erstattet bereits Bezahltes“ mit Privatanteil (#786): Beim Buchen steht nur der geschäftliche Teil der
@@ -51,19 +52,23 @@ describe.skipIf(!testDatabaseUrl)("Gutschrift „erstattet bereits Bezahltes“ 
     lauf++;
     const bytes = new Uint8Array([...JPEG, lauf % 251]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `beleg-${lauf}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Telefonica Germany GmbH",
-      supplierUstId: "",
-      invoiceNumber: `G-${lauf}`,
-      documentDate: "2026-02-10",
-      dueDate: null,
-      category: "telefon",
-      payment: "bank",
-      note: "",
-      privateShare,
-      erstattetBezahltes: true,
-      amounts: [{ taxRate: 1900, net: -10_000, tax: -1_900 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Telefonica Germany GmbH",
+        supplierUstId: "",
+        invoiceNumber: `G-${lauf}`,
+        documentDate: "2026-02-10",
+        dueDate: null,
+        category: "telefon",
+        payment: "bank",
+        note: "",
+        privateShare,
+        erstattetBezahltes: true,
+        amounts: [{ taxRate: 1900, net: -10_000, tax: -1_900 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

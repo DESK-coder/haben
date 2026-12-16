@@ -3,11 +3,12 @@ import { db } from "../../db/index.ts";
 import { kleinunternehmerForMonth } from "../stammdaten/index.ts";
 
 /**
- * EÜR 2025, Zeile 13: nicht steuerbare Umsätze und Abzüge nach § 19 Abs. 2 nur nachrichtlich.
+ * EÜR 2025 und 2026, Zeile 13: nicht steuerbare Umsätze und Abzüge nach § 19 Abs. 2 nur nachrichtlich.
  * https://www.elster.de/eportal/helpGlobal?themaGlobal=help_euer_ufa_77_2025
- * Dieselben belegten Zahlungsbeträge wie für den Gesamtumsatz; keine Einlagen, Darlehen, Privatnutzung oder ungeklärten Beträge.
+ * Zu den importierten EU-Umsätzen mit ausgewiesener Steuer aus Zeile 12 kommen die belegten Zahlungen aus den Nebenbüchern.
+ * Im Gesamtumsatz sind die Journalimporte ungeklärt, sie zählen dort nicht als ausgeschlossene Umsätze.
  */
-export async function kleinunternehmerAbzuege(year: number): Promise<number | undefined> {
+export async function kleinunternehmerAbzuege(year: number, ausImporten = 0): Promise<number | undefined> {
   const ku = await Promise.all(Array.from({ length: 12 }, (_, i) => kleinunternehmerForMonth(year, i + 1)));
   if (!ku.some(Boolean)) return undefined;
   // Für Altjahre nur belegte nicht steuerbare Zahlungen aus den Nebenbüchern übernehmen.
@@ -17,7 +18,7 @@ export async function kleinunternehmerAbzuege(year: number): Promise<number | un
     year < 2025
       ? (await nativeTurnoverItems(year, db)).filter((item) => item.classification?.kind === "not_turnover" && item.nonTaxableIncome)
       : (await gesamtumsatzForYear(year)).items.filter((item) => item.decision === "excluded");
-  let summe = 0;
+  let summe = ausImporten;
   for (const item of items) {
     if (!item.occurredOn?.startsWith(`${year}-`) || !ku[Number(item.occurredOn.slice(5, 7)) - 1]) continue;
     if (item.net === null || item.basisSource === "unknown") continue;

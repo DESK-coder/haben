@@ -5,21 +5,29 @@ import { parseArgs } from "node:util";
  *
  *   haben status          Version, ERiC, letzte Sicherung und Speicher
  *   haben status --json   dasselbe als JSON mit dem Zeichen der Firma, für deploy/instanzen/haben-instanzen.ts
- *   haben kennzeichen     das Logo, das die Firma als Zeichen gewählt hat, als Bytes nach stdout (#1036)
+ *   haben kennzeichen     das Logo der Firma als Bytes nach stdout (#1036)
+ *   haben dateien-aufraeumen    verwaiste Dateien anzeigen oder löschen (#2834)
  */
 const HILFE = `Aufruf: haben status [--json]
-        haben kennzeichen > logo.png`;
+        haben kennzeichen > logo.png
+        haben dateien-aufraeumen [--loeschen]`;
 
-function argumente(): { befehl: string | undefined; json: boolean; hilfe: boolean } | null {
+function argumente(): { befehl: string | undefined; json: boolean; loeschen: boolean; hilfe: boolean } | null {
   try {
     const { values, positionals } = parseArgs({
       args: process.argv.slice(2),
-      options: { json: { type: "boolean" }, help: { type: "boolean", short: "h" } },
+      options: { loeschen: { type: "boolean" }, json: { type: "boolean" }, help: { type: "boolean", short: "h" } },
       allowPositionals: true,
     });
     if (positionals.length > 1) return null;
-    if (positionals[0] === "kennzeichen" && values.json) return null;
-    return { befehl: positionals[0], json: values.json === true, hilfe: values.help === true || positionals[0] === "hilfe" };
+    if (values.json && positionals[0] !== "status") return null;
+    if (values.loeschen && positionals[0] !== "dateien-aufraeumen") return null;
+    return {
+      befehl: positionals[0],
+      json: values.json === true,
+      loeschen: values.loeschen === true,
+      hilfe: values.help === true || positionals[0] === "hilfe",
+    };
   } catch {
     return null;
   }
@@ -55,6 +63,16 @@ if (args?.hilfe) {
     process.exitCode = await kennzeichenAusgeben(process.stdout, (text) => console.error(text));
   } catch (error) {
     datenbankFehler("Das Logo konnte nicht gelesen werden", error);
+  } finally {
+    await closeDatabase();
+  }
+} else if (args?.befehl === "dateien-aufraeumen") {
+  const { closeDatabase } = await import("../../db/index.ts");
+  const { dateienAufraeumen } = await import("./dateien-aufraeumen.ts");
+  try {
+    process.exitCode = await dateienAufraeumen(args.loeschen);
+  } catch (error) {
+    datenbankFehler("Aufräumen abgebrochen. Prüfe den Zugriff auf den Dokumentenspeicher", error);
   } finally {
     await closeDatabase();
   }

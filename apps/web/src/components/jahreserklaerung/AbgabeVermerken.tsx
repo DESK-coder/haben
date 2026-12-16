@@ -3,6 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState, type FormEvent } from "react";
 import { formatDate } from "../../lib/format.ts";
+import { useHeute } from "../../lib/heute.ts";
 import { useAction } from "../../lib/use-action.ts";
 import { datumFehler, useSubmitCheck } from "../../lib/use-submit-check.ts";
 import { fileAnnualElsewhere } from "../../server/functions/annual.ts";
@@ -44,7 +45,6 @@ type VermerkArt = keyof typeof LABEL;
 export function AbgabeVermerken({
   art,
   year,
-  today,
   berechnet,
   vermerkt,
   abweichung,
@@ -53,7 +53,6 @@ export function AbgabeVermerken({
 }: {
   art: VermerkArt;
   year: number;
-  today: string;
   /** Betrag aus den Buchungen; dient als Vorschlag und zum Vergleich, bei Einkommen-, Körperschaft- und Gewerbesteuer ungenutzt */
   berechnet: number;
   vermerkt: JahresvermerkStand | null;
@@ -66,6 +65,7 @@ export function AbgabeVermerken({
   /** Warum sich gerade nichts vermerken lässt (Körperschaft- und Gewerbesteuer vor dem Abschluss), sonst leer */
   gesperrt?: string | null;
 }) {
+  const today = useHeute();
   const router = useRouter();
   const vermerken = useServerFn(fileAnnualElsewhere);
   const { busy, notice, run } = useAction();
@@ -221,14 +221,12 @@ export function AbgabeVermerken({
 export function VermerkAbschnitt({
   art,
   year,
-  today,
   berechnet,
   vermerkt,
   gesperrt,
 }: {
   art: VermerkArt;
   year: number;
-  today: string;
   berechnet: number;
   vermerkt: JahresvermerkStand | null;
   gesperrt?: string | null;
@@ -237,16 +235,7 @@ export function VermerkAbschnitt({
   // Hier statt in der Karte: Mit dem Vermerk verlässt sie den Abschnitt, entsteht neu und verlöre den Hinweis des Servers
   const [abweichung, setAbweichung] = useState<string | null>(null);
   const karte = (
-    <AbgabeVermerken
-      art={art}
-      year={year}
-      today={today}
-      berechnet={berechnet}
-      vermerkt={vermerkt}
-      abweichung={abweichung}
-      onAbweichung={setAbweichung}
-      gesperrt={gesperrt}
-    />
+    <AbgabeVermerken art={art} year={year} berechnet={berechnet} vermerkt={vermerkt} abweichung={abweichung} onAbweichung={setAbweichung} gesperrt={gesperrt} />
   );
   if (vermerkt) return karte;
   return (

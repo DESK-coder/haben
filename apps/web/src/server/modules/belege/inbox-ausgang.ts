@@ -28,9 +28,9 @@ async function ablegen(actor: string, file: { bytes: Uint8Array; filename: strin
   const sha256 = sha256Of(file.bytes);
   const known = await outgoingBySha256(sha256);
   if (known) return { row: known, duplicate: true };
-  await storeFile(file.bytes);
-  const [inserted] = await withActor(actor, (tx) =>
-    tx
+  const [inserted] = await withActor(actor, async (tx) => {
+    await storeFile(file.bytes, tx);
+    return tx
       .insert(schema.inboxOutgoing)
       .values({
         sha256,
@@ -42,8 +42,8 @@ async function ablegen(actor: string, file: { bytes: Uint8Array; filename: strin
         subject: quelle.subject.slice(0, 500),
       })
       .onConflictDoNothing({ target: schema.inboxOutgoing.sha256 })
-      .returning(),
-  );
+      .returning();
+  });
   if (inserted) return { row: inserted, duplicate: false };
   return { row: (await outgoingBySha256(sha256))!, duplicate: true };
 }

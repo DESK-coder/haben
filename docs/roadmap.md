@@ -29,9 +29,6 @@ Kapitel der Doku und in den [Releases](https://github.com/Speicherstadt/haben/re
 - **Ist-Kosten je Kostenstelle über die REST-API**, damit Projektwerkzeuge gebuchte Kosten mit ihrer Planung
   vergleichen können: Vorschlag und Abnahmefall in [#1957](https://github.com/Speicherstadt/haben/issues/1957),
   noch nicht verfügbar. Heute zeigt die [Kostenstellenauswertung](buchhaltung.md#kostenstellen) die Beträge.
-- **Lohn für Angestellte:** voll abrechnen oder beim Gesellschafter-Geschäftsführer und Minijobs bleiben
-  ([#1205](https://github.com/Speicherstadt/haben/issues/1205)); die übrigen offenen Punkte stehen im
-  [Plan zum Lohn](lohn-plan.md#offen).
 
 ## Bewusst nicht
 
@@ -57,13 +54,15 @@ Kapitel der Doku und in den [Releases](https://github.com/Speicherstadt/haben/re
 | Storno, Korrektur und ELSTER über die API | Über die API schreibt nur ein eigenes Recht bereits bezahlte Entwürfe einer Quelle fest ([#1918](https://github.com/Speicherstadt/haben/issues/1918)); was eine Rechnung zurücknimmt oder ans Finanzamt geht, bleibt ein Klick in Haben ([#96](https://github.com/Speicherstadt/haben/issues/96), [#104](https://github.com/Speicherstadt/haben/issues/104)) |
 | Frei vergebene Rechnungsnummer je Entwurf | Nummern vergibt Haben beim Festschreiben aus dem Nummernkreis; eine Nummer von Hand müsste Eindeutigkeit und Zähler selbst absichern ([#328](https://github.com/Speicherstadt/haben/issues/328)) |
 | Bankumsatz frei auf jedes Konto mit Steuerschlüssel buchen | Voranmeldung, EÜR und E-Bilanz hängen an den Kategorien; im Bankabgleich wird [direkt auf eine Kategorie gebucht](bank.md#auf-eine-kategorie-buchen), auch auf ein [eigenes Aufwandskonto](buchhaltung.md#eigene-konten) mit geerbter Zuordnung. Was ohne Bankumsatz gebucht werden muss, etwa eine Sachentnahme, geht als [freie Buchung mit Steuerschlüssel](buchhaltung.md#manuelle-und-freie-buchungen) ([#324](https://github.com/Speicherstadt/haben/issues/324), [#502](https://github.com/Speicherstadt/haben/issues/502)) |
-| Personenkonten im Journal | Offene Posten führt Haben je Rechnung und Beleg; Personenkonten braucht die Steuerberatung im DATEV-Export, dort setzt Haben sie ein ([Personenkonten](exporte.md#personenkonten)) ([#327](https://github.com/Speicherstadt/haben/issues/327)) |
+| Bankumsatz ignorieren | Jeder Umsatz auf einem Geschäftskonto ist ein Geschäftsvorfall und wird gebucht ([§ 146 Abs. 1 AO](https://www.gesetze-im-internet.de/ao_1977/__146.html)), sonst weicht der Bankbestand ab. Für private Umsätze, Hin- und Rückbuchungen, Dubletten und Konten einer anderen Firma gibt es eigene Wege im [Bankabgleich](bank.md) ([#3238](https://github.com/Speicherstadt/haben/issues/3238)) |
+| Personenkonten im Journal | Offene Posten führt Haben je Rechnung und Beleg; Personenkonten braucht die Steuerberatung im DATEV-Export, dort setzt Haben sie ein ([Personenkonten](exporte.md#personenkonten)) ([#327](https://github.com/Speicherstadt/haben/issues/327)). Aus einem [Belegimport](belegimport.md#zahlungen-journal-und-eür) übernommene zählen wie die Sammelkonten ([#2777](https://github.com/Speicherstadt/haben/issues/2777)) |
 | Texterkennung (OCR) vor dem Modell | Für Scans und Fotos liest ein Vision-Modell besser als OCR mit Textmodell; eine OCR-Engine wäre eine weitere Abhängigkeit im Container ([#128](https://github.com/Speicherstadt/haben/issues/128), [#329](https://github.com/Speicherstadt/haben/issues/329)) |
 | Getrennte Verzeichnisse für Kunden und Lieferanten | Eine Firma ist oft beides und stünde sonst doppelt drin; ein Kontakt hat die Rollen Kunde und Lieferant ([#224](https://github.com/Speicherstadt/haben/issues/224)) |
 | Zweite Farbe auf Rechnungen | Text und Beträge in der Akzentfarbe lesen sich schlecht; die Grautöne leiten sich aus der Akzentfarbe ab ([#222](https://github.com/Speicherstadt/haben/issues/222)) |
 | Bankkonto vor dem Anlegen benennen, IBAN auf Rechnungen aus dem Zweck | Benennen vor dem Anlegen würde den Ablauf mit Enable Banking unterbrechen, und der Zweck eines Kontos setzt nicht die IBAN auf Rechnungen ([#105](https://github.com/Speicherstadt/haben/issues/105)). |
 | Fremdwährungsrechnung mit deutscher Umsatzsteuer bei Ist-Versteuerung | Gesperrt statt nachgebildet: Sonst änderte sich die Steuer einer festgeschriebenen Rechnung mit dem Kurs bei der Zahlung ([#109](https://github.com/Speicherstadt/haben/issues/109)) |
 | Eigene Anbindung einzelner Dokumentenarchive (etwa Paperless-ngx oder Belegt), Beleg nur als Link | Haben bleibt lose gekoppelt und offen für jedes Archiv: Alle schicken Belege über dieselbe [API](api.md#belege), keines bekommt Sonderlogik in Haben; festgeschriebene Rechnungen gibt Haben ebenso allgemein an eine Adresse weiter ([Dokumentenarchiv](dokumentenarchiv.md)). Das Original gehört nach Haben (§ 147 AO); ein Link auf ein fremdes Archiv sichert weder Unveränderbarkeit noch Aufbewahrung ([#631](https://github.com/Speicherstadt/haben/issues/631)) |
+| Sozialversicherungspflichtig Beschäftigte selbst abrechnen | Ein Lohnbüro oder ein systemgeprüftes Programm übernimmt die Abrechnung ([#1205](https://github.com/Speicherstadt/haben/issues/1205), [#2833](https://github.com/Speicherstadt/haben/issues/2833)). Das Buchen externer Abrechnungen ist [geplant](https://github.com/Speicherstadt/haben/issues/2159). |
 | Andere Datenbank oder Aufteilung in Dienste | Unveränderbarkeit nach GoBD hängt an Triggern in PostgreSQL; ohne sie hinge sie nur an Berechtigungen und App-Code ([#63](https://github.com/Speicherstadt/haben/issues/63)) |
 | Eigener `dev`-Branch | Trunk-based auf `main`, Release Candidates als Tags mit `:next` ([#92](https://github.com/Speicherstadt/haben/issues/92)) |
 | Paket `packages/contracts` | Server-Funktionen mit Zod und die Schnittstellen der Module (`index.ts`) decken die Verträge ab ([#81](https://github.com/Speicherstadt/haben/issues/81)) |
@@ -72,7 +71,7 @@ Kapitel der Doku und in den [Releases](https://github.com/Speicherstadt/haben/re
 
 | Thema | Warum nicht | Was Haben stattdessen tut |
 | --- | --- | --- |
-| Meldungen an die Sozialversicherung, Beitragsnachweise, Erstattungsanträge | Nur aus systemgeprüften Programmen (§ 95b SGB IV, Prüfung durch die ITSG) | [Ausfüllliste](lohn.md#sv-meldeportal) zum Eintragen im SV-Meldeportal der ITSG |
+| Meldungen an die Sozialversicherung, Beitragsnachweise, Erstattungsanträge | Nur aus systemgeprüften Programmen (§ 95b SGB IV, Prüfung durch die ITSG) | [Ausfüllliste](lohn.md#sv-meldeportal) für Minijobs zum Eintragen im SV-Meldeportal der ITSG |
 | Datenübermittlung zur Betriebsprüfung der Rentenversicherung (euBP) | Nur aus systemgeprüften Programmen (§ 28p Abs. 6a SGB IV mit § 95b SGB IV) | Lohnbüro oder systemgeprüftes Entgeltprogramm; die Buchungen über den DATEV-Export |
 | Eigenes Geschäftskonto | Banklizenz | Abruf bestehender Konten über Enable Banking oder FinTS |
 | DATEV-Online-Schnittstellen | Kostenpflichtige Partnerschaft mit DATEV | DATEV-Export (Buchungsstapel) |

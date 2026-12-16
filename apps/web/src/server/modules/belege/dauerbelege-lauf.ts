@@ -12,6 +12,7 @@ import { db, schema, type Tx } from "../../db/index.ts";
 import { reportInternalError, userMessage } from "../../errors.ts";
 import { allocateIn } from "../bank/index.ts";
 import { gbrPartnerNumberSchema } from "../stammdaten/index.ts";
+import { betraegeJeSatz } from "./belegbetraege.ts";
 import { DauerbelegError, type Dauerbeleg } from "./dauerbelege.ts";
 import { bookDocumentIn } from "./documents.ts";
 import { schreibePositionen } from "./positionen.ts";
@@ -73,13 +74,10 @@ async function insertBeleg(tx: Tx, vorlage: Dauerbeleg, termin: string): Promise
     .returning({ id: schema.documents.id });
   if (!created) return false;
   const rows = vorlage.amounts.filter((a) => a.net !== 0 || a.tax !== 0);
-  // `document_amounts` trägt die Summe je Satz (eindeutiger Index); die Positionen teilen sie auf (#1975)
-  const jeSatz = new Map<number, { taxRate: number; net: number; tax: number }>();
-  for (const a of rows) {
-    const seen = jeSatz.get(a.taxRate);
-    jeSatz.set(a.taxRate, seen ? { ...seen, net: seen.net + a.net, tax: seen.tax + a.tax } : { taxRate: a.taxRate, net: a.net, tax: a.tax });
-  }
-  if (jeSatz.size > 0) await tx.insert(schema.documentAmounts).values([...jeSatz.values()].map((a) => ({ documentId: created.id, ...a })));
+  // `document_amounts` trägt die Summe je Satz (eindeutiger Index); die Positionen teilen sie auf (#1975). Mit Fläche
+  // steht je Position eine Entnahme daneben, beide mit demselben Satz (#3080)
+  const jeSatz = betraegeJeSatz(rows);
+  if (jeSatz.length > 0) await tx.insert(schema.documentAmounts).values(jeSatz.map((a) => ({ documentId: created.id, ...a })));
   // Die Vorlage trägt ihre Positionen selbst, auch den Privatanteil als Entnahme (#1975); Platzhalter je Termin (#2855)
   const positionen = dauerbelegPositionen(vorlage);
   await schreibePositionen(

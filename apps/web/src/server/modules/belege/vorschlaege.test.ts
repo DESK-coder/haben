@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { alsBeleg, mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Vorschläge für Belege aus allen früheren Belegen desselben Lieferanten (#295), mit Postgres: Kategorie (auch aus
@@ -39,7 +40,6 @@ const jpeg = () => {
 
 describe.skipIf(!testDatabaseUrl)("Vorschläge für Belege aus früheren Belegen (Postgres)", () => {
   let documents: typeof import("./documents.ts");
-  let eingabe: typeof import("./beleg-eingabe.ts");
   let vorschlaege: typeof import("./vorschlaege.ts");
   let sql: postgres.Sql;
   const actor = "test-user";
@@ -47,7 +47,6 @@ describe.skipIf(!testDatabaseUrl)("Vorschläge für Belege aus früheren Belegen
   beforeAll(async () => {
     sql = await setupTestDb();
     documents = await import("./documents.ts");
-    eingabe = await import("./beleg-eingabe.ts");
     vorschlaege = await import("./vorschlaege.ts");
   }, 30_000);
 
@@ -75,19 +74,23 @@ describe.skipIf(!testDatabaseUrl)("Vorschläge für Belege aus früheren Belegen
 
   async function gebucht(beleg: Beleg = {}) {
     const { id } = await documents.uploadDocument(actor, { bytes: jpeg(), filename: `v${fileSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: beleg.supplierName ?? "Kiosk am Markt",
-      supplierUstId: beleg.supplierUstId ?? "",
-      supplierContactId: beleg.supplierContactId ?? null,
-      invoiceNumber: `Q-${fileSeq}`,
-      documentDate: "2026-10-01",
-      dueDate: null,
-      category: beleg.category ?? "telefon",
-      payment: beleg.payment ?? "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 1_000, tax: 190 }],
-      ...(beleg.splits ? { splits: beleg.splits } : {}),
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: beleg.supplierName ?? "Kiosk am Markt",
+        supplierUstId: beleg.supplierUstId ?? "",
+        supplierContactId: beleg.supplierContactId ?? null,
+        invoiceNumber: `Q-${fileSeq}`,
+        documentDate: "2026-10-01",
+        dueDate: null,
+        category: beleg.category ?? "telefon",
+        payment: beleg.payment ?? "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 1_000, tax: 190 }],
+        ...(beleg.splits ? { positions: beleg.splits } : {}),
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }
@@ -177,7 +180,7 @@ describe.skipIf(!testDatabaseUrl)("Vorschläge für Belege aus früheren Belegen
       await gebucht({ category: "telefon", payment: "privat" });
       const { id } = await documents.uploadDocument(actor, { bytes: jpeg(), filename: "neu.jpg" });
       const geladen = (await documents.getDocument(id))!;
-      const neu = eingabe.formularansicht(geladen.document, geladen.positionen).document;
+      const neu = alsBeleg(geladen);
       // Die KI sagt „sonstiges“; die Belege des Lieferanten gehen vor, die Bezahlung ebenso
       expect(neu).toMatchObject({ category: "telefon", payment: "privat", status: "neu" });
       expect(await sql`select count(*)::int as n from journal_entries where source_id = ${id}`).toEqual([{ n: 0 }]);

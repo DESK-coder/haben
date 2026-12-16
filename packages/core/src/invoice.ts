@@ -44,6 +44,8 @@ export type InvoiceLineInput = z.infer<typeof invoiceLineInputSchema>;
  * wiederkehrende Rechnung und Artikel gleich, damit der Text auf jedem Weg zwischen ihnen hindurchpasst
  */
 export const LINE_DETAIL_MAX = 2000;
+/** Höchstlänge des Fußtexts eines Lieferscheins (deliveryNoteDraftSchema, freeDeliveryNoteDraftSchema, Formular) */
+export const DELIVERY_NOTE_FOOTER_MAX = 5000;
 
 /**
  * Höchstlänge der Artikelnummer (BT-155) in Position und Artikelkatalog gleich, damit die Nummer auf beiden Wegen

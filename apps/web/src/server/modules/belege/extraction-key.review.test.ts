@@ -24,7 +24,7 @@ describe.skipIf(!testDatabaseUrl)("Schlüssel der KI-Auslesung mit anderem HABEN
   });
 
   beforeEach(async () => {
-    await leeren(sql)`truncate extraction_key, audit_log`;
+    await leeren(sql)`truncate extraction_key, audit_log cascade`;
   });
 
   it("ein unlesbarer Schlüssel gilt als nicht hinterlegt, statt jede Abfrage scheitern zu lassen", async () => {

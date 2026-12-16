@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Ein Kontakt lässt sich nur dort zuordnen, wo seine Rolle passt: Kunden bei Rechnung, Angebot, wiederkehrender Rechnung
@@ -150,18 +151,22 @@ describe.skipIf(!testDatabaseUrl)("Rollen bei der Zuordnung von Kontakten (Postg
       meldung: /ist kein Lieferant/,
       speichern: async (contactId, id) => {
         const belegId = id ?? (await documents.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, 40 + zaehler]), filename: "beleg.jpg" })).id;
-        await documents.updateDocument(actor, belegId, {
-          supplierName: "Hetzner Online GmbH",
-          supplierUstId: "",
-          supplierContactId: contactId,
-          invoiceNumber: "R1",
-          documentDate: "2026-09-15",
-          dueDate: null,
-          category: "software",
-          payment: "bank",
-          note: id ? "geändert" : "",
-          amounts: [{ taxRate: 1900, net: 1_000, tax: 190 }],
-        });
+        await documents.updateDocument(
+          actor,
+          belegId,
+          mitKontierung({
+            supplierName: "Hetzner Online GmbH",
+            supplierUstId: "",
+            supplierContactId: contactId,
+            invoiceNumber: "R1",
+            documentDate: "2026-09-15",
+            dueDate: null,
+            category: "software",
+            payment: "bank",
+            note: id ? "geändert" : "",
+            amounts: [{ taxRate: 1900, net: 1_000, tax: 190 }],
+          }),
+        );
         return belegId;
       },
     },

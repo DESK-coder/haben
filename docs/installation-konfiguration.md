@@ -14,6 +14,7 @@ Neue Installationen verwenden die beiden Verbindungen aus den Vorlagen. [`create
 
 - Ohne `MIGRATION_DATABASE_URL` startet eine bestehende Installation weiter mit dem bisherigen Zugang; **Einstellungen › Prüfung und Betrieb** warnt vor dessen weitergehenden Rechten.
 - Mit Trennung startet die App nicht, wenn ihr Zugang zu viele Rechte hat (etwa Superuser, Rollenverwaltung, Eigentümerrechte) oder per Login-Vorgabe `session_replication_role=replica` die Trigger ausschaltet. Korrigiere dann die Rolle; Haben überschreibt sie nicht.
+- Mit `HABEN_MIGRATION=extern` migriert ein eigener Dienst `migrate` vor der App, und nur er bekommt die Eigentümerverbindung ([Secrets als Dateien](#secrets-als-dateien)). Die App migriert dann nicht, prüft beim Start aber dieselben Rechte und den Stand der Datenbank. So startet sie auch nach einem Neustart des Hosts, bei dem Docker nur die App wieder hochfährt, nicht `migrate`. Fehlt eine Migration, etwa nach einem neuen Image ohne Lauf von `migrate`, startet sie nicht.
 
 **Bestehende Installation umstellen:**
 
@@ -25,7 +26,7 @@ Neue Installationen verwenden die beiden Verbindungen aus den Vorlagen. [`create
 **Extern verwaltete Datenbank, etwa CloudNativePG:**
 
 - Der Operator stellt beide Anmeldungen für dieselbe Datenbank bereit, die nur Haben nutzt. Die Eigentümerrolle braucht weder Superuser noch `CREATEROLE`, muss aber Eigentümer der Haben-Objekte sein und Schema- und Datenbankrechte vergeben können; die App-Rolle ist nicht Mitglied in ihr.
-- Unsichere Rechte, die die App-Rolle direkt oder geerbt hat, entfernt der Operator vorher, auch Ausführungsrechte auf [Serverdateifunktionen wie `lo_import` und `lo_export`](https://www.postgresql.org/docs/18/lo-funcs.html), Schreibrechte auf `audit_log`, `audit_chain`, `seals`, `seal_formats`, `seal_documents` und `seal_contents` über `PUBLIC` oder eine andere Rolle und Ausführungsrechte auf Triggerfunktionen über eine andere Rolle. Die übrigen Tabellen-, Sequenz- und Funktionsrechte vergibt Haben nach jeder Migration selbst.
+- Unsichere Rechte, die die App-Rolle direkt oder geerbt hat, entfernt der Operator vorher, auch Ausführungsrechte auf [Serverdateifunktionen wie `lo_import` und `lo_export`](https://www.postgresql.org/docs/18/lo-funcs.html), Schreibrechte auf `audit_log`, `audit_chain`, `kleinunternehmer_changes`, `seals`, `seal_formats`, `seal_documents` und `seal_contents` über `PUBLIC` oder eine andere Rolle und Ausführungsrechte auf Triggerfunktionen über eine andere Rolle. Die übrigen Tabellen-, Sequenz- und Funktionsrechte vergibt Haben nach jeder Migration selbst.
 - Ein Eigentümer ohne `CREATEDB` reicht zum Migrieren, aber nicht für die eingebauten Restore-Werkzeuge, die Wegwerf-Datenbanken anlegen. Dafür einen berechtigten Zugang bereitstellen oder Sicherung und Wiederherstellung des Operators verwenden.
 - Ein Pooler wie PgBouncer muss im Sitzungsmodus laufen (`pool_mode = session`); im Transaktionsmodus scheitern Migration und Server.
 
@@ -37,6 +38,7 @@ Die App prüft ihre Variablen; ein Fehler steht im Log von `haben-app`.
 | --- | --- | --- | --- |
 | `DATABASE_URL` | ja | Echte PostgreSQL-Anmeldung der App; ohne zweite Adresse auch für Migrationen | `postgres://haben_app:…@haben-db:5432/haben` |
 | `MIGRATION_DATABASE_URL` | nein | Eigentümerverbindung nur für Migrationen und Rechtevergabe, siehe [Getrennte Datenbankrollen](#getrennte-datenbankrollen) | `postgres://haben:…@haben-db:5432/haben` |
+| `HABEN_MIGRATION` | nein | `extern`: Die App migriert beim Start nicht, das tut vorher ein eigener Dienst mit `haben-entrypoint migrate` ([Secrets als Dateien](#secrets-als-dateien)). Sie prüft nur ihre eigene Anmeldung und den Stand der Datenbank und startet nicht, wenn die Migration fehlt | `extern` |
 | `BETTER_AUTH_SECRET` | ja | Geheimnis für Sitzungen und Verschlüsselung der Authenticator-Schlüssel und Wiederherstellungscodes, mindestens 32 Zeichen | Ausgabe von `openssl rand -base64 32` |
 | `BETTER_AUTH_URL` | ja | Öffentliche Adresse, unter der Haben im Browser läuft. Bestimmt die Domain der Passkeys | `https://haben.example.de` |
 | `OIDC_ONLY` | nein | Betriebsart: `false` (Vorgabe) ausschließlich lokale Anmeldung, `true` ausschließlich SSO. Andere Werte verhindern den Start | `false` |
@@ -75,6 +77,7 @@ Die App prüft ihre Variablen; ein Fehler steht im Log von `haben-app`.
 | `LAYOUTS_MAX_MB` | nein | Speicher für eigene Belegvorlagen in MB, Quelltexte und freigegebene Pakete zusammen. Ohne Angabe unbegrenzt; eine einzelne Vorlage hat höchstens 256 KB | `50` |
 | `LAYOUTS_PACKAGES_URL` | nein | Andere Quelle für die Typst-Pakete eigener Belegvorlagen, etwa ein Spiegel ohne Zugang ins Internet; darunter je Paket `<name>-<version>.tar.gz`. Standard `https://packages.typst.org/preview` | `https://spiegel.example/typst/preview` |
 | `HABEN_SCHEDULER` | nein | `off` schaltet die stündlichen [Hintergrundjobs](installation-ueberwachung.md) ab, etwa für eine zweite Instanz auf derselben Datenbank; eine Instanz auf der Datenbank muss sie laufen lassen | `off` |
+| `FILE_CHECK_TIME` | nein | Frühester Start der täglichen [Vollprüfung des Dokumentenspeichers](installation-backup.md#dokumentenspeicher-prüfen-und-aufräumen) in Berliner Zeit. Erlaubt ist `HH:MM` von `00:00` bis `23:59`. Ohne Angabe gilt ein Abstand von 24 Stunden. | `02:00` |
 | `HABEN_LOG_LEVEL` | nein | Ab welcher Stufe der Server ins Log schreibt: `debug`, `info`, `warn` oder `error`. Standard `info`. Bei `debug` meldet jeder Hintergrundjob Start, Dauer und Ergebnis, auch einen Lauf ohne Ergebnis. IBANs, Bearer-Tokens und SQL-Parameter stehen auf keiner Stufe im Log | `debug` |
 | `HABEN_LOG_FORMAT` | nein | `text` (Standard): eine Meldung je Zeile, bei einem „Interner Fehler“ mit Fehler-ID und Stack darunter. `json`: ein Objekt je Zeile mit `time`, `level`, `component` und `msg`, lesbar für Loki, Graylog, journald und andere; `component` nennt etwa den Hintergrundjob wie in den [Metriken](installation-ueberwachung.md) | `json` |
 | `HABEN_METRICS_TOKEN` | nein | Bearer-Token für die [Metriken für Prometheus](installation-ueberwachung.md) unter `/api/metrics`, mindestens 32 Zeichen. Ohne ihn gibt es den Endpunkt nicht | `openssl rand -hex 32` |
@@ -82,8 +85,8 @@ Die App prüft ihre Variablen; ein Fehler steht im Log von `haben-app`.
 | `HABEN_EVATR` | nein | `off` schaltet die [Bestätigung ausländischer USt-IdNrn. beim BZSt](kontakte.md#ust-idnr-beim-bzst-bestätigen) ab, etwa für Instanzen ohne Internet. Sonst fragt der Server `api.evatr.vies.bzst.de` nur zu ausländischen USt-IdNrn. | `off` |
 | `HABEN_FIRMEN` | nein | Instanzen der eigenen Firmen für die Zeile „Firma wechseln“ in der Navigation: Name und Adresse je Firma, Format unter [Firma wechseln](installation-instanzen.md#firma-wechseln) | siehe dort |
 | `HABEN_FIRMENPORTAL_URL` | nein | Nur mit SSO: Adresse des Firmenportals, in das die Zeile „Zum Firmenportal“ führt, statt „Firma wechseln“ mit der Liste aus `HABEN_FIRMEN` (nicht beides), siehe [Firmenportal](installation-instanzen.md#firmenportal) | – |
-| `HABEN_BETREIBER_NAME` | nein | Nur für Instanzen, die du für andere betreibst: Name des Betreibers, höchstens 80 Zeichen. Haben zeigt unten in der Navigation und auf der Anmeldeseite „Betrieben von …“, siehe [Für andere betreiben](installation-instanzen.md#für-andere-betreiben). Ohne die Variable steht die Zeile nicht da | `Muster Hosting` |
-| `HABEN_BETREIBER_SUPPORT_URL`, `HABEN_BETREIBER_IMPRESSUM_URL`, `HABEN_BETREIBER_DATENSCHUTZ_URL` | nein | Links des Betreibers zu Support, Impressum und Datenschutzerklärung, neben dem Namen in Navigation und Anmeldeseite. Jede Adresse wirkt für sich und öffnet in einem neuen Tab. Nur `https://`-Adressen ohne Zugangsdaten; andere lassen Haben nicht starten. „Quellcode (AGPL)“ bleibt immer sichtbar. Die Vorlagen für Synology, TrueNAS und Unraid reichen sie nicht durch | `https://muster-hosting.example/impressum` |
+| `HABEN_BETREIBER_NAME` | nein | Nur für Instanzen, die du für andere betreibst: Name des Betreibers, höchstens 80 Zeichen. Haben zeigt unten in der Navigation und auf der Anmeldeseite „Betrieben von …“, siehe [Für andere betreiben](installation-instanzen.md#für-andere-betreiben). Ohne die Variable steht die Zeile nicht da. Mit ERiC über `ERIC_HOME` nennt auch der Hinweis unter Einstellungen › ELSTER den Betreiber | `Muster Hosting` |
+| `HABEN_BETREIBER_SUPPORT_URL`, `HABEN_BETREIBER_IMPRESSUM_URL`, `HABEN_BETREIBER_DATENSCHUTZ_URL` | nein | Links des Betreibers zu Support, Impressum und Datenschutzerklärung, neben dem Namen in Navigation und Anmeldeseite. Jede Adresse wirkt für sich und öffnet in einem neuen Tab; mit `ERIC_HOME` und Namen steht die Support-Adresse auch im ERiC-Hinweis unter Einstellungen › ELSTER. Nur `https://`-Adressen ohne Zugangsdaten; andere lassen Haben nicht starten. „Quellcode (AGPL)“ bleibt immer sichtbar. Die Vorlagen für Synology, TrueNAS und Unraid reichen sie nicht durch | `https://muster-hosting.example/impressum` |
 | `ENABLE_BANKING_APP_ID` | nein | Application ID der Enable-Banking-Anwendung. Schaltet zusammen mit dem Schlüssel den automatischen Kontoabruf ein. Einfacher: unter Einstellungen › Bank hochladen; das geht dann vor | `0b7c3f1e-…` |
 | `ENABLE_BANKING_KEY_FILE` | nein | Pfad zum privaten Schlüssel (PEM) der Anwendung. Bei Compose und Quadlets fest `/run/secrets/enablebanking.pem` | `/run/secrets/enablebanking.pem` |
 | `ENABLE_BANKING_KEY` | nein | Alternativ der Schlüssel selbst; Zeilenumbrüche als `\n` erlaubt | `-----BEGIN PRIVATE KEY-----\n…` |
@@ -100,6 +103,25 @@ Die App prüft ihre Variablen; ein Fehler steht im Log von `haben-app`.
 Bei Compose setzt `compose.yml` diese Variablen aus `.env` (`DATABASE_URL` und `MIGRATION_DATABASE_URL` wie eingetragen, ohne `DATABASE_URL` den bisherigen Zugang aus `DB_PASSWORD`; `BETTER_AUTH_URL` aus `DOMAIN`, `BETTER_AUTH_SECRET` aus `AUTH_SECRET`, `HABEN_ENCRYPTION_KEY` aus `ENCRYPTION_KEY`). Bei den Quadlets kommen die geheimen Werte aus Podman Secrets, der Rest aus `haben.env`; für den Datenbank-Container setzt das Quadlet `POSTGRES_USER=haben` und `POSTGRES_DB=haben`, das Passwort kommt aus dem Secret `haben-db-password`.
 
 In den App-Container reicht `compose.yml` nur die Variablen durch, die dort unter `app` › `environment` stehen. Alle anderen, etwa `HABEN_TRUSTED_PROXIES` oder `HABEN_LOG_FORMAT`, wirken in `.env` allein nicht; trag sie in der `compose.override.yml` beim Dienst `app` unter `environment` ein. Bei den Quadlets gelten alle Zeilen aus `haben.env`.
+
+### Secrets als Dateien
+
+Statt des Werts darf bei diesen Variablen der Pfad zu einer Datei stehen, mit `_FILE` am Namen, etwa `BETTER_AUTH_SECRET_FILE=/run/secrets/auth-secret` für ein Docker- oder Kubernetes-Secret: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `HABEN_ENCRYPTION_KEY`, `HABEN_SETUP_CODE`, `HABEN_METRICS_TOKEN`, `OIDC_CLIENT_SECRET`, `ANTHROPIC_API_KEY`, `EXTRACTION_API_KEY` und `EBAY_DELETION_TOKEN`.
+
+- Ein Zeilenumbruch am Ende der Datei zählt nicht mit.
+- Je Variable nur eine Quelle: Stehen Variable und Datei mit verschiedenen Werten da, ist die Datei leer oder nicht lesbar, startet Haben nicht und nennt die Variable, bei der Datei auch den Pfad.
+- `MIGRATION_DATABASE_URL_FILE` gilt nur in einem eigenen Dienst, der vor der App mit `haben-entrypoint migrate` die Migrationen anwendet und sich beendet. Im App-Container bliebe die Datei für den Server lesbar und höbe die [getrennten Datenbankrollen](#getrennte-datenbankrollen) auf, deshalb startet die App mit ihr nicht. Quadlets und Helm geben die Eigentümerverbindung weiter als Variable aus ihrem Secret-Speicher (`type=env` bzw. `existingSecret`).
+- Die Datenbank liest das Passwort des Eigentümers aus `POSTGRES_PASSWORD_FILE` ([postgres-Image](https://hub.docker.com/_/postgres), „Docker Secrets“), das Backup aus einer [Passwortdatei von libpq](https://www.postgresql.org/docs/current/libpq-pgpass.html) in `PGPASSFILE` mit der Zeile `*:*:*:haben:<Passwort>` und den Rechten 600.
+- Das Backup liest sein restic-Passwort aus `RESTIC_PASSWORD_FILE` ([restic](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html)).
+
+Für Compose steht ein vollständiges Beispiel in `compose.override.example.yml`, Abschnitt „Secrets als Dateien“. Es nimmt die Passwörter der Datenbank, beide Schlüssel und das Backup-Passwort aus `.env`; weitere Secrets aus der Liste oben kommen nach demselben Muster dazu. App und `migrate` lesen ihre Dateien als UID 1000 (`chown 1000` und `chmod 600`), Datenbank und Backup als root (`chmod 600` genügt).
+
+Eine bestehende Installation umstellen:
+
+1. Ein Backup anlegen (`docker compose exec backup backup.sh`).
+2. Die Werte aus `.env` in die Dateien übernehmen. In `db-password`, `pgpass` und `migration-database-url` gehört das bisherige `DB_PASSWORD`: Eine bestehende Datenbank behält ihr Passwort, `POSTGRES_PASSWORD_FILE` gilt nur beim ersten Start.
+3. Die Zeilen aus `.env` löschen. Stehen `DB_PASSWORD` und die Datei beide da, startet die Datenbank nicht.
+4. `docker compose up -d`.
 
 ## Datenablage
 

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 const ACCOUNT_IBAN = "DE89370400440532013000";
 /** IBAN in der E-Rechnung (BT-84 in cii-prefixes.xml) */
@@ -78,21 +79,25 @@ describe.skipIf(!testDatabaseUrl)("Abweichende IBAN der E-Rechnung am Beleg (Pos
   /** E-Rechnung mit IBAN DE0212…, gebucht, mit dem Kontakt als Lieferant */
   async function bookedEInvoice(contactId: string | null, bytes = einvoice()) {
     const { id } = await documents.uploadDocument(actor, { bytes, filename: "RE-2026-0815.xml" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Netzwerk Hosting GmbH",
-      supplierUstId: "DE987654328",
-      supplierContactId: contactId,
-      invoiceNumber: "RE-2026/0815",
-      documentDate: "2026-09-15",
-      dueDate: "2026-09-29",
-      category: "software",
-      payment: "bank",
-      note: "",
-      amounts: [
-        { taxRate: 1900, net: 15_432, tax: 2_932 },
-        { taxRate: 700, net: 2_990, tax: 209 },
-      ],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Netzwerk Hosting GmbH",
+        supplierUstId: "DE987654328",
+        supplierContactId: contactId,
+        invoiceNumber: "RE-2026/0815",
+        documentDate: "2026-09-15",
+        dueDate: "2026-09-29",
+        category: "software",
+        payment: "bank",
+        note: "",
+        amounts: [
+          { taxRate: 1900, net: 15_432, tax: 2_932 },
+          { taxRate: 700, net: 2_990, tax: 209 },
+        ],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

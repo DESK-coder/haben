@@ -155,7 +155,8 @@ async function assetsFile(year: number): Promise<ArchiveFile> {
       money(a.year?.disposal ?? 0),
       money(a.year?.closing ?? 0),
       a.disposalDate,
-      a.privateUse ? `${a.privateUse.rate / 100} %`.replace(".", ",") : "",
+      // Beim Fahrrad keine Entnahme (#530), der Satz für die Einkommensteuer ist 0 %
+      a.privateUse ? `${a.privateUse.vehicle === "fahrrad" ? 0 : a.privateUse.rate / 100} %`.replace(".", ",") : "",
       a.privateUse ? money(a.privateUse.listPrice) : "",
       a.privateUseYear ? money(a.privateUseYear.withdrawal) : "",
       a.privateUseYear ? money(a.privateUseYear.vat) : "",

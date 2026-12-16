@@ -1,6 +1,7 @@
 import { gespeicherterAnteil } from "@haben/core";
 import { z } from "zod";
 import {
+  abrechnungPrivatteil,
   belegKategorie,
   bookingIssues,
   countDocuments,
@@ -67,7 +68,8 @@ export async function beleg({ id }: { id: string }, link: Link, today: string) {
   if (!loaded) throw new McpError("Beleg nicht gefunden.");
   const { document: d, amounts, positionen } = loaded;
   const [{ cancellation, reentryId }, company, eigeneKonten] = await Promise.all([documentCancellation(id), loadCompany(), loadOwnAccountNumbers()]);
-  const privat = privatteil(d, positionen);
+  const abrechnung = d.abrechnung ? abrechnungPrivatteil(amounts, positionen) : null;
+  const privat = abrechnung ? (abrechnung.verschieden ? 0 : abrechnung.privatteil) : privatteil(d, positionen);
   // Ohne Kurs stehen die Euro-Beträge eines Belegs in fremder Währung noch nicht fest (sie sind dann 0); nur die in seiner Währung
   const inEuro = amounts.length > 0 && (d.currency === "EUR" || d.exchangeRate !== null);
   const fremd = d.currency !== "EUR";

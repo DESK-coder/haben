@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Migration 0352 (#1975, docs/adr/belege-positionen.md): Offene Belege aus der Zeit vor den Positionen, mit Kategorie,
@@ -172,20 +173,24 @@ describe.skipIf(!testDatabaseUrl)("Migration 0352: offene Belege werden Position
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, fileSeq % 256, Math.floor(fileSeq / 256), 40]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `alt-${fileSeq}.jpg` });
     const ownAccountId = fall.eigenesKonto ? eigenesKonto : null;
-    await documents.updateDocument(actor, id, {
-      supplierName: "Lieferant GmbH",
-      supplierUstId: "",
-      invoiceNumber: `L-${fileSeq}`,
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: fall.category,
-      ownAccountId,
-      payment: "bank",
-      note: "",
-      privateShare: 0,
-      amounts: fall.amounts,
-      ...fall.extra,
-    } as never);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Lieferant GmbH",
+        supplierUstId: "",
+        invoiceNumber: `L-${fileSeq}`,
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: fall.category,
+        ownAccountId,
+        payment: "bank",
+        note: "",
+        privateShare: 0,
+        amounts: fall.amounts,
+        ...fall.extra,
+      } as never),
+    );
     // Zurück in die Form der bisherigen Version: die Kontierung am Beleg, ohne Positionen
     await sql`delete from document_splits where document_id = ${id}`;
     await sql`update documents set category = ${fall.category}, own_account_id = ${ownAccountId}, private_share = ${fall.privateShare ?? 0} where id = ${id}`;

@@ -20,8 +20,8 @@ RUN set -eux; \
     for v in $(seq "$UPGRADE_FROM" "$PG_MAJOR"); do test -x "/usr/lib/postgresql/$v/bin/pg_dump"; done
 COPY ablegen einspielen pruefen melden /opt/haben-backup/
 # Datenbank wie in compose.yml (Dienst db); die Quadlets setzen PGHOST=haben-db. Das Passwort kommt als
-# PGPASSWORD, das restic-Passwort als RESTIC_PASSWORD oder RESTIC_PASSWORD_FILE. Ohne eigenes RESTIC_REPOSITORY
-# liegt das Backup im Volume unter /backups. Host, Tag und Zustandsverzeichnis wie vor dem gemeinsamen Image, damit
+# PGPASSWORD oder über PGPASSFILE, das restic-Passwort als RESTIC_PASSWORD oder RESTIC_PASSWORD_FILE. Ohne eigenes
+# RESTIC_REPOSITORY liegt das Backup im Volume unter /backups. Host, Tag und Zustandsverzeichnis wie vor dem gemeinsamen Image, damit
 # ältere Snapshots in derselben Aufbewahrung bleiben und rclone.conf am selben Ort liegt.
 # 11 Jahresstände decken die längste Aufbewahrungsfrist ab, 10 Jahre für Bücher und Aufzeichnungen (§ 147 Abs. 3 AO).
 ENV PGHOST=db \

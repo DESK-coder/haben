@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Verweis eines Privatanteils auf seine Ausgangsposition (#1975, document_splits.parent_id) auf den Wegen, die
@@ -79,7 +80,7 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil mit Verweis beim Neuschreiben (P
       bytes: datei(),
       filename: `review-${fileSeq}.jpg`,
     });
-    await documents.updateDocument(actor, id, eingabe(fall));
+    await documents.updateDocument(actor, id, mitKontierung(eingabe(fall)));
     return id;
   }
 
@@ -109,10 +110,12 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil mit Verweis beim Neuschreiben (P
       await documents.updateDocument(
         actor,
         id,
-        eingabe({
-          positions: positionen,
-          note: "zweimal",
-        } as Partial<Eingabe>),
+        mitKontierung(
+          eingabe({
+            positions: positionen,
+            note: "zweimal",
+          } as Partial<Eingabe>),
+        ),
       );
       expect(await geladen(id)).toEqual(erwartet);
       await documents.deleteDocument(actor, id);

@@ -35,7 +35,8 @@ const EUER_SUMMEN = {
   gewinn: { field: "gewinn", text: "Steuerpflichtiger Gewinn / Verlust" },
 } as const satisfies Record<string, ErklaerteZeile>;
 
-type UstBetrag = Exclude<keyof UstErklaerungFigures, "kz48Zeile47Nummern" | "kz43Nr2bis7Vorschrift">;
+/** Beträge der Erklärung; Texte und die Berichtigung nach § 15a (eigener Block, #3144) haben hier keine Zeile */
+type UstBetrag = Exclude<keyof UstErklaerungFigures, "kz48Zeile47Nummern" | "kz48Zeile49Vorschrift" | "kz43Nr2bis7Vorschrift" | "ber15a">;
 
 /**
  * Zeilentexte der Umsatzsteuererklärung. Der Typ bindet die Liste an `UstErklaerungFigures`: eine fehlende oder
@@ -61,8 +62,9 @@ const UST_FELDER: Record<UstBetrag | "abschluss", string> = {
   tax89: "Steuer aus innergemeinschaftlichen Erwerben zu 19 % (Kz 89)",
   kz93: "Innergemeinschaftliche Erwerbe zu 7 %, Bemessung (Kz 93)",
   tax93: "Steuer aus innergemeinschaftlichen Erwerben zu 7 % (Kz 93)",
-  kz48Zeile46: "Steuerfreie Umsätze ohne Vorsteuerabzug, Zeile 46: Vermietung (§ 4 Nr. 12 UStG)",
-  kz48Zeile47: "Steuerfreie Umsätze ohne Vorsteuerabzug, Zeile 47: übrige (§ 4 UStG)",
+  kz48Zeile46: "Steuerfreie Umsätze ohne Vorsteuerabzug, Vermietung (§ 4 Nr. 12 UStG, Kz 286)",
+  kz48Zeile47: "Steuerfreie Umsätze ohne Vorsteuerabzug, übrige außerhalb des Gesamtumsatzes (Kz 287)",
+  kz48Zeile49: "Steuerfreie Umsätze ohne Vorsteuerabzug, zum Gesamtumsatz gehörend (Kz 240)",
   vorsteuer: "Abziehbare Vorsteuer aus Rechnungen (Kz 66)",
   kz61: "Vorsteuer aus innergemeinschaftlichem Erwerb (Kz 61)",
   kz62: "Entstandene Einfuhrumsatzsteuer (Kz 62)",
@@ -94,6 +96,7 @@ const UST_REIHENFOLGE = [
   "tax93",
   "kz48Zeile46",
   "kz48Zeile47",
+  "kz48Zeile49",
   "vorsteuer",
   "kz61",
   "kz62",

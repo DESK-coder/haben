@@ -36,15 +36,19 @@ export const formatVorsteuerAnteil = (value: number | null | undefined): string 
         .replace(/,00$/, "")
         .replace(/(,\d)0$/, "$1");
 
-type Beleg = Pick<Props, "value" | "company" | "booked" | "storedDeduction" | "saetzeOhneAbzug">;
+type Beleg = Props["beleg"];
+
+/** Ein gesperrtes Feld zeigt 0. Sein bisheriger Text zählt erst wieder, wenn der Satz einen Abzug erlaubt. */
+export const satzGesperrt = (beleg: Beleg, steuer: BasisPoints) => !beleg.booked && beleg.saetzeOhneAbzug?.includes(steuer) === true;
 
 /**
  * Abziehbarer Anteil eines Steuersatzes in Basispunkten, wie ihn Vorschau und Beschriftung lesen. Wie beim Buchen
- * (wirksameVorsteuer in belegbuchung.ts): ungebucht 0 für einen Satz mit nicht abziehbaren Geschenken (§ 15 Abs. 1a UStG),
+ * (wirksameVorsteuer in belegbuchung.ts): ungebucht 0 bei Ausschluss nach § 15 Abs. 1 Satz 2 oder Abs. 1a UStG,
  * sonst der Anteil am Steuersatz, am Beleg oder die Vorgabe, als Kleinunternehmer 0; gebucht der gespeicherte Anteil.
  */
-export function zeilenAnteil({ value, company, booked, storedDeduction, saetzeOhneAbzug = [] }: Beleg, satz: string, taxRate?: BasisPoints): number {
-  if (!booked && taxRate !== undefined && saetzeOhneAbzug.includes(taxRate)) return 0;
+export function zeilenAnteil(beleg: Beleg, satz: string, taxRate?: BasisPoints): number {
+  if (taxRate !== undefined && satzGesperrt(beleg, taxRate)) return 0;
+  const { value, company, booked, storedDeduction } = beleg;
   const amBeleg = parseVorsteuerAnteil(value);
   const amSatz = parseVorsteuerAnteil(satz);
   return booked ? gespeicherterAnteil({ vorsteuerAnteil: amBeleg, vorsteuerAbzug: storedDeduction }, amSatz) : abziehbarerAnteil(company, amSatz ?? amBeleg);
@@ -77,18 +81,22 @@ interface VorsteuerRow {
 }
 
 interface Props {
-  value: string;
   rows: VorsteuerRow[];
-  company: { kleinunternehmer: boolean; ohneVorsteuerabzug: boolean };
-  booked: boolean;
-  storedDeduction: boolean;
-  /** Sätze mit nicht abziehbaren Geschenken (saetzeOhneVorsteuerabzug): ungebucht ohne Vorsteuerabzug, das Feld je Satz gesperrt */
-  saetzeOhneAbzug?: readonly BasisPoints[];
-  /**
-   * Der Prozentsatz steht am Beleg selbst (Altbestand aus der Zeit vor den Positionen, #1975), nicht abgeleitet aus seinen
-   * Positionen; gebucht ist er dann mit Netto und Steuer je für sich gerundet
-   */
-  prozentAmBeleg?: boolean;
+  beleg: {
+    value: string;
+    company: { kleinunternehmer: boolean; ohneVorsteuerabzug: boolean };
+    booked: boolean;
+    storedDeduction: boolean;
+    /** Sätze ohne Abzug im Entwurf. Bei gebuchten Belegen zählt der gespeicherte Anteil. */
+    saetzeOhneAbzug?: readonly BasisPoints[];
+    /** Davon die Sätze mit einem Gegenstand unter 10 % betrieblicher Nutzung */
+    unterGrenze?: readonly BasisPoints[];
+    /**
+     * Der Prozentsatz steht am Beleg selbst (Altbestand aus der Zeit vor den Positionen, #1975), nicht abgeleitet aus seinen
+     * Positionen; gebucht ist er dann mit Netto und Steuer je für sich gerundet
+     */
+    prozentAmBeleg?: boolean;
+  };
   /** Privatanteil in ganzen Prozent; null, wenn die Eingabe ungültig ist, dann ohne Vorschau */
   privateShare: Prozent | null;
   /** Die Zeilen sind schon ohne die Entnahmen gerechnet (Privatanteil als Position, #1975); die Vorschau sagt es dazu */
@@ -128,24 +136,12 @@ function AnteilField({
 }
 
 export function VorsteuerAnteil(props: Props) {
-  const {
-    value,
-    rows,
-    company,
-    booked,
-    privateShare,
-    asset,
-    onChange,
-    onRateChange,
-    importVat = false,
-    prozentAmBeleg = false,
-    pending = [],
-    ohneEntnahmen = false,
-    saetzeOhneAbzug = [],
-  } = props;
+  const { beleg, rows, privateShare, asset, onChange, importVat = false, pending = [], ohneEntnahmen = false } = props;
+  const { value, company, booked, prozentAmBeleg = false } = beleg;
   const blocked = !booked && company.kleinunternehmer;
-  const defaultShare = zeilenAnteil(props, "");
-  const valid = [value, ...rows.map((row) => row.vorsteuerAnteil)].every((text) => text.trim() === "" || parseVorsteuerAnteil(text) !== null);
+  const defaultShare = zeilenAnteil(beleg, "");
+  const offen = rows.filter((row) => !satzGesperrt(beleg, row.taxRate));
+  const valid = [value, ...offen.map((row) => row.vorsteuerAnteil)].every((text) => text.trim() === "" || parseVorsteuerAnteil(text) !== null);
   const preview = valid && rows.every((row) => row.net !== null && row.tax !== null) && privateShare !== null;
   const privat = privateShare ?? 0;
   const importVatReady =
@@ -166,7 +162,7 @@ export function VorsteuerAnteil(props: Props) {
               ? { net: betrieblicherAnteil(row.net ?? 0, privat), tax: betrieblicherAnteil(row.tax ?? 0, privat) }
               : bruttoAnteile({ net: row.net ?? 0, tax: row.tax ?? 0 }, privat).business;
           const tax = betrieb.tax;
-          const share = zeilenAnteil(props, row.vorsteuerAnteil, row.taxRate);
+          const share = zeilenAnteil(beleg, row.vorsteuerAnteil, row.taxRate);
           const deductible = abziehbareSteuer(tax, share);
           // Bis zur Bestätigung § 24 weder abziehbar noch Aufwand: Sie wird Vorsteuer, sobald der Haken gesetzt ist
           const withheld = pending.includes(row.taxRate) ? deductible : 0;
@@ -198,23 +194,9 @@ export function VorsteuerAnteil(props: Props) {
         <details open={rows.some((row) => row.vorsteuerAnteil !== "") || undefined}>
           <summary className="small">Abweichend je Steuersatz</summary>
           <div className="form-grid" style={{ marginTop: 12 }}>
-            {rows.map((row) => {
-              const geschenke = !booked && saetzeOhneAbzug.includes(row.taxRate);
-              return (
-                <AnteilField
-                  key={row.key}
-                  label={`Vorsteueranteil bei ${formatTaxRate(row.taxRate).replace("\u00a0", " ")} in %`}
-                  value={geschenke ? "0" : row.vorsteuerAnteil}
-                  disabled={booked || geschenke}
-                  onChange={(text) => onRateChange(row.key, text)}
-                  hint={
-                    geschenke
-                      ? "Nicht abziehbare Geschenke: ohne Vorsteuer (§ 15 Abs. 1a UStG)."
-                      : `Leer = Beleganteil (${formatVorsteuerAnteil(defaultShare)} %).`
-                  }
-                />
-              );
-            })}
+            {rows.map((row) => (
+              <SatzAnteil key={row.key} row={row} beleg={beleg} onRateChange={props.onRateChange} defaultShare={defaultShare} />
+            ))}
           </div>
         </details>
       )}
@@ -241,5 +223,21 @@ export function VorsteuerAnteil(props: Props) {
         </p>
       )}
     </div>
+  );
+}
+
+function SatzAnteil({ row, beleg, onRateChange, defaultShare }: Pick<Props, "beleg" | "onRateChange"> & { row: VorsteuerRow; defaultShare: number }) {
+  const gesperrt = satzGesperrt(beleg, row.taxRate);
+  const grund = beleg.unterGrenze?.includes(row.taxRate)
+    ? "Weniger als 10 % betriebliche Nutzung. Keine Vorsteuer (§ 15 Abs. 1 Satz 2 UStG)."
+    : "Nicht abziehbare Geschenke: ohne Vorsteuer (§ 15 Abs. 1a UStG).";
+  return (
+    <AnteilField
+      label={`Vorsteueranteil bei ${formatTaxRate(row.taxRate).replace("\u00a0", " ")} in %`}
+      value={gesperrt ? "0" : row.vorsteuerAnteil}
+      disabled={beleg.booked || gesperrt}
+      onChange={(text) => onRateChange(row.key, text)}
+      hint={gesperrt ? grund : `Leer = Beleganteil (${formatVorsteuerAnteil(defaultShare)} %).`}
+    />
   );
 }

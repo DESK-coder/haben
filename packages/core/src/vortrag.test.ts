@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { kontoart } from "./ledger.ts";
-import { carriesForward, carryForward } from "./vortrag.ts";
+import { carriesForward, carryForward, VORTRAG_ACCOUNTS } from "./vortrag.ts";
 
 describe("Saldenvortrag", () => {
   it.each([
@@ -38,6 +38,16 @@ describe("Saldenvortrag", () => {
       { account: aufwand, saldo: 100_000 },
     ]);
     expect(Object.fromEntries(loss)).toEqual({ [bank]: -100_000, [verlust]: 100_000 });
+  });
+
+  it.each(["SKR03", "SKR04"] as const)("%s: offene Posten auf Personenkonten tragen vor wie die Sammelkonten (#2777)", (kr) => {
+    for (const konto of ["10001", "20001", "40001", "70001", "80001"]) expect(carriesForward(kr, konto), konto).toBe(true);
+    const aufwand = kr === "SKR03" ? "4964" : "6837";
+    const vortrag = carryForward(kr, [
+      { account: "70001", saldo: -20_000 },
+      { account: aufwand, saldo: 20_000 },
+    ]);
+    expect(Object.fromEntries(vortrag)).toEqual({ "70001": -20_000, [VORTRAG_ACCOUNTS[kr].verlust]: 20_000 });
   });
 
   it("ohne Ergebnis kein Vortragskonto, Salden 0 fallen weg", () => {

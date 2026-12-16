@@ -18,6 +18,7 @@ import {
   lineAmount,
   befreiungFehlt,
 } from "@haben/core";
+import { land } from "../lib/land.ts";
 import { type Dispatch, type FormEvent, type ReactNode, type SetStateAction, useState } from "react";
 import { positionenFehler } from "../lib/editor-lines.ts";
 import { gueltigesZahlungsziel, type InvoiceFormat } from "../lib/invoice.ts";
@@ -221,12 +222,13 @@ function RecurringLinesCard(props: {
   const { v, set } = props;
   return (
     <LinesCard
-      lines={props.lines}
-      setLines={props.setLines}
-      parsed={props.parsed}
-      special={props.special}
-      priceMode={TAX_TREATMENTS[v.taxTreatment].showsVat ? v.priceMode : null}
-      setPriceMode={(priceMode) => set({ priceMode })}
+      duplizieren
+      positionen={{ lines: props.lines, setLines: props.setLines, parsed: props.parsed }}
+      preise={{
+        special: props.special,
+        priceMode: TAX_TREATMENTS[v.taxTreatment].showsVat ? v.priceMode : null,
+        setPriceMode: (priceMode) => set({ priceMode }),
+      }}
       units={props.units}
       error={props.error}
       texte={{
@@ -236,10 +238,10 @@ function RecurringLinesCard(props: {
         setNote: (note) => set({ note }),
         blocks: props.textBlocks,
         contactId: v.contactId || null,
+        platzhalterHinweis: "Platzhalter wie {monat} oder {jahr} setzt Haben in jede Rechnung ein, auch in Überschrift, Bezeichnung und Beschreibung.",
+        platzhalter: SERIE_PLATZHALTER,
+        platzhalterNamen: SERIE_NAMEN,
       }}
-      platzhalterHinweis="Platzhalter wie {monat} oder {jahr} setzt Haben in jede Rechnung ein, auch in Überschrift, Bezeichnung und Beschreibung."
-      platzhalter={SERIE_PLATZHALTER}
-      platzhalterNamen={SERIE_NAMEN}
       gegliedert={{ an: v.groupedNumbering, setAn: (groupedNumbering) => set({ groupedNumbering }) }}
       arbeitskosten={props.arbeitskosten}
       preisHinweis={PREIS_AUSBLENDEN_HINWEIS}
@@ -302,7 +304,7 @@ function recurringScheduleState(v: FormState, lines: LineState[], kleinunternehm
   const validDate = isRecurringCalendarDate(v.nextDate);
   const schedule = recurrence && validDate ? invoiceRecurrenceSchedule(v.nextDate, recurrence, v.servicePeriod) : null;
   const fehler: Record<string, string | null> = {
-    ...recurringErrors(v, lines, outgoingTaxIssues(v.taxTreatment, v.taxDetails, kleinunternehmer), taxNote),
+    ...recurringErrors(v, lines, outgoingTaxIssues(v.taxTreatment, v.taxDetails, kleinunternehmer, land.inland), taxNote),
     recurrence:
       recurrence === null
         ? "Abstand muss eine ganze Zahl ab 1 sein, die in den Kalender passt."

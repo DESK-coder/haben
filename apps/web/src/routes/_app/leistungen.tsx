@@ -1,4 +1,4 @@
-import { formatDuration, germanDay } from "@haben/core";
+import { formatDuration } from "@haben/core";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -10,6 +10,7 @@ import { Abrechnen } from "../../components/ServiceBillingOverview.tsx";
 import { AlleWaehlen, LeistungsFilter, LeistungsKopf, LeistungsSumme, LeistungsZeile, useAbrechnenAuswahl } from "../../components/ServiceEntryList.tsx";
 import { ServiceEntryForm, type ServiceEntryRow } from "../../components/ServiceEntryForm.tsx";
 import { errorMessage, formatDate } from "../../lib/format.ts";
+import { useHeute } from "../../lib/heute.ts";
 import type { Notice } from "../../lib/use-action.ts";
 import { useBereichAktiv } from "../../lib/use-bereich.ts";
 import { getServiceEntries, removeServiceEntry } from "../../server/functions/leistungen.ts";
@@ -49,6 +50,7 @@ export const Route = createFileRoute("/_app/leistungen")({
 
 function ServiceEntriesPage() {
   const { entries, customers } = Route.useLoaderData();
+  const heute = useHeute();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const [editing, setEditing] = useState<ServiceEntryRow | null>(null);
@@ -111,7 +113,7 @@ function ServiceEntriesPage() {
             key={editing?.id ?? "neu"}
             entry={editing}
             customers={customers}
-            today={germanDay(new Date())}
+            today={heute}
             defaultContactId={search.kunde}
             onDone={(n) => {
               setEditing(null);

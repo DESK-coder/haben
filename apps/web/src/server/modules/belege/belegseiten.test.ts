@@ -86,7 +86,7 @@ describe.skipIf(!testDatabaseUrl)("Seiten eines Belegs aus der Ablage (Postgres,
     }
   }, 30_000);
 
-  it("liefert Archivseiten nur dem Inhaber und trennt ihre Datei-IDs von der Ablage (#2597)", async () => {
+  it("liefert Archivseiten, ihren Text und die Suche nur dem Inhaber und trennt ihre Datei-IDs von der Ablage (#2597)", async () => {
     const { storeFile } = await import("../../storage.ts");
     const { Route } = await import("../../../routes/api/belegseite/$id.$nr.ts");
     const { pruefeZugriff } = await import("../../rollen.ts");
@@ -129,10 +129,14 @@ describe.skipIf(!testDatabaseUrl)("Seiten eines Belegs aus der Ablage (Postgres,
       const text = await belege.belegSeitentext(actor, id, 1, alsInhaber);
       assert(text && text !== "ausgelastet");
       expect(text.lines[0]?.words.map((wort) => wort.text)).toEqual(["Archivdatei", "2597"]);
+      const treffer = await belege.belegSuche(actor, id, "Archivdatei", alsInhaber);
+      assert(treffer && treffer !== "ausgelastet");
+      expect(treffer.hits.map((hit) => hit.page)).toEqual([1]);
 
       // Auch bei warmer Vorschau entscheidet die Rolle vor dem Zugriff auf die Prüfsumme.
       await expect(belege.belegSeitenAngaben(actor, id, alsBeratung)).resolves.toBeNull();
       await expect(belege.belegSeitentext(actor, id, 1, alsBeratung)).resolves.toBeNull();
+      await expect(belege.belegSuche(actor, id, "Archivdatei", alsBeratung)).resolves.toBeNull();
       vi.mocked(pruefeZugriff).mockResolvedValueOnce({ id: "beratung", role: "steuerberatung" } as Awaited<ReturnType<typeof pruefeZugriff>>);
       expect((await abruf(id, quelle)).status).toBe(404);
       vi.mocked(pruefeZugriff).mockResolvedValueOnce(new Response(null, { status: 401 }));
@@ -142,6 +146,8 @@ describe.skipIf(!testDatabaseUrl)("Seiten eines Belegs aus der Ablage (Postgres,
       expect((await abruf(id)).status).toBe(404);
       await expect(belege.belegSeitentext(actor, ablage.id, 1, alsInhaber)).resolves.toBeNull();
       await expect(belege.belegSeitentext(actor, id, 1)).resolves.toBeNull();
+      await expect(belege.belegSuche(actor, ablage.id, "Archivdatei", alsInhaber)).resolves.toBeNull();
+      await expect(belege.belegSuche(actor, id, "Archivdatei")).resolves.toBeNull();
     }
     expect((await abruf(ablage.id, "unbekannt")).status).toBe(404);
     expect((await abruf(ablage.id)).status).toBe(200);
@@ -209,6 +215,138 @@ describe.skipIf(!testDatabaseUrl)("Seiten eines Belegs aus der Ablage (Postgres,
     expect(neu.nichtGefunden.map((f) => f.feld)).toEqual(["steuer-1900", "gesamt"]);
   }, 30_000);
 
+  it("sucht bei einer Abrechnung die USt der Kostenpositionen, nicht die der Differenz (#3005)", async () => {
+    const pdf = await documents.uploadDocument(actor, {
+      bytes: textPdf([
+        "Kontor Energie",
+        "Abrechnung Nr. AB-4714      vom 30.09.2025",
+        "Arbeitspreis 100,00",
+        "Grundpreis 50,00",
+        "USt 19 % 28,50",
+        "Abschlaege 158,50",
+        "Nachzahlung 20,00",
+      ]),
+      filename: "kontor-abrechnung.pdf",
+    });
+    // Kosten 100,00 + 50,00 netto zu 19 % (Steuer 28,50), Abschlaege 158,50, Nachzahlung 20,00. Die Betragszeilen des
+    // Belegs tragen die Differenz: 20,00 brutto, darin 3,19 Steuer. Alle Betraege sind erfunden.
+    const abrechnung = { aufwand: 17850, zahlungen: [15850], saldo: 2000, kostensumme: 17850, betrag: 2000 };
+    const extraction = { lautBeleg: { gesamt: 2000, steuer: { "1900": 319 }, zeilen: true } };
+    await sql`update documents set extracted_by = 'ki', extraction = ${JSON.stringify(extraction)}::jsonb, invoice_number = 'AB-4714',
+      document_date = '2025-09-30', net = 1681, tax = 319, gross = 2000, stated_gross = 2000,
+      abrechnung = ${JSON.stringify(abrechnung)}::jsonb where id = ${pdf.id}`;
+    await sql`insert into document_amounts (document_id, tax_rate, net, tax) values (${pdf.id}, 1900, 1681, 319)`;
+    await sql`insert into document_splits (document_id, position, tax_rate, net, tax, description) values
+      (${pdf.id}, 1, 1900, 10000, 213, 'Arbeitspreis'),
+      (${pdf.id}, 2, 1900, 5000, 106, 'Grundpreis')`;
+    const fund = await belege.belegFundstellen(actor, pdf.id);
+    assert(fund && fund !== "ausgelastet");
+    // Die Summentabelle zeigt die Steuer der Kosten (28,50); genau die steht im Beleg. Die Steuer der Differenz (3,19)
+    // steht nirgends und darf den Hinweis „so nicht im Beleg gefunden“ nicht ausloesen.
+    expect(fund.nichtGefunden).toEqual([]);
+    expect(fund.gefunden.find((f) => f.feld === "steuer-1900")).toMatchObject({ wert: "28,50" });
+  }, 30_000);
+
+  it("nimmt bei einer Abrechnung den Privatanteil einer Kostenposition in die USt je Satz auf (#3005)", async () => {
+    const pdf = await documents.uploadDocument(actor, {
+      bytes: textPdf([
+        "Kontor Energie",
+        "Abrechnung Nr. AB-4715      vom 31.10.2025",
+        "Arbeitspreis 100,00",
+        "Grundpreis 50,00",
+        "USt 19 % 28,50",
+        "Abschlaege 158,50",
+        "Nachzahlung 20,00",
+      ]),
+      filename: "kontor-abrechnung-privat.pdf",
+    });
+    // Kosten 100,00 + 50,00 netto zu 19 % (Steuer 28,50); an der zweiten Position 20 % Privatanteil. Gespeichert traegt
+    // die Ausgangsposition nur den betrieblichen Rest (40,00), die Entnahme steht mit 10,00 daneben. Alle Betraege erfunden.
+    const abrechnung = { aufwand: 17850, zahlungen: [15850], saldo: 2000, kostensumme: 17850, betrag: 2000 };
+    const extraction = { lautBeleg: { gesamt: 2000, steuer: { "1900": 319 }, zeilen: true } };
+    await sql`update documents set extracted_by = 'ki', extraction = ${JSON.stringify(extraction)}::jsonb, invoice_number = 'AB-4715',
+      document_date = '2025-10-31', net = 1681, tax = 319, gross = 2000, stated_gross = 2000,
+      abrechnung = ${JSON.stringify(abrechnung)}::jsonb where id = ${pdf.id}`;
+    await sql`insert into document_amounts (document_id, tax_rate, net, tax) values (${pdf.id}, 1900, 1681, 319)`;
+    await sql`insert into document_splits (document_id, position, tax_rate, net, tax, description) values
+      (${pdf.id}, 1, 1900, 10000, 1900, 'Arbeitspreis')`;
+    const [zweite] = await sql`insert into document_splits (document_id, position, tax_rate, net, tax, description) values
+      (${pdf.id}, 2, 1900, 4000, 760, 'Grundpreis') returning id`;
+    assert(zweite);
+    await sql`insert into document_splits (document_id, position, category, tax_rate, net, tax, description, parent_id) values
+      (${pdf.id}, 3, 'privatentnahme', 1900, 1000, 190, '', ${zweite.id})`;
+    const fund = await belege.belegFundstellen(actor, pdf.id);
+    assert(fund && fund !== "ausgelastet");
+    expect(fund.nichtGefunden).toEqual([]);
+    expect(fund.gefunden.find((f) => f.feld === "steuer-1900")).toMatchObject({ wert: "28,50" });
+  }, 30_000);
+
+  it("nimmt bei einer Abrechnung ohne Kostenpositionen die Steuer der Betragszeilen, statt sie aus dem Netto zu rechnen (#3005)", async () => {
+    const pdf = await documents.uploadDocument(actor, {
+      bytes: textPdf(["Kontor Energie", "Abrechnung Nr. AB-4716      vom 31.10.2025", "USt 19 % 3,19", "Nachzahlung 20,01"]),
+      filename: "kontor-abrechnung-ohne-positionen.pdf",
+    });
+    // Nur Kostensumme und Saldo, keine gespeicherten Positionen: der Altbestand liest die Betragszeile (16,82 netto,
+    // 3,19 Steuer aus 20,01 brutto). Aus dem Netto gerechnet waeren es 3,20. Alle Betraege erfunden.
+    const abrechnung = { aufwand: 2001, zahlungen: [], saldo: 2001, kostensumme: 2001, betrag: 2001 };
+    const extraction = { lautBeleg: { gesamt: 2001 } };
+    await sql`update documents set extracted_by = 'ki', extraction = ${JSON.stringify(extraction)}::jsonb, invoice_number = 'AB-4716',
+      document_date = '2025-10-31', net = 1682, tax = 319, gross = 2001, stated_gross = 2001,
+      abrechnung = ${JSON.stringify(abrechnung)}::jsonb where id = ${pdf.id}`;
+    await sql`insert into document_amounts (document_id, tax_rate, net, tax) values (${pdf.id}, 1900, 1682, 319)`;
+    const fund = await belege.belegFundstellen(actor, pdf.id);
+    assert(fund && fund !== "ausgelastet");
+    expect(fund.nichtGefunden).toEqual([]);
+    expect(fund.gefunden.find((f) => f.feld === "steuer-1900")).toMatchObject({ wert: "3,19" });
+  }, 30_000);
+
+  it("sucht bei einer Abrechnung in Fremdwährung die USt der Kostenpositionen, nicht die der Differenz (#3005)", async () => {
+    const pdf = await documents.uploadDocument(actor, {
+      bytes: textPdf(["Kontor Energie", "Abrechnung Nr. AB-4717      vom 31.10.2025", "Arbeitspreis 1000,00", "USt 19 % 190,00", "Nachzahlung 200,00"]),
+      filename: "kontor-abrechnung-usd.pdf",
+    });
+    // Kosten 1.000,00 USD netto zu 19 % (Steuer 190,00 USD), Abschlaege 1.170,00 USD, Nachzahlung 20,00 USD. Die
+    // Betragszeilen tragen die Differenz: 20,00 USD brutto, darin 3,19 USD Steuer. Die Summentabelle weist die Steuer der
+    // Kosten in Belegwaehrung aus; die Steuer der Differenz steht nirgends. Kurs 1 EUR = 1,0870 USD: 15,47 EUR netto,
+    // 2,93 EUR Steuer. Alle Betraege sind erfunden.
+    const abrechnung = { aufwand: 119000, zahlungen: [117000], saldo: 2000, kostensumme: 119000, betrag: 2000 };
+    const extraction = { lautBeleg: { gesamt: 2000, steuer: { "1900": 19000 }, zeilen: true } };
+    await sql`update documents set currency = 'USD', exchange_rate = '1.0870', extracted_by = 'ki',
+      extraction = ${JSON.stringify(extraction)}::jsonb, invoice_number = 'AB-4717',
+      document_date = '2025-10-31', net = 1547, tax = 293, gross = 1840, stated_gross = null,
+      abrechnung = ${JSON.stringify(abrechnung)}::jsonb where id = ${pdf.id}`;
+    await sql`insert into document_amounts (document_id, tax_rate, net, tax, original_net, original_tax) values
+      (${pdf.id}, 1900, 1547, 293, 1681, 319)`;
+    await sql`insert into document_splits (document_id, position, tax_rate, net, tax, original_net, description) values
+      (${pdf.id}, 1, 1900, 92000, 17480, 100000, 'Arbeitspreis')`;
+    const fund = await belege.belegFundstellen(actor, pdf.id);
+    assert(fund && fund !== "ausgelastet");
+    expect(fund.nichtGefunden).toEqual([]);
+    expect(fund.gefunden.find((f) => f.feld === "steuer-1900")).toMatchObject({ wert: "190,00" });
+  }, 30_000);
+
+  it("nimmt bei einer Abrechnung in Fremdwährung ohne Kostenpositionen die Steuer der Betragszeilen (#3005)", async () => {
+    const pdf = await documents.uploadDocument(actor, {
+      bytes: textPdf(["Kontor Energie", "Abrechnung Nr. AB-4718      vom 31.10.2025", "USt 19 % 3,19", "Nachzahlung 20,01"]),
+      filename: "kontor-abrechnung-usd-ohne-positionen.pdf",
+    });
+    // Keine gespeicherten Positionen, nur die Differenz: 20,01 USD brutto, darin 3,19 USD Steuer (taxIncluded aus dem
+    // Brutto); aus dem Netto gerechnet waeren es 3,20., deshalb traegt der Altbestand die Steuer der Betragszeile selbst.
+    // Kurs 1 EUR = 1,0870 USD: 15,47 EUR netto, 2,93 EUR Steuer. Alle Betraege sind erfunden.
+    const abrechnung = { aufwand: 2001, zahlungen: [], saldo: 2001, kostensumme: 2001, betrag: 2001 };
+    const extraction = { lautBeleg: { gesamt: 2001, steuer: { "1900": 319 }, zeilen: false } };
+    await sql`update documents set currency = 'USD', exchange_rate = '1.0870', extracted_by = 'ki',
+      extraction = ${JSON.stringify(extraction)}::jsonb, invoice_number = 'AB-4718',
+      document_date = '2025-10-31', net = 1547, tax = 293, gross = 1840, stated_gross = null,
+      abrechnung = ${JSON.stringify(abrechnung)}::jsonb where id = ${pdf.id}`;
+    await sql`insert into document_amounts (document_id, tax_rate, net, tax, original_net, original_tax) values
+      (${pdf.id}, 1900, 1547, 293, 1682, 319)`;
+    const fund = await belege.belegFundstellen(actor, pdf.id);
+    assert(fund && fund !== "ausgelastet");
+    expect(fund.nichtGefunden).toEqual([]);
+    expect(fund.gefunden.find((f) => f.feld === "steuer-1900")).toMatchObject({ wert: "3,19" });
+  }, 30_000);
+
   it("liefert eine Seite über /api/belegseite als Bild, das der Browser nicht speichert; was es nicht gibt, ist nicht gefunden", async () => {
     const { Route } = await import("../../../routes/api/belegseite/$id.$nr.ts");
     const { handlers } = Route.options.server as { handlers: { GET: (args: LeseAnfrage<"id" | "nr">) => Promise<Response> } };
@@ -251,6 +389,32 @@ describe.skipIf(!testDatabaseUrl)("Seiten eines Belegs aus der Ablage (Postgres,
     ] as const;
     for (const [nr, breite] of gibtEsNicht) expect((await abruf(nr, breite)).status, `Seite ${nr}, Breite ${breite}`).toBe(404);
     expect((await abruf("1", "600", "keine-uuid")).status).toBe(404);
+  }, 30_000);
+
+  it("sucht im ganzen PDF eines Belegs, die Lagen in Punkt (sucheImBeleg)", async () => {
+    const pdf = await documents.uploadDocument(actor, { bytes: textPdf(["Rechnung 4711\nSumme 119,00 EUR", "Summe Seite zwei"]), filename: "suche.pdf" });
+    const treffer = await belege.belegSuche(actor, pdf.id, "summe");
+    assert(treffer && treffer !== "ausgelastet");
+    expect(treffer.hits.map((hit) => hit.page)).toEqual([1, 2]);
+    expect(treffer.hits[0]?.boxes[0]?.x).toBeCloseTo(50, 0);
+    expect(treffer.truncated).toBe(false);
+  }, 30_000);
+
+  it("Angriff: Die Suche gibt für ein Bild oder einen unbekannten Beleg nichts heraus und nimmt weder überlangen Text noch einen Pfad", async () => {
+    const pdf = await documents.uploadDocument(actor, { bytes: textPdf(["Geheimer Vermerk 0815"]), filename: "geheim.pdf" });
+    const bild = await documents.uploadDocument(actor, {
+      bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 7, 7, 96]),
+      filename: "foto.jpg",
+    });
+    // Haben trennt Belege nicht nach Nutzern: Ein fremder Beleg ist einer, den es hier nicht gibt. Die Rechte prüft
+    // readMiddleware vor dem Aufruf (rollen.test.ts, STEUERBERATUNG_LIEST)
+    for (const id of ["00000000-0000-4000-8000-000000000000", bild.id]) expect(await belege.belegSuche(actor, id, "Vermerk"), id).toBeNull();
+    // Mehr als 256 Zeichen nimmt der Leser nicht; ohne Text gibt es nichts zu suchen, ohne UUID keinen Beleg
+    const { sucheImBelegSchema } = await import("../../functions/belegseiten.ts");
+    expect(sucheImBelegSchema.safeParse({ id: pdf.id, text: "a".repeat(256) }).success).toBe(true);
+    for (const eingabe of [{ id: pdf.id, text: "a".repeat(257) }, { id: pdf.id, text: "" }, { id: pdf.id }, { id: "../beleg/x", text: "Vermerk" }]) {
+      expect(sucheImBelegSchema.safeParse(eingabe).success, JSON.stringify(eingabe).slice(0, 60)).toBe(false);
+    }
   }, 30_000);
 
   it("beendet beim Herunterfahren den Prozess, der PDFs liest: Laufende und wartende Seiten hielten den Server sonst am Leben", async () => {

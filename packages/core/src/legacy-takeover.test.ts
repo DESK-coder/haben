@@ -72,6 +72,41 @@ describe("legacyOpenAt: offen am Stichtag", () => {
     expect(legacyOpenAt(invoice(null, "overdue"), "2025-12-31").open).toBe(119_000);
     expect(legacyOpenAt(invoice(null, "paid"), "2025-12-31").open).toBe(0);
   });
+
+  it("Zahlungsstorno nach dem Stichtag macht einen am Stichtag bezahlten Beleg nicht rückwirkend offen", () => {
+    const full = invoice({
+      openAmount: 119_000,
+      items: [paid("2025-12-10", 119_000, "payment"), paid("2026-02-01", -119_000, "payment")],
+    });
+    expect(legacyOpenAt(full, "2025-12-31")).toEqual({ open: 0, paidAfter: 0, issue: null });
+
+    const partial = invoice({
+      openAmount: 40_000,
+      items: [paid("2025-11-10", 79_000, "payment"), paid("2025-12-10", 40_000, "payment"), paid("2026-02-01", -40_000, "payment")],
+    });
+    expect(legacyOpenAt(partial, "2025-12-31")).toEqual({ open: 0, paidAfter: 0, issue: null });
+
+    const expense: LegacyOpenVoucher = {
+      gross: 11_900,
+      status: "open",
+      payment: { openAmount: 11_900, items: [paid("2025-12-10", -11_900, "payment"), paid("2026-02-01", 11_900, "payment")] },
+    };
+    expect(legacyOpenAt(expense, "2025-12-31")).toEqual({ open: 0, paidAfter: 0, issue: null });
+
+    // Zahlung + Storno am selben Tag (Storno sortiert vor Zahlung), erneute Zahlung im Folgejahr
+    const sameDay = invoice({
+      openAmount: 0,
+      items: [paid("2025-12-10", -119_000, "payment"), paid("2025-12-10", 119_000, "payment"), paid("2026-01-15", 119_000, "payment")],
+    });
+    expect(legacyOpenAt(sameDay, "2025-12-31")).toEqual({ open: 119_000, paidAfter: 119_000, issue: null });
+
+    // Überhöhtes Storno nach Stichtag: open bleibt >= 0 und meldet Unstimmigkeit
+    const overReversed = invoice({
+      openAmount: 10_000,
+      items: [paid("2025-12-10", 100_000, "payment"), paid("2026-02-01", -50_000, "payment")],
+    });
+    expect(legacyOpenAt(overReversed, "2025-12-31")).toEqual({ open: 0, paidAfter: 0, issue: "Zahlungen passen nicht zum Betrag" });
+  });
 });
 
 describe("takeoverCutoff: Stichtag der Übernahme", () => {

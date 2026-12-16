@@ -55,7 +55,7 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
     ]);
     // Der Grund ist derselbe Satz wie der Fehler beim Speichern und sagt, was zu tun ist
     for (const option of options(true).filter((option) => option.disabledReason)) {
-      expect(option.disabledReason).toBe(outgoingTaxIssues(option.value as TaxTreatment, null, true)[0]);
+      expect(option.disabledReason).toBe(outgoingTaxIssues(option.value as TaxTreatment, null, true, "DE")[0]);
     }
     expect(options(true).find((option) => option.value === "bauleistung_13b")?.disabledReason).toMatch(/bitte § 19 wählen$/);
   });
@@ -129,7 +129,7 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
 
   it("zeigt eine unzulässige bisherige Behandlung schon geschlossen als Fehler direkt unter dem Feld, im selben Wortlaut wie den Grund in der Liste", () => {
     const html = render({ treatment: "ig_lieferung" });
-    const reason = outgoingTaxIssues("ig_lieferung", null, true)[0]!;
+    const reason = outgoingTaxIssues("ig_lieferung", null, true, "DE")[0]!;
     expect(html).toContain(`>${TAX_TREATMENTS.ig_lieferung.kurz}</span></button>`);
     expect(html).toMatch(/<button[^>]*role="combobox"[^>]*aria-invalid="true"/);
     expect(options(true).find((option) => option.value === "ig_lieferung")?.disabledReason).toBe(reason);
@@ -141,7 +141,7 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
   it("widerspricht sich beim alten Entwurf mit § 19 ohne Kleinunternehmerregelung nicht: Hinweis, Grund und Fehler", () => {
     const html = render({ treatment: "kleinunternehmer", kleinunternehmer: false });
     const reason = "Die Kleinunternehmerregelung ist in den Einstellungen nicht eingeschaltet; bitte eine andere Behandlung wählen";
-    expect(outgoingTaxIssues("kleinunternehmer", null, false)).toEqual([reason]);
+    expect(outgoingTaxIssues("kleinunternehmer", null, false, "DE")).toEqual([reason]);
     expect(options(false).find((option) => option.value === "kleinunternehmer")?.disabledReason).toBe(reason);
     expect(treatmentHint("kleinunternehmer", false)).not.toContain("eingetragen");
     expect(treatmentHint("kleinunternehmer", true)).toContain("in den Einstellungen eingetragen");
@@ -217,7 +217,7 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
   it("verknüpft die Probleme vor dem Sondergebiet und dem Behandlungshinweis, ohne den Feldfehler zu wiederholen", () => {
     const ort = { country: "DE", noForeignVat: false };
     const werte = { ...details, foreignPlace: ort };
-    const [fehler, problem] = outgoingTaxIssues("reverse_charge", werte, true);
+    const [fehler, problem] = outgoingTaxIssues("reverse_charge", werte, true, "DE");
     expect(problem).toBeTruthy();
     const html = render({ treatment: "reverse_charge", details: werte, error: fehler!, describedBy: "gebiet" });
     const meldung = /<div id="([^"]+)" class="stack field-errors" aria-live="polite">(.*?)<\/div>/.exec(html);
@@ -289,7 +289,7 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
   it("zeigt an gesperrten Steuerangaben (Korrektur, Storno, festgeschrieben) keinen Fehler, auch wenn die Behandlung nicht mehr zur Einstellung passt", () => {
     // Etwa eine reguläre Rechnung aus der Zeit vor dem Wechsel zur Kleinunternehmerregelung: Storno und Korrektur
     // übernehmen die Behandlung des Originals (invoice-finalize.ts), das Feld lässt sich nicht ändern
-    const reason = outgoingTaxIssues("regulaer", null, true)[0]!;
+    const reason = outgoingTaxIssues("regulaer", null, true, "DE")[0]!;
     const html = render({ treatment: "regulaer", kleinunternehmer: true, disabled: true });
     expect(html).not.toContain(reason);
     expect(html).not.toContain('aria-invalid="true"');
@@ -313,7 +313,7 @@ describe("§ 19 nach dem Wechsel zur Regelbesteuerung (#2014)", () => {
   });
 
   it("sperrt § 19 für eine Leistung nach dem Wechsel und nennt als Grund das Jahr vor Beginn der Regelbesteuerung", () => {
-    const reason = outgoingTaxIssues("kleinunternehmer", null, false, false)[0]!;
+    const reason = outgoingTaxIssues("kleinunternehmer", null, false, "DE", false)[0]!;
     expect(reason).toContain("Jahr vor Beginn der Regelbesteuerung");
     expect(ku(false).disabledReason).toBe(reason);
     const html = render({ treatment: "kleinunternehmer", kleinunternehmer: false, kleinunternehmerAmLeistungstag: false });

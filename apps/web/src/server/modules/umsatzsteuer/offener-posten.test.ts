@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { EricGeprueftClient } from "../../test-eric.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Voranmeldung als offener Posten (Roadmap Platz 5): Abgabe außerhalb von Haben vermerken, Zahllast bzw. Erstattung
@@ -114,17 +115,21 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldung als offener Posten (Postgres)", 
   async function beleg(date: string, net: number, tax: number) {
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, net % 256, tax % 256, 7]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: "b.jpg" });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Hetzner Online GmbH",
-      supplierUstId: "",
-      invoiceNumber: `R${net}`,
-      documentDate: date,
-      dueDate: null,
-      category: "edv",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net, tax }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Hetzner Online GmbH",
+        supplierUstId: "",
+        invoiceNumber: `R${net}`,
+        documentDate: date,
+        dueDate: null,
+        category: "edv",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net, tax }],
+      }),
+    );
     await documents.bookDocument(actor, id);
   }
 

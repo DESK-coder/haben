@@ -13,10 +13,10 @@ import {
   type Section4Provision,
   inBasisPoints,
 } from "@haben/core";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { UserError } from "../../errors.ts";
-import { schema, type Tx } from "../../db/index.ts";
+import { db, schema, type Tx } from "../../db/index.ts";
 import { ownAccountAssignmentProblem } from "../eigene-konten/index.ts";
 import { kleinunternehmerForMonth } from "../stammdaten/index.ts";
 
@@ -77,6 +77,28 @@ async function eigenesKonto(tx: Tx, id: string) {
   return konto ?? null;
 }
 
+/** Bei einer abgegebenen Jahres-USt betrifft eine nachgetragene Leistung auch die Jahreserklärung. */
+export async function gemeldeteUstJahre() {
+  const a = schema.annualSubmissions;
+  const jahre = await db
+    .selectDistinct({ year: a.year })
+    .from(a)
+    .where(and(eq(a.form, "ust"), inArray(a.kind, ["send", "vermerk"]), eq(a.ok, true)));
+  return jahre.map((j) => j.year);
+}
+
+/** Die Journalsperre (0098) sieht nur den Zahlungstag. Der Leistungstag kann im Vorjahr liegen. */
+async function pruefeLeistungsjahr(tx: Tx, tag: string) {
+  await tx.execute(sql`select haben_lock_audit_chain()`);
+  // Derselbe Jahresbezug wie bei der Abschlusssperre haben_check_year_open aus Migration 0491.
+  const [abschluss] = await tx
+    .select({ year: schema.yearClosings.year })
+    .from(schema.yearClosings)
+    .where(eq(schema.yearClosings.year, sql`haben_wirtschaftsjahr(${tag}::date)`));
+  if (abschluss)
+    throw new KategorieError(`Das Leistungsjahr ${abschluss.year} ist abgeschlossen. Eine Direktbuchung für diese Leistung ist nicht mehr möglich.`);
+}
+
 /** Buchung eines Teils eines Umsatzes auf eine Kategorie; lehnt ab, was ohne Beleg nicht richtig zu buchen ist */
 export async function kategoriebuchung(
   tx: Tx,
@@ -112,6 +134,7 @@ export async function kategoriebuchung(
     if (eingabe.serviceDate > bank.bookingDate) throw new KategorieError("Die Leistung muss bei Zahlung bereits erbracht sein.");
     if (eingabe.fullPaymentAmount !== amount)
       throw new KategorieError("Bestätige, dass die Leistung mit diesem Betrag vollständig bezahlt ist. Erfasse An- und Teilzahlungen über die Rechnung.");
+    await pruefeLeistungsjahr(tx, eingabe.serviceDate);
     target.serviceDate = eingabe.serviceDate;
     target.taxExemption = { provision: eingabe.exemption, ancillary: eingabe.ancillary ?? null };
   } else if (eingabe.serviceDate) {

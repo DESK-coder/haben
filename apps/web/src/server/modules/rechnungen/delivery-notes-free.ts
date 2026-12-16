@@ -1,4 +1,12 @@
-import { inMillis, invoiceLineInputSchema, ITEM_NUMBER_MAX, LINE_DESCRIPTION_MAX, LINE_DETAIL_MAX, LINE_QUANTITY_MAX } from "@haben/core";
+import {
+  DELIVERY_NOTE_FOOTER_MAX,
+  inMillis,
+  invoiceLineInputSchema,
+  ITEM_NUMBER_MAX,
+  LINE_DESCRIPTION_MAX,
+  LINE_DETAIL_MAX,
+  LINE_QUANTITY_MAX,
+} from "@haben/core";
 import type { Buyer, DeliveryAddress } from "@haben/dokumente";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -6,7 +14,7 @@ import { datumImBereich } from "../../../lib/jahre.ts";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import type { DeliveryNoteLineRef } from "../../db/schema.ts";
-import { assertKnownUnit, deliveryAddressSchema, loadCompany, standardTexte } from "../stammdaten/index.ts";
+import { assertKnownUnit, deliveryAddressSchema, loadCompany, standardTexte, UnitError } from "../stammdaten/index.ts";
 import { DeliveryNoteError } from "./delivery-note-error.ts";
 import { buyerFrom, sellerFrom } from "./invoice-document.ts";
 import { deliveryNoteContent, orderReferencesOf } from "./order-documents.ts";
@@ -43,7 +51,7 @@ export const freeDeliveryNoteDraftSchema = z
   .strictObject({
     issueDate: date,
     deliveryDate: date,
-    note: z.string().max(5000),
+    note: z.string().max(DELIVERY_NOTE_FOOTER_MAX),
     /** null = die des Empfängers */
     deliveryAddress: deliveryAddressSchema.nullable(),
     /** Kunde aus den Kontakten oder `recipient`; beide null, solange noch keiner gewählt ist */
@@ -57,9 +65,17 @@ export const freeDeliveryNoteDraftSchema = z
   });
 export type FreeDeliveryNoteDraftInput = z.input<typeof freeDeliveryNoteDraftSchema>;
 
-/** Positionen in der Form des Entwurfs, `position` laufend ab 1; unbekannte Einheiten lehnt sie ab */
+/** Positionen in der Form des Entwurfs, `position` laufend ab 1; eine unbekannte Einheit lehnt sie mit ihren Feldern ab */
 export async function freeLines(q: Db | Tx, lines: z.output<typeof freeLineSchema>[]): Promise<DeliveryNoteLineRef[]> {
-  for (const unit of new Set(lines.map((line) => line.unit))) await assertKnownUnit(unit, q);
+  for (const unit of new Set(lines.map((line) => line.unit))) {
+    try {
+      await assertKnownUnit(unit, q);
+    } catch (error) {
+      if (!(error instanceof UnitError)) throw error;
+      const felder = lines.flatMap((line, i) => (line.unit === unit ? [`lines.${i}.unit`] : []));
+      throw new DeliveryNoteError(error.message, { felder, cause: error });
+    }
+  }
   return lines.map((line, i) => freeLine({ ...line, position: i + 1 }));
 }
 

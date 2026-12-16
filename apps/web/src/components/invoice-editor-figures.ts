@@ -11,7 +11,6 @@ import {
   kleinunternehmerNachWechsel,
   orderRateAmounts,
   outgoingTaxIssues,
-  parseDiscount,
   planSchedule,
   quoteLineKindProblem,
   section4Note,
@@ -26,11 +25,12 @@ import {
   usesCustomerNumber,
   befreiungFehlt,
 } from "@haben/core";
+import { land } from "../lib/land.ts";
 import { deliveryErrors } from "./DeliveryAddressFields.tsx";
 import { formatDate } from "../lib/format.ts";
-import { parseLine, positionenFehler } from "../lib/editor-lines.ts";
+import { parseEditorDiscount, parseLine, positionenFehler } from "../lib/editor-lines.ts";
 import { gueltigesZahlungsziel, invoiceTitle } from "../lib/invoice.ts";
-import type { InvoiceEditorProps } from "./invoice-editor-types.ts";
+import type { ContactOption } from "./invoice-editor-types.ts";
 import { parsePlanRows } from "./PaymentPlanFields.tsx";
 import { parseSkontoRows } from "./SkontoFields.tsx";
 import { previewCustomerNumber, previewNumber } from "./invoice-editor-number.ts";
@@ -97,7 +97,7 @@ export function editorLines(state: InvoiceEditorState) {
 }
 
 /** Zahlungsziel, Fälligkeit, nächste Nummer und was an Datum und Nummer nicht stimmt */
-export function editorNumber(state: InvoiceEditorState, contact: InvoiceEditorProps["contacts"][number] | null) {
+export function editorNumber(state: InvoiceEditorState, contact: ContactOption | null) {
   const {
     bundesland,
     corrects,
@@ -184,7 +184,7 @@ export function editorPayment(
   const skontoAllowed = kind === "rechnung" && !foreign && paymentMethod === "ueberweisung";
   const skonto = parseSkontoRows(skontoAllowed ? skontoRows : []);
   const skontoIssue = !skonto.valid ? "Je Stufe einen Satz (z. B. 2) und eine Frist in Tagen angeben." : termValid ? skontoProblem(skonto.stufen, term) : null;
-  const parsedDiscount = parseDiscount(discountText);
+  const parsedDiscount = parseEditorDiscount(discountText, kind === "korrektur");
   const discount = parsedDiscount === "ungültig" ? null : parsedDiscount;
   // Optionale und alternative Positionen zählen nicht zur Summe, auch nicht für den Gesamtrabatt und den Zahlungsplan
   const counted = [...parsed.filter((l) => !quote || l.kind === null), ...deductionPreview].filter((l) => l.valid);
@@ -205,7 +205,7 @@ export function editorPayment(
     kind === "rechnung" && kleinunternehmerStand
       ? kleinunternehmerNachWechsel(kleinunternehmerStand, { belegdatum, leistungVon: serviceFrom || null, leistungBis: serviceTo || null })
       : undefined;
-  const taxIssues = editable ? outgoingTaxIssues(taxTreatment, taxDetails, kleinunternehmer, kleinunternehmerAmLeistungstag) : [];
+  const taxIssues = editable ? outgoingTaxIssues(taxTreatment, taxDetails, kleinunternehmer, land.inland, kleinunternehmerAmLeistungstag) : [];
   return {
     lastschrift,
     alreadyPaid,

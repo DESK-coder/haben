@@ -52,6 +52,11 @@ export type EuerPayment =
       privateShare?: Prozent;
       /** Aufgeteilter Beleg (#271): Netto und Vorsteuer je Kontierungszeile; category gilt dann nicht */
       splits?: AllocatedSplitLine[];
+      /**
+       * Entnahme je Steuersatz (Netto und Steuer) einer Abrechnung (#3005): Ihre Beträge sind die Differenz, die
+       * Kostenpositionen stehen nur daneben. Gezahlt wird je Satz der betriebliche Teil, der Rest ist Entnahme.
+       */
+      entnahme?: readonly TaxShare[];
       /** § 13b und Erwerb: selbst geschuldete Steuer des ganzen Belegs je Steuersatz (totals tragen dann keine Steuer) */
       selbstGeschuldet?: readonly Cents[];
       group?: string;
@@ -165,6 +170,10 @@ export interface EuerLine {
 
 export interface EuerResult {
   year: number;
+  /** Annahmen über Zahlungen im übernommenen Journal für die Vorprüfung der Anlage EÜR. */
+  importHinweise?: string[];
+  /** Nachrichtlicher Teil der Kleinunternehmerumsätze aus dem übernommenen Journal. */
+  importKuAbzuege?: Cents;
   einnahmen: EuerLine[];
   ausgaben: EuerLine[];
   totalEinnahmen: Cents;

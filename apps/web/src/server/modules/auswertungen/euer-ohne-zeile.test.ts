@@ -128,17 +128,32 @@ describe.skipIf(!testDatabaseUrl)("Erfolgskonten ohne Zeile der EÜR aus dem Imp
     expect({ ausgaben: euer.totalAusgaben, einnahmen: euer.totalEinnahmen }).toEqual({ ausgaben: 20_000, einnahmen: 0 });
   }, 30_000);
 
-  // Personenkonten (DATEV-Kontenrahmen 2026, S. 36): 70000–99999 Kreditoren, keine Erfolgskonten
+  // Personenkonten (DATEV-Kontenrahmen 2026, S. 36): 70000–99999 Kreditoren, keine Erfolgskonten. Ein offener Posten wie
+  // auf dem Sammelkonto (#2777): Die Rechnung zählt mit der Zahlung, die sie in `settles` nennt.
   it("SKR04/ist, GmbH: Eingangsrechnung auf Kreditor 70001 und ihre Zahlung zählen die Ausgabe einmal", async () => {
     await reset("SKR04", "ist");
     const a = ACCOUNTS.SKR04;
     await importieren("SKR04", "kanzlei-jahr", [
       satz("er-kreditor", "2026-05-04", EXPENSE_CATEGORIES.software.SKR04, "70001", 20_000),
-      satz("zahlung-kreditor", "2026-05-20", "70001", a.bank, 20_000),
+      satz("zahlung-kreditor", "2026-05-20", "70001", a.bank, 20_000, "er-kreditor"),
     ]);
     const euer = await reports.euerForYear(2026);
     expect({ ausgaben: euer.totalAusgaben, einnahmen: euer.totalEinnahmen }).toEqual({ ausgaben: 20_000, einnahmen: 0 });
   }, 30_000);
+
+  // Ohne Zahlungsbezug schätzt Haben keine Ausgabe, auf dem Kreditor wie auf dem Sammelkonto (#2777)
+  for (const konto of ["70001", ACCOUNTS.SKR04.verbindlichkeiten])
+    it(`SKR04/ist, Einzelunternehmen: Zahlung ohne Bezug auf ${konto} zählt nicht und steht im Abgleich`, async () => {
+      await reset("SKR04", "ist", "einzelunternehmen");
+      await importieren("SKR04", "kanzlei-jahr", [
+        satz("er-ohne-bezug", "2026-05-04", EXPENSE_CATEGORIES.software.SKR04, konto, 20_000),
+        satz("zahlung-ohne-bezug", "2026-05-20", konto, ACCOUNTS.SKR04.bank, 20_000),
+      ]);
+      expect((await reports.euerForYear(2026)).totalAusgaben).toBe(0);
+      expect((await abgleich.euerAbgleich(2026)).hinweise).toContain(
+        "1 Import-Buchungen auf Forderungen oder Verbindlichkeiten haben keinen Zahlungsbezug. Vor der EÜR die Quellzuordnung prüfen; daraus werden keine Einnahmen oder Ausgaben geschätzt.",
+      );
+    }, 30_000);
 
   it("Einzelunternehmen: Der Abgleich nennt eine schon übernommene Buchung mit Konto und Quellbuchung", async () => {
     await reset("SKR03", "ist", "einzelunternehmen");

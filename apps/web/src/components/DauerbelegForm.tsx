@@ -67,15 +67,8 @@ const LIEFERANT_MAX = 200;
  */
 export function DauerbelegForm({
   initial,
-  suppliers,
-  categories,
-  kleinunternehmer,
-  rechtsform,
-  isNew,
-  withoutFile = false,
-  vertrag = null,
-  laeuft = true,
-  anchorDay,
+  stammdaten: { suppliers, categories, kleinunternehmer, rechtsform },
+  vorlage: { isNew, withoutFile = false, vertrag = null, laeuft = true, anchorDay },
   busy,
   run,
   erfolg,
@@ -84,22 +77,26 @@ export function DauerbelegForm({
   onDirtyChange,
 }: {
   initial: DauerbelegValues;
-  suppliers: ContactChoice[];
-  categories: { value: string; label: string }[];
-  kleinunternehmer: boolean;
-  rechtsform: Rechtsform;
-  isNew: boolean;
-  /** Übernommene Vorlage ohne Datei: Die Datei ist vor dem Fortsetzen nötig */
-  withoutFile?: boolean;
-  /** Die hinterlegte Datei einer gespeicherten Vorlage, am Feld verlinkt */
-  vertrag?: { href: string; name: string; groesse: string } | null;
-  /**
-   * Ob die Vorlage aktiv ist. Pausiert oder beendet entsteht am nächsten Termin kein Beleg, Fortsetzen macht beim ersten
-   * Termin ab heute weiter: Die Karte „Nächster Beleg“ fehlt dann, statt einen Termin zu nennen, an dem nichts entsteht
-   */
-  laeuft?: boolean;
-  /** Gespeicherter Ankertag einer Vorlage: Ein unveränderter Monatstermin behält ihn (naechsteTermine) */
-  anchorDay?: number;
+  stammdaten: {
+    suppliers: ContactChoice[];
+    categories: { value: string; label: string }[];
+    kleinunternehmer: boolean;
+    rechtsform: Rechtsform;
+  };
+  vorlage: {
+    isNew: boolean;
+    /** Übernommene Vorlage ohne Datei: Die Datei ist vor dem Fortsetzen nötig */
+    withoutFile?: boolean;
+    /** Die hinterlegte Datei einer gespeicherten Vorlage, am Feld verlinkt */
+    vertrag?: { href: string; name: string; groesse: string } | null;
+    /**
+     * Ob die Vorlage aktiv ist. Pausiert oder beendet entsteht am nächsten Termin kein Beleg, Fortsetzen macht beim ersten
+     * Termin ab heute weiter: Die Karte „Nächster Beleg“ fehlt dann, statt einen Termin zu nennen, an dem nichts entsteht
+     */
+    laeuft?: boolean;
+    /** Gespeicherter Ankertag einer Vorlage: Ein unveränderter Monatstermin behält ihn (naechsteTermine) */
+    anchorDay?: number;
+  };
   busy: boolean;
   run: Aktion;
   /** Meldung nach dem Speichern */

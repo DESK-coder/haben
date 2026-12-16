@@ -18,6 +18,8 @@ export interface Issue {
   bereich?: "firma" | "persoenlich";
   /** Feld der Firmendaten, in das der Link springt */
   feld?: CompanyField;
+  /** Die eine Aktion, die den Fehler behebt; die Seite zeigt sie als Knopf statt des Links, wenn sie gerade geht (#2884) */
+  aktion?: "afa-buchen";
   /** Zeitraum der Umsatzsteuer für den Link („2025-Q4“); ohne Angabe leitet /umsatzsteuer auf den laufenden Zeitraum um */
   zeitraum?: string;
 }
@@ -47,9 +49,11 @@ export interface EuerYear {
   ustUmJahreswechsel: number;
   /** Vorauszahlungen für das Vorjahr, die hier zählen, weil es gesperrt war (vorauszahlungVorjahrHinweis) */
   vorauszahlungHinweis: string | null;
+  /** Angenommene Zahlungspartner bei Steuerkonten aus übernommenen Journalen. */
+  importHinweise: string[];
   /** Welche Vorauszahlungen um den Jahreswechsel diese EÜR verschiebt; wird mit der Übermittlung gespeichert (ZEHN_TAGE_REGEL) */
   zehnTage: ZehnTageKennzeichen;
-  /** Umsatzsteuer, die zwischen Zeile 18 und Zeile 58 umgegliedert wurde (#933); leer, wenn nichts umzugliedern war */
+  /** Hinweise zur Umgliederung zwischen gezahlter und erstatteter Umsatzsteuer (#933) */
   ustUmgliederung: string[];
   /**
    * Tagespauschale, die im Jahr mit dem Arbeitszimmer zusammenfällt (Nr. 6c Satz 3, „soweit“), mit den Monaten, die

@@ -28,9 +28,9 @@ const modusSetzen = (modus: string | null) =>
     document.documentElement.dataset.mode = value === "dunkel" ? "dark" : "light";
   }, modus);
 
-/** Die Knöpfe wechseln ihre Farben mit --fade. Dazwischen misst axe den Kontrast zweier Zwischenfarben. */
+/** Ein neuer Farbwechsel bricht den vorigen ab. Erst ohne laufende Übergänge misst axe den endgültigen Kontrast. */
 async function pruefeNachModuswechsel() {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
   expect((await new AxeBuilder({ page }).include("main").analyze()).violations).toEqual([]);
 }
 
@@ -344,8 +344,8 @@ test("Übernommene Buchung führt in Journal und Kontenblatt zu ihrem Beleg im A
   }
   const angaben = page.getByRole("region", { name: "Angaben" });
   await expect(angaben.locator("dt").filter({ hasText: /^Im Journal$/ })).toBeVisible();
-  // Auch die Ersatzansicht des unlesbaren Test-PDFs gehört zur Kontrastprüfung.
-  await expect(page.getByRole("link", { name: "Datei öffnen" })).toBeVisible();
+  // Auch die Meldung der Belegansicht zum unlesbaren Test-PDF gehört zur Kontrastprüfung.
+  await expect(page.getByRole("region", { name: "Datei", exact: true }).getByRole("alert").getByRole("link", { name: "Datei herunterladen" })).toBeVisible();
   // Lesbar in beiden Modi wie an Rechnung und Beleg (DESIGN.md)
   const originalMode = await page.evaluate(() => localStorage.getItem("haben-modus"));
   try {

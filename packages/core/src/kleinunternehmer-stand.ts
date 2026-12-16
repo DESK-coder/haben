@@ -1,7 +1,7 @@
 import { leistungsdatum, type Leistungsangabe } from "./leistungsdatum.ts";
 
 /*
- * Kleinunternehmer (§ 19 UStG) an einem Tag, aus den Änderungen im Protokoll der Firmendaten. Als Daten, damit Server
+ * Kleinunternehmer (§ 19 UStG) an einem Tag, aus den gespeicherten Wechseln. Als Daten, damit Server
  * und Formulare denselben Stand lesen: Der Server prüft eine Bareinnahme gegen den Stand am Ende ihres Monats
  * (kleinunternehmerForMonth), das Formular bietet dafür die passende Steuerbehandlung an (#276).
  *
@@ -18,9 +18,9 @@ export interface KleinunternehmerAenderung {
 }
 
 export interface KleinunternehmerStand {
-  /** Änderungen in der Reihenfolge des Protokolls */
+  /** Änderungen in der Reihenfolge des Speicherns */
   aenderungen: KleinunternehmerAenderung[];
-  /** Stand der Firmendaten heute; gilt, wenn das Protokoll nichts enthält */
+  /** Stand der Firmendaten heute; gilt, wenn noch kein Wechsel gespeichert ist */
   aktuell: boolean;
 }
 
@@ -55,7 +55,7 @@ export function kleinunternehmerVerlauf(stand: KleinunternehmerStand): Kleinunte
   return abschnitte.length > 0 ? abschnitte : [{ von: null, value: stand.aktuell }];
 }
 
-/** Die Abschnitte nach einer weiteren Änderung aus dem Protokoll */
+/** Die Abschnitte nach einer weiteren Änderung */
 function mitAenderung(abschnitte: KleinunternehmerAbschnitt[], { date, value, ab: angegeben }: KleinunternehmerAenderung): KleinunternehmerAbschnitt[] {
   if (abschnitte.length === 0) return angegeben ? ab([{ von: null, value: !value }], date, value) : [{ von: null, value }];
   const vorher = angegeben ? standIn(abschnitte, vortag(date)) : undefined;

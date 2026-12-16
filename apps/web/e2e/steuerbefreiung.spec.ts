@@ -191,7 +191,7 @@ test("Auswahl Umsatzsteuer: Gruppen, ein Satz je Behandlung, Ausgeschlossenes ge
   const field = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
   const kuLabel = TAX_TREATMENTS.kleinunternehmer.label;
   const active = async () => page.locator(`[id="${await field.getAttribute("aria-activedescendant")}"]`);
-  const reason = outgoingTaxIssues("ig_lieferung", null, true)[0]!;
+  const reason = outgoingTaxIssues("ig_lieferung", null, true, "DE")[0]!;
   await expect(field).toHaveAttribute("aria-haspopup", "listbox");
   // Schon geschlossen ist das Feld ungültig, der Fehler steht direkt darunter, im Wortlaut des Grunds in der Liste
   await expect(field).toHaveAttribute("aria-invalid", "true");
@@ -206,7 +206,7 @@ test("Auswahl Umsatzsteuer: Gruppen, ein Satz je Behandlung, Ausgeschlossenes ge
   for (const excluded of ["regulaer", "bauleistung_13b", "ausfuhr"] as const) {
     const option = optionList.getByRole("option", { name: TAX_TREATMENTS[excluded].label, exact: true });
     await expect(option).toHaveAttribute("aria-disabled", "true");
-    await expect(option).toHaveAccessibleDescription(literal(`Hinweis: ${outgoingTaxIssues(excluded, null, true)[0]}`));
+    await expect(option).toHaveAccessibleDescription(literal(`Hinweis: ${outgoingTaxIssues(excluded, null, true, "DE")[0]}`));
   }
   const oldOption = optionList.getByRole("option", { name: igLabel, exact: true });
   await expect(oldOption).toHaveAttribute("aria-selected", "true");

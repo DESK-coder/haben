@@ -21,10 +21,12 @@ x-backup: &backup
     db:
       condition: service_healthy
   environment:
-    PGPASSWORD: ${DB_PASSWORD}
+    # Leer, wenn PGPASSFILE es aus einer Datei liest (compose.override.example.yml, „Secrets als Dateien“)
+    PGPASSWORD: ${DB_PASSWORD:-}
     # Standard: Volume backups auf diesem Host. Besser ein zweites System: sftp:…, s3:…, rest:…
     RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-/backups}
-    RESTIC_PASSWORD: ${RESTIC_PASSWORD:?RESTIC_PASSWORD fehlt in .env}
+    # Leer, wenn RESTIC_PASSWORD_FILE es aus einer Datei liest (compose.override.example.yml, „Secrets als Dateien“)
+    RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
     # Eigener Name je Instanz, wenn mehrere ein Repository teilen
     BACKUP_HOST: ${BACKUP_HOST:-haben}
     BACKUP_TIME: ${BACKUP_TIME:-03:15}
@@ -49,7 +51,8 @@ services:
     environment:
       POSTGRES_USER: haben
       POSTGRES_DB: haben
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD fehlt in .env}
+      # Leer, wenn POSTGRES_PASSWORD_FILE es aus einer Datei liest; fehlt beides, startet nur eine neue Datenbank nicht
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-}
     volumes:
       - db:/var/lib/postgresql/data
     healthcheck:
@@ -74,7 +77,7 @@ services:
       - no-new-privileges:true
     environment:
       # Alte .env ohne getrennte Adressen startet weiter mit dem bisherigen Zugang.
-      DATABASE_URL: ${DATABASE_URL:-postgres://haben:${DB_PASSWORD}@db:5432/haben}
+      DATABASE_URL: ${DATABASE_URL:-postgres://haben:${DB_PASSWORD:-}@db:5432/haben}
       MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:-}
       # Betriebsart: false lokale Anmeldung, true ausschließlich OpenID Connect mit Rollen aus Gruppen (docs/installation-sso.md)
       OIDC_ONLY: ${OIDC_ONLY:-false}
@@ -88,9 +91,13 @@ services:
       OIDC_GROUP_STEUERBERATUNG: ${OIDC_GROUP_STEUERBERATUNG:-}
       # Nur mit SSO und mehreren Firmen: Adresse des Firmenportals für „Zum Firmenportal“ (statt HABEN_FIRMEN)
       HABEN_FIRMENPORTAL_URL: ${HABEN_FIRMENPORTAL_URL:-}
+      # Fester Einrichtungscode; leer: Haben erzeugt bei jedem Start einen neuen und schreibt ihn ins Log
+      HABEN_SETUP_CODE: ${HABEN_SETUP_CODE:-}
       BETTER_AUTH_URL: https://${DOMAIN:?DOMAIN fehlt in .env}
-      BETTER_AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET fehlt in .env}
-      HABEN_ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY fehlt in .env}
+      # Leer, wenn sie aus Dateien kommen (compose.override.example.yml, „Secrets als Dateien“); fehlt beides, startet die App
+      # nicht und nennt die Variable
+      BETTER_AUTH_SECRET: ${AUTH_SECRET:-}
+      HABEN_ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
       ERIC_HOME: ${ERIC_HOME:-}
       ERIC_AUTO_INSTALL: ${ERIC_AUTO_INSTALL:-}
       ERIC_SHA256: ${ERIC_SHA256:-}
@@ -116,6 +123,7 @@ services:
       # als Ersatz für die Nummer, die das offizielle Image mitbringt (docs/installation-anbindungen.md)
       FINTS_PRODUKT_ID: ${FINTS_PRODUKT_ID:-}
       HABEN_CSP: ${HABEN_CSP:-report-only}
+      FILE_CHECK_TIME: ${FILE_CHECK_TIME:-}
       # Mehrere Firmen: die Instanzen zum Wechseln in der Navigation, „Name|https://adresse“ getrennt durch „;“
       HABEN_FIRMEN: ${HABEN_FIRMEN:-}
       # Wer die Instanz für andere betreibt (#949): „Betrieben von …“ und Links unten in der Navigation und auf der Anmeldeseite; nur https

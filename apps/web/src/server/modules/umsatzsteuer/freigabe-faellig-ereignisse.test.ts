@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /* Wartende Freigabe der Vorsteuer (#693, #2201): Ereignisse am Beleg vor und nach ihrem Tag. Software-Lizenz 100,00 € netto, 19,00 € Vorsteuer. */
 describe.skipIf(!testDatabaseUrl)("Wartende Freigabe der Vorsteuer: Ereignisse (#2201)", () => {
@@ -47,20 +48,24 @@ describe.skipIf(!testDatabaseUrl)("Wartende Freigabe der Vorsteuer: Ereignisse (
     lauf++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 61, lauf % 251, Math.floor(lauf / 251)]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `lizenz-${lauf}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Lizenzhaus Beispiel GmbH",
-      supplierUstId: "",
-      invoiceNumber: `L-${lauf}`,
-      documentDate: input.datum,
-      dueDate: null,
-      serviceFrom: input.von,
-      serviceTo: input.bis,
-      category: "edv",
-      payment: "bank",
-      note: "",
-      privateShare: 0,
-      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Lizenzhaus Beispiel GmbH",
+        supplierUstId: "",
+        invoiceNumber: `L-${lauf}`,
+        documentDate: input.datum,
+        dueDate: null,
+        serviceFrom: input.von,
+        serviceTo: input.bis,
+        category: "edv",
+        payment: "bank",
+        note: "",
+        privateShare: 0,
+        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

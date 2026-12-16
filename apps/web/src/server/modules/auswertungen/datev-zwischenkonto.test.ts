@@ -3,6 +3,7 @@ import { parseDatevBuchungsstapel } from "@haben/import";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * DATEV-Export des Zwischenkontos einer Gutschrift „erstattet bereits Bezahltes“ (#786): Die Buchung des Belegs trägt
@@ -59,19 +60,23 @@ describe.skipIf(!testDatabaseUrl)(
       lauf++;
       const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, lauf % 256, 9, 1]);
       const { id } = await documents.uploadDocument(actor, { bytes, filename: `datev-zwischenkonto-${lauf}.jpg` });
-      await documents.updateDocument(actor, id, {
-        supplierName: "Musterpartner GmbH",
-        supplierUstId: "",
-        supplierContactId,
-        invoiceNumber: nummer,
-        documentDate: "2026-05-10",
-        dueDate: null,
-        category: "buero",
-        payment: "bank",
-        note: "",
-        erstattetBezahltes: true,
-        amounts: [{ taxRate: 1900, net: -10_000, tax: -1_900 }],
-      });
+      await documents.updateDocument(
+        actor,
+        id,
+        mitKontierung({
+          supplierName: "Musterpartner GmbH",
+          supplierUstId: "",
+          supplierContactId,
+          invoiceNumber: nummer,
+          documentDate: "2026-05-10",
+          dueDate: null,
+          category: "buero",
+          payment: "bank",
+          note: "",
+          erstattetBezahltes: true,
+          amounts: [{ taxRate: 1900, net: -10_000, tax: -1_900 }],
+        }),
+      );
       await documents.bookDocument(actor, id);
       return id;
     }
@@ -84,20 +89,24 @@ describe.skipIf(!testDatabaseUrl)(
       lauf++;
       const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, lauf % 256, 9, 2]);
       const { id } = await documents.uploadDocument(actor, { bytes, filename: `datev-zwischenkonto-${lauf}.jpg` });
-      await documents.updateDocument(actor, id, {
-        supplierName: "Musterpartner GmbH",
-        supplierUstId: "",
-        supplierContactId,
-        invoiceNumber: nummer,
-        documentDate: "2025-12-10",
-        dueDate: null,
-        serviceFrom: "2026-01-01",
-        serviceTo: "2026-01-31",
-        category: "buero",
-        payment: "bank",
-        note: "",
-        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-      });
+      await documents.updateDocument(
+        actor,
+        id,
+        mitKontierung({
+          supplierName: "Musterpartner GmbH",
+          supplierUstId: "",
+          supplierContactId,
+          invoiceNumber: nummer,
+          documentDate: "2025-12-10",
+          dueDate: null,
+          serviceFrom: "2026-01-01",
+          serviceTo: "2026-01-31",
+          category: "buero",
+          payment: "bank",
+          note: "",
+          amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+        }),
+      );
       await documents.bookDocument(actor, id);
       return id;
     }

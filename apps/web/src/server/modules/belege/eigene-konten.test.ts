@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { alsBeleg, mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Eigene Sachkonten (#270, Stufe 1), Beleg und Aufteilung: Ein Beleg oder eine Zeile der Aufteilung bucht auf das eigene
@@ -21,7 +22,6 @@ const KONTEN = {
 
 describe.skipIf(!testDatabaseUrl)("Beleg mit eigenem Konto (Postgres, #270)", () => {
   let documents: typeof import("./documents.ts");
-  let eingabe: typeof import("./beleg-eingabe.ts");
   let cancellation: typeof import("./cancellation.ts");
   let konten: typeof import("../eigene-konten/index.ts");
   let reports: typeof import("../auswertungen/reports.ts");
@@ -34,7 +34,6 @@ describe.skipIf(!testDatabaseUrl)("Beleg mit eigenem Konto (Postgres, #270)", ()
   beforeAll(async () => {
     sql = await setupTestDb();
     documents = await import("./documents.ts");
-    eingabe = await import("./beleg-eingabe.ts");
     cancellation = await import("./cancellation.ts");
     konten = await import("../eigene-konten/index.ts");
     reports = await import("../auswertungen/reports.ts");
@@ -58,20 +57,24 @@ describe.skipIf(!testDatabaseUrl)("Beleg mit eigenem Konto (Postgres, #270)", ()
     fileSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, fileSeq % 256, Math.floor(fileSeq / 256), 83]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `konto-${fileSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Softwarehaus Nord GmbH",
-      supplierUstId: "",
-      invoiceNumber: `SN-${fileSeq}`,
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: "software",
-      ownAccountId,
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-      splits: [],
-      ...extra,
-    } as never);
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Softwarehaus Nord GmbH",
+        supplierUstId: "",
+        invoiceNumber: `SN-${fileSeq}`,
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: "software",
+        ownAccountId,
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+        positions: [],
+        ...extra,
+      } as never),
+    );
     return id;
   }
 
@@ -87,7 +90,7 @@ describe.skipIf(!testDatabaseUrl)("Beleg mit eigenem Konto (Postgres, #270)", ()
         const own = await reset(kontenrahmen);
         const id = await draft(own);
         const geladen = (await documents.getDocument(id))!;
-        expect(eingabe.formularansicht(geladen.document, geladen.positionen).document).toMatchObject({ category: "software", ownAccountId: own });
+        expect(alsBeleg(geladen)).toMatchObject({ category: "software", ownAccountId: own });
         await documents.bookDocument(actor, id);
         expect(await lines(id)).toEqual(
           [
@@ -114,7 +117,7 @@ describe.skipIf(!testDatabaseUrl)("Beleg mit eigenem Konto (Postgres, #270)", ()
         const own = await reset(kontenrahmen);
         const id = await draft(null, {
           category: null,
-          splits: [
+          positions: [
             { category: "software", ownAccountId: own, taxRate: 1900, net: 6_000 },
             { category: "buero", taxRate: 1900, net: 4_000 },
           ],
@@ -142,7 +145,7 @@ describe.skipIf(!testDatabaseUrl)("Beleg mit eigenem Konto (Postgres, #270)", ()
         const own = await reset(kontenrahmen);
         await expect(draft(own, { category: "buero" })).rejects.toThrow(/Elternkategorie/);
         await expect(draft("00000000-0000-4000-8000-000000000000")).rejects.toThrow(/Konto nicht gefunden/);
-        await expect(draft(null, { category: null, splits: [{ category: "buero", ownAccountId: own, taxRate: 1900, net: 10_000 }] })).rejects.toThrow(
+        await expect(draft(null, { category: null, positions: [{ category: "buero", ownAccountId: own, taxRate: 1900, net: 10_000 }] })).rejects.toThrow(
           /Elternkategorie/,
         );
         // ohne Kategorie kein eigenes Konto am Beleg
@@ -158,7 +161,7 @@ describe.skipIf(!testDatabaseUrl)("Beleg mit eigenem Konto (Postgres, #270)", ()
         expect(eigen[0]!.saldo).toBe(0);
         const reentry = await cancellation.reenterDocument(actor, id);
         const neu = (await documents.getDocument(reentry))!;
-        expect(eingabe.formularansicht(neu.document, neu.positionen).document.ownAccountId).toBe(own);
+        expect(alsBeleg(neu).ownAccountId).toBe(own);
       });
 
       it("ein verwendetes eigenes Konto lässt sich nicht löschen, nur archivieren", async () => {
@@ -170,7 +173,7 @@ describe.skipIf(!testDatabaseUrl)("Beleg mit eigenem Konto (Postgres, #270)", ()
 
       it("ein Konto, das nur an einer Zeile der Aufteilung hängt, lässt sich nicht löschen", async () => {
         const own = await reset(kontenrahmen);
-        await draft(null, { category: null, splits: [{ category: "software", ownAccountId: own, taxRate: 1900, net: 10_000 }] });
+        await draft(null, { category: null, positions: [{ category: "software", ownAccountId: own, taxRate: 1900, net: 10_000 }] });
         await expect(konten.deleteOwnAccount(actor, own)).rejects.toThrow(/verwendet/);
       });
 

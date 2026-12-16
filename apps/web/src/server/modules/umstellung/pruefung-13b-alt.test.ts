@@ -2,6 +2,7 @@ import type { SelfAssessedTax } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * #1396: Belege mit § 13b oder Erwerb, gebucht vor #551 (bis v0.6), tragen im Journal die Steuer ohne Abzug in der
@@ -51,20 +52,24 @@ describe.skipIf(!testDatabaseUrl)("Prüfung beim Update: § 13b und Erwerb aus V
   ) {
     docSeq++;
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq, 3, 96]), filename: `b${docSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Lieferant",
-      supplierUstId: "IE6388047V",
-      invoiceNumber: `R${docSeq}`,
-      documentDate: "2026-04-02",
-      dueDate: null,
-      category: art === "ig_erwerb" ? "wareneinkauf" : "edv",
-      payment: "privat",
-      note: "",
-      amounts,
-      privateShare,
-      reverseCharge: art,
-      ...(vorsteuerAbzug ? {} : { vorsteuerAnteil: 0 }),
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Lieferant",
+        supplierUstId: "IE6388047V",
+        invoiceNumber: `R${docSeq}`,
+        documentDate: "2026-04-02",
+        dueDate: null,
+        category: art === "ig_erwerb" ? "wareneinkauf" : "edv",
+        payment: "privat",
+        note: "",
+        amounts,
+        privateShare,
+        reverseCharge: art,
+        ...(vorsteuerAbzug ? {} : { vorsteuerAnteil: 0 }),
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

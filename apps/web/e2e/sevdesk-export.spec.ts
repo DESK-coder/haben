@@ -158,7 +158,8 @@ test("sevDesk ohne API: Export prüfen, übernehmen und Beleg mit Belegbild im A
   await expect(card.getByText("Ein Belegbild aus dem DATEV-Export wurde an einen vorhandenen API-Beleg angehängt.")).toBeVisible({ timeout: 60_000 });
   await gehe(page, `/archiv/beleg/${apiBeleg}`);
   await expect(page.getByText("Belegbild aus dem DATEV-Export von sevDesk.", { exact: true })).toBeVisible();
-  const link = page.getByRole("link", { name: /herunterladen/ });
+  // Den Download bietet der Seitenkopf; kann die Belegansicht das PDF nicht zeigen, nennt ihre Meldung dieselbe Datei
+  const link = page.locator(".page-head").getByRole("link", { name: /herunterladen/ });
   const datei = await page.request.get((await link.getAttribute("href"))!);
   expect(datei.ok()).toBe(true);
   expect((await datei.body()).subarray(0, 5).toString()).toBe("%PDF-");

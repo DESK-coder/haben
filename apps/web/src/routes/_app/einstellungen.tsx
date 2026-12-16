@@ -1,4 +1,4 @@
-import { isEinzelunternehmen } from "@haben/core";
+import { isEinzelunternehmen, isKapitalgesellschaft } from "@haben/core";
 import { currentFilingPeriod } from "@haben/core";
 import { Link, redirect, createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -340,7 +340,7 @@ function SettingsPage() {
           {bereich === "konten" && (
             <>
               <OwnAccountsCard overview={ownAccounts} />
-              <CostCentersCard costCenters={costCenters} />
+              <CostCentersCard costCenters={costCenters} gesellschaft={isKapitalgesellschaft(company.rechtsform)} sphaeren={company.sphaeren} />
             </>
           )}
           {bereich === "seiten" && <EigeneSeitenCard pages={customPages} />}

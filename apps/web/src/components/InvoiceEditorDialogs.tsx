@@ -73,7 +73,7 @@ export function InvoiceEditorDialogs({ editor }: { editor: InvoiceEditorModel })
           warnung={umsatzwarnung}
           action="festschreiben"
           onClose={() => setUmsatzwarnung(null)}
-          onConfirm={() => void run(() => finalizeSaved(umsatzwarnung.id, umsatzwarnung))}
+          onConfirm={() => void run(() => finalizeSaved(umsatzwarnung.id, umsatzwarnung.version, umsatzwarnung))}
         >
           <p>Bei Abbruch bleibt die Rechnung als Entwurf gespeichert.</p>
         </UmsatzgrenzeDialog>

@@ -3,7 +3,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import type { LexofficeImportProgress } from "../../db/schema.ts";
-import { sha256Of, storeFile } from "../../storage.ts";
+import { storeFile } from "../../storage.ts";
 import { progressMessage } from "./umzug-gemeinsam.ts";
 
 /*
@@ -104,8 +104,7 @@ async function importDunning(actor: string, importId: string, client: SevdeskCli
 type Pdf = NonNullable<Awaited<ReturnType<SevdeskClient["invoicePdf"]>>>;
 
 async function storePdf(tx: Tx, dunningId: string, name: string, pdf: Pdf, progress: LexofficeImportProgress): Promise<void> {
-  const sha256 = sha256Of(pdf.bytes);
-  await storeFile(pdf.bytes);
+  const sha256 = await storeFile(pdf.bytes, tx);
   const base = name.replace(/[^\w.-]+/g, "_");
   const [file] = await tx
     .insert(schema.legacyDunningFiles)

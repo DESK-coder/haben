@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 type Scenario = "skonto" | "aufteilung";
 type Profile = { kr: "SKR03" | "SKR04"; taxation: "ist" | "soll"; legalForm: "einzelunternehmen" | "gmbh" };
@@ -39,17 +40,21 @@ describe.skipIf(!testDatabaseUrl)("Gemeinsamer Belegstorno entspricht der manuel
   async function receipt() {
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, ++sequence, 37]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `parity-${sequence}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Musterlieferant GmbH",
-      supplierUstId: "",
-      invoiceNumber: "TEST-1",
-      documentDate: "2026-09-15",
-      dueDate: null,
-      category: "software",
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Musterlieferant GmbH",
+        supplierUstId: "",
+        invoiceNumber: "TEST-1",
+        documentDate: "2026-09-15",
+        dueDate: null,
+        category: "software",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

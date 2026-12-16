@@ -2,7 +2,7 @@ import { amountError, formatDecimal, parseEuro } from "@haben/core";
 import { useState } from "react";
 import { DatumFeld } from "../../components/DatumFeld.tsx";
 import { Field } from "../../components/Field.tsx";
-import { today } from "../../server/today.ts";
+import { useHeute } from "../../lib/heute.ts";
 import type { Data } from "./-bank-daten.ts";
 
 /*
@@ -20,7 +20,7 @@ export function useAnfangsbestand(konto: Konto) {
   const bisher = konto.providerOpening;
   const [betrag, setBetrag] = useState(bisher ? formatDecimal(bisher.betrag) : "");
   const [stichtag, setStichtag] = useState(bisher?.stichtag ?? konto.stichtagVorschlag ?? "");
-  const heute = today();
+  const heute = useHeute();
   const leer = betrag.trim() === "";
   const cents = leer ? null : parseEuro(betrag);
   const fehler = {

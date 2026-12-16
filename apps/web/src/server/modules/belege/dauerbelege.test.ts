@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { vorlagenBetraege } from "../../../lib/dauerbeleg.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Dauerbelege (Roadmap Platz 8): Büromiete mit Mietvertrag als Beleg, 1.000 € netto zuzüglich 19 % (der Vermieter hat
@@ -401,20 +402,24 @@ describe.skipIf(!testDatabaseUrl)("Dauerbelege (Postgres)", () => {
     await lauf.runDueDauerbelege("2026-11-05");
     const [beleg] = await belege(vorlage.id);
     const id = beleg!.id as string;
-    await documents.updateDocument(actor, id, {
-      supplierName: "Hafen Immobilien GmbH",
-      supplierUstId: "",
-      invoiceNumber: "MV-1",
-      documentDate: "2026-10-31",
-      dueDate: null,
-      category: "sonstiges",
-      payment: "bank",
-      note: "",
-      reverseCharge: null,
-      currency: "USD",
-      exchangeRate: null,
-      amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 100_000, originalTax: 19_000 }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Hafen Immobilien GmbH",
+        supplierUstId: "",
+        invoiceNumber: "MV-1",
+        documentDate: "2026-10-31",
+        dueDate: null,
+        category: "sonstiges",
+        payment: "bank",
+        note: "",
+        reverseCharge: null,
+        currency: "USD",
+        exchangeRate: null,
+        amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 100_000, originalTax: 19_000 }],
+      }),
+    );
     await bank.importStatement(
       actor,
       {
@@ -448,20 +453,24 @@ describe.skipIf(!testDatabaseUrl)("Dauerbelege (Postgres)", () => {
       const [beleg] = await belege(vorlage.id);
       const id = beleg!.id as string;
       // Auf der Belegseite umgestellt und gespeichert; gezahlt wird nur netto
-      await documents.updateDocument(actor, id, {
-        supplierName: "Hafen Immobilien GmbH",
-        supplierUstId: "IE9777587C",
-        invoiceNumber: "MV-2026-17",
-        documentDate: "2026-10-31",
-        dueDate: "2026-11-03",
-        category: "sonstiges",
-        payment: "bank",
-        note: "",
-        reverseCharge,
-        currency: "EUR",
-        exchangeRate: null,
-        amounts: [{ taxRate: 1900, net: 100_000, tax: 19_000 }],
-      });
+      await documents.updateDocument(
+        actor,
+        id,
+        mitKontierung({
+          supplierName: "Hafen Immobilien GmbH",
+          supplierUstId: "IE9777587C",
+          invoiceNumber: "MV-2026-17",
+          documentDate: "2026-10-31",
+          dueDate: "2026-11-03",
+          category: "sonstiges",
+          payment: "bank",
+          note: "",
+          reverseCharge,
+          currency: "EUR",
+          exchangeRate: null,
+          amounts: [{ taxRate: 1900, net: 100_000, tax: 19_000 }],
+        }),
+      );
       await bank.importStatement(
         actor,
         {

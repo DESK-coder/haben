@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type ReactNode, useId, useState } from "react";
+import type { EntwurfsStand } from "./invoice-editor-types.ts";
 import { errorMessage, formatSize } from "../lib/format.ts";
 import { removeInvoiceAttachmentFn, uploadInvoiceAttachments, type AttachmentKind } from "../server/functions/invoice-attachments.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
@@ -68,6 +69,7 @@ export function InvoiceAttachments({
   attachments,
   editable,
   aufklappen,
+  stand,
 }: {
   kind?: AttachmentKind;
   /** Rechnung oder Angebot; leer bei den Standardanhängen */
@@ -75,6 +77,8 @@ export function InvoiceAttachments({
   attachments: AttachmentRow[];
   editable: boolean;
   aufklappen?: Aufklappen;
+  /** Im Editor der Stand, den er zeigt: Eigene Änderungen an den Anhängen führen ihn weiter, nicht die eines anderen Tabs (draft-version.ts) */
+  stand?: EntwurfsStand;
 }) {
   const text = KINDS[kind];
   const router = useRouter();
@@ -89,12 +93,19 @@ export function InvoiceAttachments({
   async function work(action: () => Promise<Message[]>) {
     setBusy(true);
     setMessages([]);
+    const laeuft = action();
+    const gelungen = laeuft.then(
+      (meldungen) => meldungen.every((meldung) => meldung.tone !== "danger"),
+      () => false,
+    );
+    if (stand) stand.anhang.current = gelungen;
     try {
-      setMessages(await action());
+      setMessages(await laeuft);
       await router.invalidate();
     } catch (error) {
       setMessages([{ tone: "danger", text: errorMessage(error) }]);
     } finally {
+      if (stand?.anhang.current === gelungen) stand.anhang.current = null;
       setBusy(false);
     }
   }
@@ -106,7 +117,9 @@ export function InvoiceAttachments({
       form.append("kind", kind);
       if (ownerId) form.append("ownerId", ownerId);
       for (const file of files) form.append("files", file);
-      const results = await upload({ data: form });
+      if (stand?.version.current) form.append("basis", stand.version.current);
+      const { results, version: next } = await upload({ data: form });
+      if (stand && next) stand.version.current = next;
       return results.map((r) =>
         r.error
           ? { tone: "danger" as const, text: r.error }
@@ -119,7 +132,8 @@ export function InvoiceAttachments({
 
   const onRemove = (row: AttachmentRow) =>
     void work(async () => {
-      await remove({ data: { kind, ownerId, id: row.id } });
+      const removed = await remove({ data: { kind, ownerId, id: row.id, basis: stand?.version.current ?? undefined } });
+      if (stand && removed.version) stand.version.current = removed.version;
       return [{ tone: "ok", text: `${row.filename}: entfernt.` }];
     });
 

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Verrechnung zweier Eingangsbelege ohne Zahlung (#274). Anlass: eine Telekom-Gutschrift von 489,95 EUR,
@@ -49,17 +50,21 @@ describe.skipIf(!testDatabaseUrl)("Verrechnung zweier Belege ohne Zahlung (Postg
     // Eigene Bytes je Beleg: gleiche Datei erkennt Haben als Dublette und gibt den ersten Beleg zurueck
     const bytes = new Uint8Array([...JPEG, datum.charCodeAt(9), Math.abs(netto) % 251]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `${datum}-${netto}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: lieferant,
-      supplierUstId: "",
-      invoiceNumber: `R-${datum}-${netto}`,
-      documentDate: datum,
-      dueDate: null,
-      category: kategorie,
-      payment: "bank",
-      note: "",
-      amounts: [{ taxRate: 1900, net: netto, tax: steuer }],
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: lieferant,
+        supplierUstId: "",
+        invoiceNumber: `R-${datum}-${netto}`,
+        documentDate: datum,
+        dueDate: null,
+        category: kategorie,
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net: netto, tax: steuer }],
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }

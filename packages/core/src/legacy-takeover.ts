@@ -52,15 +52,20 @@ export function legacyOpenAt(voucher: LegacyOpenVoucher, cutoff: string): Legacy
   if (!voucher.payment) return { open: OPEN_STATUS.has(voucher.status) ? gross : 0, paidAfter: 0, issue: null };
   const openNow = Math.abs(voucher.payment.openAmount);
   const later = voucher.payment.items.filter((i) => !i.date || i.date > cutoff);
-  const sum = (items: typeof later) => items.reduce((s, i) => s + Math.abs(i.amount), 0);
-  const paidAfter = sum(later.filter((i) => LEGACY_PAYMENT_TYPES.has(i.type)));
-  const open = openNow + sum(later);
+  // Richtung aus der Gesamtsumme (oder vor Stichtag bei Ausgleich auf 0): unabhängig von der Sortierung am selben Tag
+  const total = voucher.payment.items.reduce((s, i) => s + i.amount, 0);
+  const beforeSum = voucher.payment.items.filter((i) => i.date && i.date <= cutoff).reduce((s, i) => s + i.amount, 0);
+  const sign = (total !== 0 ? total : beforeSum) < 0 ? -1 : 1;
+  const sum = (items: typeof later) => items.reduce((s, i) => s + sign * i.amount, 0);
+  const paidAfter = Math.max(0, sum(later.filter((i) => LEGACY_PAYMENT_TYPES.has(i.type))));
+  const rawOpen = openNow + sum(later);
+  const open = Math.max(0, rawOpen);
   const unknown = later.find((i) => i.date && !LEGACY_PAYMENT_TYPES.has(i.type) && !SETTLING_TYPES.has(i.type));
   const issue = later.some((i) => !i.date)
     ? "Zahlung ohne Datum"
     : unknown
       ? `nach dem Stichtag ausgeglichen mit „${unknown.type}“`
-      : open > gross
+      : rawOpen < 0 || rawOpen > gross
         ? "Zahlungen passen nicht zum Betrag"
         : null;
   return { open, paidAfter, issue };

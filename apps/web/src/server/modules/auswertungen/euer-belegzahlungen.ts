@@ -1,7 +1,7 @@
 import { ACCOUNTS, documentEuerEffects, journalDocumentEuerEffects, type DocumentEuerEffect, type EuerPayment } from "@haben/core";
 import { inArray, sql } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
-import { auswertungsKontierung, positionenJeBeleg } from "../belege/index.ts";
+import { abrechnungPrivatteil, auswertungsKontierung, positionenJeBeleg } from "../belege/index.ts";
 import { loadOwnAccountNumbers } from "../eigene-konten/index.ts";
 import { documentsMitEntnahme } from "../umsatzsteuer/index.ts";
 import { documentTotalsById } from "./euer-belege.ts";
@@ -26,7 +26,18 @@ export async function belegZahlungsWirkungen(q: Db | Tx, ids: string[]): Promise
   );
   if (partial.length === 0) return result;
   const d = schema.documents;
-  const docs = await q.select({ id: d.id, privateShare: d.privateShare }).from(d).where(inArray(d.id, partial));
+  const docs = await q.select({ id: d.id, privateShare: d.privateShare, abrechnung: d.abrechnung }).from(d).where(inArray(d.id, partial));
+  const amountRows = await q
+    .select({
+      documentId: schema.documentAmounts.documentId,
+      taxRate: schema.documentAmounts.taxRate,
+      net: schema.documentAmounts.net,
+      tax: schema.documentAmounts.tax,
+    })
+    .from(schema.documentAmounts)
+    .where(inArray(schema.documentAmounts.documentId, partial));
+  const amountsJe = new Map<string, typeof amountRows>();
+  for (const a of amountRows) amountsJe.set(a.documentId, [...(amountsJe.get(a.documentId) ?? []), a]);
   // Mit Kontonummer der eigenen Sachkonten: Die EÜR rundet Bewirtung je Journalzeile wie die Buchung (#1975)
   const eigene = await loadOwnAccountNumbers(q);
   const positionen = await positionenJeBeleg(partial, q);
@@ -52,7 +63,10 @@ export async function belegZahlungsWirkungen(q: Db | Tx, ids: string[]): Promise
     ) zahlungen order by datum, created_at, id`);
   for (const doc of docs) {
     // § 13b: die Zeilen behalten ihre Steuer; die EÜR rechnet mit selbstGeschuldet nur netto (euer-beleg.ts, #1975)
-    const { category, splits: lines } = auswertungsKontierung(positionen.get(doc.id) ?? [], eigene);
+    const positionenDesBelegs = positionen.get(doc.id) ?? [];
+    const { category, splits: lines } = auswertungsKontierung(positionenDesBelegs, eigene);
+    // Abrechnung mit Privatanteil (#3005): Die Entnahme gilt für die Differenz, wie im Nebenbuch (euer-journal-nebenbuch)
+    const privat = doc.abrechnung === null ? null : abrechnungPrivatteil(amountsJe.get(doc.id) ?? [], positionenDesBelegs);
     const payment: Extract<EuerPayment, { kind: "document" }> = {
       kind: "document",
       date: "",
@@ -60,7 +74,9 @@ export async function belegZahlungsWirkungen(q: Db | Tx, ids: string[]): Promise
       totals: totals.get(doc.id)!,
       privateShare: doc.privateShare,
       category,
-      ...(lines ? { splits: lines } : {}),
+      // Die Beträge einer Abrechnung sind die Differenz; die Kostenpositionen sind nur die Aufstellung (#3005)
+      ...(doc.abrechnung === null && lines ? { splits: lines } : {}),
+      ...(privat && !privat.verschieden && privat.privatteil.length > 0 ? { entnahme: privat.privatteil } : {}),
       ...(selbstGeschuldet.has(doc.id) ? { selbstGeschuldet: selbstGeschuldet.get(doc.id)! } : {}),
     };
     // `paid` ist bigint und kommt als Text; die EÜR rechnet mit Zahlen

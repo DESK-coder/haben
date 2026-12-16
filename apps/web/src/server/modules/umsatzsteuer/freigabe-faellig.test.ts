@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * Umbuchungen vom Zwischenkonto in ein späteres Jahr erst an ihrem Tag (#2201): Die Vorsteuer aus einem Leistungszeitraum
@@ -71,21 +72,25 @@ describe.skipIf(!testDatabaseUrl)("Freigaben der Vorsteuer in ein späteres Jahr
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 94, lauf % 251, Math.floor(lauf / 251)]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `lizenz-${lauf}.jpg` });
     const vorzeichen = input.erstattetBezahltes ? -1 : 1;
-    await documents.updateDocument(actor, id, {
-      supplierName: "Lizenzhaus Beispiel GmbH",
-      supplierUstId: "",
-      invoiceNumber: `L-${lauf}`,
-      documentDate: input.datum,
-      dueDate: null,
-      serviceFrom: input.von,
-      serviceTo: input.bis,
-      category: "edv",
-      payment: "bank",
-      note: "",
-      privateShare: 0,
-      amounts: [{ taxRate: 1900, net: vorzeichen * 10_000, tax: vorzeichen * 1_900 }],
-      ...(input.erstattetBezahltes ? { erstattetBezahltes: true } : {}),
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Lizenzhaus Beispiel GmbH",
+        supplierUstId: "",
+        invoiceNumber: `L-${lauf}`,
+        documentDate: input.datum,
+        dueDate: null,
+        serviceFrom: input.von,
+        serviceTo: input.bis,
+        category: "edv",
+        payment: "bank",
+        note: "",
+        privateShare: 0,
+        amounts: [{ taxRate: 1900, net: vorzeichen * 10_000, tax: vorzeichen * 1_900 }],
+        ...(input.erstattetBezahltes ? { erstattetBezahltes: true } : {}),
+      }),
+    );
     await documents.bookDocument(actor, id);
     return { id, nummer: `L-${lauf}` };
   }

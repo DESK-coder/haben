@@ -130,15 +130,8 @@ function DauerbelegDetailPage() {
           // Mit Millisekunden: String(Date) endet bei der Sekunde, zwei Aktionen in derselben Sekunde ließen das Formular stehen
           key={vorlage.updatedAt.toISOString()}
           initial={initial}
-          suppliers={suppliers}
-          categories={categories}
-          kleinunternehmer={kleinunternehmer}
-          rechtsform={rechtsform}
-          isNew={false}
-          withoutFile={!vorlage.sha256}
-          vertrag={vertrag}
-          laeuft={vorlage.status === "aktiv"}
-          anchorDay={vorlage.anchorDay}
+          stammdaten={{ suppliers, categories, kleinunternehmer, rechtsform }}
+          vorlage={{ isNew: false, withoutFile: !vorlage.sha256, vertrag, laeuft: vorlage.status === "aktiv", anchorDay: vorlage.anchorDay }}
           busy={busy}
           run={run}
           erfolg="Gespeichert. Die Änderung gilt für künftige Belege."

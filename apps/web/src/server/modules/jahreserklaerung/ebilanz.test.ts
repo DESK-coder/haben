@@ -3,6 +3,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { EricGeprueftClient, ericKennt } from "../../test-eric.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 /*
  * E-Bilanz einer GmbH aus den Buchungen: Werte, Betriebsvermögensvergleich und Anlagenspiegel, Prüfen mit ERiC (wenn
@@ -378,18 +379,22 @@ describe.skipIf(!testDatabaseUrl)("E-Bilanz (Postgres)", () => {
           [2, "2027-03-01", 90_000, { name: "Schreibtisch", kind: "buero", method: "sammelposten", usefulLifeMonths: null }],
         ] as const) {
           const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, n]), filename: `anlage-${n}.jpg` });
-          await documents.updateDocument(actor, id, {
-            supplierName: "Händler",
-            supplierUstId: "",
-            invoiceNumber: `A-${n}`,
-            documentDate: datum,
-            dueDate: null,
-            category: "anlage",
-            payment: "privat",
-            note: "",
-            amounts: [{ taxRate: 1900, net, tax: Math.round(net * 0.19) }],
-            asset,
-          });
+          await documents.updateDocument(
+            actor,
+            id,
+            mitKontierung({
+              supplierName: "Händler",
+              supplierUstId: "",
+              invoiceNumber: `A-${n}`,
+              documentDate: datum,
+              dueDate: null,
+              category: "anlage",
+              payment: "privat",
+              note: "",
+              amounts: [{ taxRate: 1900, net, tax: Math.round(net * 0.19) }],
+              asset,
+            }),
+          );
           await documents.bookDocument(actor, id);
         }
         await book("2027-03-15", [

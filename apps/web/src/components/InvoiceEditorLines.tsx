@@ -6,13 +6,15 @@ import { useWidthStep } from "../lib/use-width-step.ts";
 import { CatalogCombobox } from "./ArticleCombobox.tsx";
 import { AddAlternative, appendLine, AddLine, positionNumbers } from "./QuoteLines.tsx";
 import { ABSCHNITT_ID } from "./invoice-editor-abschnitte.ts";
+import { InvoiceCorrectionBalance } from "./InvoiceCorrectionBalance.tsx";
 import { Segmented } from "./Segmented.tsx";
 import { EditorLineRow } from "./InvoiceEditorLineRow.tsx";
 import { AddButton } from "./AddButton.tsx";
 import { BelegText, PLATZHALTER_HINWEIS } from "./BelegText.tsx";
-import { GroupedNumberingField } from "./LineLayout.tsx";
+import { Belegpositionsgrenze, GroupedNumberingField } from "./LineLayout.tsx";
 import { RemoveButton } from "./LineHeader.tsx";
 import { LineRows } from "./LineRows.tsx";
+import { TotalsTable } from "./TotalsTable.tsx";
 import type { InvoiceEditorModel } from "./use-invoice-editor.ts";
 import { BELEG_NAMEN, belegPlatzhalter } from "./beleg-platzhalter-werte.ts";
 
@@ -58,9 +60,6 @@ export function InvoiceEditorLines({ editor }: { editor: InvoiceEditorModel }) {
     kindIssue,
     lines,
     note,
-    previewGross,
-    previewNet,
-    previewTaxes,
     priceMode,
     quote,
     setDiscountText,
@@ -99,13 +98,14 @@ export function InvoiceEditorLines({ editor }: { editor: InvoiceEditorModel }) {
             {kindIssue}.
           </p>
         )}
+        <Belegpositionsgrenze anzahl={lines.length} />
         <PositionenAktionen editor={editor} rabatt={!rabattOffen} onRabatt={() => rabattZeile.onOffen(true)} />
         <GroupedNumberingField lines={lines} checked={groupedNumbering} onChange={setGroupedNumbering} />
         <Summen
           geld={(cents) => formatCurrency(cents, currencyCode)}
-          netto={previewNet}
-          brutto={previewGross}
-          steuern={showsVat ? previewTaxes : null}
+          netto={editor.previewNet}
+          brutto={editor.previewGross}
+          steuern={showsVat ? editor.previewTaxes : null}
           name={quote ? "Angebotssumme" : "Gesamtbetrag"}
           hinweis={quote && lines.some((l) => l.kind !== null) ? "Optionale Positionen und Alternativen zählen nicht mit" : null}
           rabatt={
@@ -123,6 +123,7 @@ export function InvoiceEditorLines({ editor }: { editor: InvoiceEditorModel }) {
               : null
           }
         />
+        <InvoiceCorrectionBalance editor={editor} />
       </div>
       <EditorText editor={editor} art="fuss" offen={zeigt.hinweis} onOeffnen={() => oeffnen("hinweis")} />
     </section>
@@ -220,72 +221,63 @@ export function Summen(props: {
   rabatt: RabattZeile | null;
 }) {
   const { geld, netto, brutto, steuern, name, hinweis, rabatt } = props;
+  const rows = steuern
+    ? [
+        { label: "Summe netto", amount: geld(netto) },
+        ...(steuern.length > 0 ? steuern : [{ rate: 1900, tax: 0 }]).map((satz) => ({
+          label: `Umsatzsteuer ${formatPercent(satz.rate)}`,
+          amount: geld(satz.tax),
+        })),
+      ]
+    : [];
   return (
-    <table className="summen-tabelle editor-summe">
-      <tbody>
-        {rabatt && (
-          <>
-            <tr>
-              <th scope="row" id={ABSCHNITT_ID.rabatt}>
-                Gesamtrabatt
-              </th>
-              <td className="num">
-                {/* Mülleimer vor dem Feld: So endet das Feld an der Kante der Beträge darunter */}
-                <span className="editor-rabatt">
-                  <RemoveButton
-                    name="Gesamtrabatt entfernen"
-                    onClick={rabatt.onEntfernen}
-                    danach={() => document.querySelector<HTMLElement>('button[aria-label="Gesamtrabatt hinzufügen"]')}
-                  />
-                  <input
-                    className="zeilen-feld num"
-                    name="discount"
-                    aria-label="Gesamtrabatt, Prozent oder Betrag"
-                    aria-invalid={rabatt.fehler ? true : undefined}
-                    aria-describedby="gesamtrabatt-hinweis"
-                    value={rabatt.text}
-                    placeholder="5 % / 100 €"
-                    autoComplete="off"
-                    autoFocus={rabatt.text === ""}
-                    onChange={(e) => rabatt.onChange(e.target.value)}
-                  />
-                </span>
-              </td>
-            </tr>
-            <tr>
-              <td colSpan={2} id="gesamtrabatt-hinweis" className={rabatt.fehler ? "field-error" : "small muted"}>
-                {rabatt.fehler ?? `Prozent oder Betrag (${rabatt.basis}). Skonto bleibt davon getrennt.`}
-              </td>
-            </tr>
-          </>
-        )}
-        {steuern && (
-          <>
-            <tr>
-              <th scope="row">Summe netto</th>
-              <td className="num">{geld(netto)}</td>
-            </tr>
-            {(steuern.length > 0 ? steuern : [{ rate: 1900, tax: 0 }]).map((satz) => (
-              <tr key={satz.rate}>
-                <th scope="row">Umsatzsteuer {formatPercent(satz.rate)}</th>
-                <td className="num">{geld(satz.tax)}</td>
-              </tr>
-            ))}
-          </>
-        )}
-        <tr className="summen-gesamt">
-          <th scope="row">{name}</th>
-          <td className="num">{geld(brutto)}</td>
-        </tr>
-        {hinweis && (
-          <tr>
-            <td colSpan={2} className="small muted">
-              {hinweis}
-            </td>
-          </tr>
-        )}
-      </tbody>
-    </table>
+    <TotalsTable
+      className="editor-summe"
+      rows={rows}
+      total={{ label: name, amount: geld(brutto) }}
+      note={hinweis}
+      before={rabatt && <RabattZeilen rabatt={rabatt} />}
+    />
+  );
+}
+
+/** Gesamtrabatt über den Summen: das Feld und darunter Fehler oder Erklärung */
+function RabattZeilen({ rabatt }: { rabatt: RabattZeile }) {
+  return (
+    <>
+      <tr>
+        <th scope="row" id={ABSCHNITT_ID.rabatt}>
+          Gesamtrabatt
+        </th>
+        <td className="num">
+          {/* Mülleimer vor dem Feld: So endet das Feld an der Kante der Beträge darunter */}
+          <span className="editor-rabatt">
+            <RemoveButton
+              name="Gesamtrabatt entfernen"
+              onClick={rabatt.onEntfernen}
+              danach={() => document.querySelector<HTMLElement>('button[aria-label="Gesamtrabatt hinzufügen"]')}
+            />
+            <input
+              className="zeilen-feld num"
+              name="discount"
+              aria-label="Gesamtrabatt, Prozent oder Betrag"
+              aria-invalid={rabatt.fehler ? true : undefined}
+              aria-describedby="gesamtrabatt-hinweis"
+              value={rabatt.text}
+              placeholder="5 % / 100 €"
+              autoComplete="off"
+              autoFocus={rabatt.text === ""}
+              onChange={(e) => rabatt.onChange(e.target.value)}
+            />
+          </span>
+        </td>
+      </tr>
+      <tr>
+        <td colSpan={2} id="gesamtrabatt-hinweis" className={rabatt.fehler ? "field-error" : "small muted"}>
+          {rabatt.fehler ?? `Prozent oder Betrag (${rabatt.basis}). Skonto bleibt davon getrennt.`}
+        </td>
+      </tr>
+    </>
   );
 }
 

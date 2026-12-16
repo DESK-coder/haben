@@ -1,4 +1,5 @@
 import { outgoingTaxIssues, section4Note, TAX_TREATMENTS, vatTerritory, VORSTEUER_BEFREIUNGEN, type OutgoingTaxDetails, type TaxTreatment } from "@haben/core";
+import { land } from "../lib/land.ts";
 import { useId } from "react";
 import { Select, type SelectGroup } from "./Select.tsx";
 import { Field } from "./Field.tsx";
@@ -65,7 +66,7 @@ const allowed = (value: TaxTreatment, kleinunternehmer: boolean, amLeistungstag?
  * (outgoingTaxIssues), damit Grund in der Liste und Fehler unter dem Feld nicht auseinanderlaufen; passt sie, undefined
  */
 export function exclusionReason(value: TaxTreatment, kleinunternehmer: boolean, amLeistungstag?: boolean): string | undefined {
-  return allowed(value, kleinunternehmer, amLeistungstag) ? undefined : outgoingTaxIssues(value, null, kleinunternehmer, amLeistungstag)[0];
+  return allowed(value, kleinunternehmer, amLeistungstag) ? undefined : outgoingTaxIssues(value, null, kleinunternehmer, land.inland, amLeistungstag)[0];
 }
 
 /**
@@ -128,7 +129,7 @@ export function OutgoingTaxFields(props: TaxFieldsProps) {
   const problemsId = useId();
   const problems = disabled
     ? []
-    : outgoingTaxIssues(treatment, details, kleinunternehmer, kleinunternehmerAmLeistungstag).filter((problem) => problem !== fieldError);
+    : outgoingTaxIssues(treatment, details, kleinunternehmer, land.inland, kleinunternehmerAmLeistungstag).filter((problem) => problem !== fieldError);
   const update = (patch: Partial<OutgoingTaxDetails>) => onDetailsChange({ ...values, ...patch });
   const detailsProps = { values, disabled, update };
 

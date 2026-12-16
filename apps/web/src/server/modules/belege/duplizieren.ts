@@ -1,4 +1,13 @@
-import { abziehbarerAnteil, saetzeOhneVorsteuerabzug, uebernommeneAnteile, type BasisPoints, type ExpenseCategory } from "@haben/core";
+import {
+  abziehbarerAnteil,
+  distribute,
+  PRIVATENTNAHME,
+  saetzeOhneVorsteuerabzug,
+  uebernommeneAnteile,
+  type BasisPoints,
+  type Cents,
+  type ExpenseCategory,
+} from "@haben/core";
 import { desc, eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { today } from "../../today.ts";
@@ -8,8 +17,7 @@ import { getContact, loadCompany } from "../stammdaten/index.ts";
 import type { DocumentInput } from "./beleg-schema.ts";
 import { DocumentError } from "./document-error.ts";
 import { uploadDocument, type Document, type DocumentAmount, type UploadResult } from "./documents.ts";
-import { formularansicht } from "./beleg-eingabe.ts";
-import { loadPositionen, type Belegposition } from "./positionen.ts";
+import { hatGespeichertePositionen, loadPositionen, positionenAusBeleg, type Belegposition } from "./positionen.ts";
 
 /*
  * Beleg duplizieren (#1295): ein neuer Entwurf mit der Kontierung eines vorhandenen Belegs, für wiederkehrende Einkäufe
@@ -22,12 +30,12 @@ import { loadPositionen, type Belegposition } from "./positionen.ts";
 type Satz = DocumentInput["amounts"][number]["taxRate"];
 
 /**
- * Felder des Duplikats: Lieferant, Positionen (Kategorie, eigenes Konto, Kostenstellen, Privatanteil), Bezahlung, Steuerbehandlung und
- * Beträge je Satz wie am Original, das Belegdatum heute. Lassen sich die Positionen als Kategorie mit Privatanteil
- * darstellen (formularansicht), geht das Duplikat diesen Weg und rundet wie das Original; sonst als Positionen mit der
- * Steuer je Satz des Originals. Leer bleiben Rechnungsnummer, Fälligkeit,
- * Leistungszeitraum (und mit ihm das Häkchen „Teilleistungen je Monat“, #2182), Notiz und „erstattet bereits Bezahltes“; der Kurs einer Fremdwährung gilt neu für den Monat des
- * Belegdatums (resolveExchangeRate). `vorgabe`: Vorsteueranteil nach den Firmendaten ohne Angabe am Beleg.
+ * Felder des Duplikats: Lieferant, Positionen (Kategorie, eigenes Konto, Kostenstellen, Privatanteil), Bezahlung,
+ * Steuerbehandlung und Beträge je Satz wie am Original, das Belegdatum heute. Die Positionen gehen mit dem Netto in
+ * Belegwährung mit, eine Entnahme in Euro mit ihrer Steuer, damit sie rundet wie am Original; die Steuer je Satz folgt aus
+ * den Beträgen des Originals. Leer bleiben Rechnungsnummer, Fälligkeit, Leistungszeitraum (und mit ihm das Häkchen
+ * „Teilleistungen je Monat“, #2182), Notiz und „erstattet bereits Bezahltes“; der Kurs einer Fremdwährung gilt neu für
+ * den Monat des Belegdatums (resolveExchangeRate). `vorgabe`: Vorsteueranteil nach den Firmendaten ohne Angabe am Beleg.
  */
 function duplicateFields(original: Document, amounts: DocumentAmount[], positionen: Belegposition[], vorgabe: BasisPoints, todayDate: string): DocumentInput {
   // Den Anteil 0 eines Satzes mit nicht abziehbaren Geschenken setzt das Buchen (wirksameVorsteuer); geerbt hielte er
@@ -38,23 +46,10 @@ function duplicateFields(original: Document, amounts: DocumentAmount[], position
     amounts.map((a) => (ohneAbzug.has(a.taxRate) ? null : a.vorsteuerAnteil)),
     vorgabe,
   );
-  const ansicht = formularansicht(original, positionen);
-  const alsPositionen = ansicht.splits.length > 0;
   const fremd = original.currency !== "EUR";
-  // Eine Aufteilung des bisherigen Formulars in Fremdwährung hat kein Netto laut Beleg; als Positionen ergäbe sie 0, als
-  // Aufteilung bleibt sie wie gespeichert neben den Beträgen je Satz
-  const alsAufteilung = fremd && ansicht.splits.some((p) => p.originalNet === null);
-  const zeilen = ansicht.splits.map((p) => ({
-    category: p.category as ExpenseCategory,
-    ownAccountId: p.ownAccountId,
-    kost1Id: p.kost1Id,
-    kost2Id: p.kost2Id,
-    taxRate: p.taxRate as Satz,
-    net: fremd && !alsAufteilung ? (p.originalNet ?? 0) : p.net,
-    description: p.description,
-    parentId: p.parentId ?? null,
-    allocation: p.allocation ?? null,
-  }));
+  // Die Positionen einer Abrechnung über einen Zeitraum (#3005) sind ihre Kosten, die Beträge je Satz die Differenz: Beide
+  // gehen unverändert mit dem Merker mit, ein Rest je Satz ergäbe hier keinen Sinn
+  const { netto, rest } = original.abrechnung ? { netto: positionen.map((p) => p.net), rest: [] } : nettoJePosition(positionen, amounts, fremd);
   return {
     supplierName: original.supplierName,
     supplierUstId: original.supplierUstId,
@@ -62,13 +57,8 @@ function duplicateFields(original: Document, amounts: DocumentAmount[], position
     invoiceNumber: "",
     documentDate: todayDate,
     dueDate: null,
-    category: alsPositionen ? null : (ansicht.document.category as ExpenseCategory | null),
-    ownAccountId: alsPositionen ? null : ansicht.document.ownAccountId,
-    kost1Id: alsPositionen ? null : ansicht.document.kost1Id,
-    kost2Id: alsPositionen ? null : ansicht.document.kost2Id,
     payment: original.payment,
     note: "",
-    privateShare: alsPositionen ? 0 : ansicht.document.privateShare,
     vorsteuerAnteil: anteile.beleg,
     reverseCharge: original.reverseCharge,
     asset: original.asset,
@@ -81,8 +71,57 @@ function duplicateFields(original: Document, amounts: DocumentAmount[], position
       originalNet: a.originalNet,
       originalTax: a.originalTax,
     })),
-    splits: alsAufteilung ? zeilen : [],
-    positions: alsAufteilung ? [] : zeilen,
+    positions: [
+      ...positionen.map((p, i) => ({
+        category: p.category as ExpenseCategory | null,
+        ownAccountId: p.ownAccountId,
+        kost1Id: p.kost1Id,
+        kost2Id: p.kost2Id,
+        taxRate: p.taxRate as Satz,
+        net: netto[i]!,
+        tax: !fremd && p.category === PRIVATENTNAHME ? p.tax : null,
+        description: p.description,
+        parentId: p.parentId ?? null,
+        allocation: p.allocation ?? null,
+      })),
+      ...rest.map(({ taxRate, net }) => ({ category: null, taxRate: taxRate as Satz, net })),
+    ],
+    abrechnung: original.abrechnung,
+  };
+}
+
+/**
+ * Netto je Position in Belegwährung und der Rest je Satz, den die Positionen noch nicht decken. Eine Aufteilung des
+ * früheren Formulars deckte die Beträge je Satz nicht immer ganz, und in Fremdwährung fehlt ihr das Netto laut Beleg
+ * (original_net leer). Das Duplikat behält die Beträge je Satz (docs/belege.md, Beträge je Steuersatz): Der Rest wird eine
+ * Position ohne Kategorie. Ohne Netto laut Beleg teilt Haben das Netto laut Beleg des Satzes nach dem gespeicherten Netto
+ * der Positionen und dem Rest; das ist vor dem Kurs das eingegebene, danach das umgerechnete in Euro. Ergeben die
+ * Positionen mehr als ihr Satz, lässt sich nicht sagen, welcher Betrag gilt: dann kein Duplikat.
+ */
+function nettoJePosition(
+  positionen: readonly Belegposition[],
+  amounts: readonly DocumentAmount[],
+  fremd: boolean,
+): { netto: Cents[]; rest: { taxRate: BasisPoints; net: Cents }[] } {
+  const saetze = [...new Set([...amounts.map((a) => a.taxRate), ...positionen.map((p) => p.taxRate)])];
+  const jeSatz = saetze.map((satz) => {
+    const plaetze = positionen.flatMap((p, i) => (p.taxRate === satz ? [i] : []));
+    const betrag = amounts.find((a) => a.taxRate === satz);
+    const gesamt = (fremd ? betrag?.originalNet : betrag?.net) ?? 0;
+    const ohneLautBeleg = fremd && plaetze.some((i) => positionen[i]!.originalNet === null);
+    // Bezug der gespeicherten Nettos: vor dem Kurs (Euro noch 0) die Belegwährung, danach Euro
+    const bezug = ohneLautBeleg && betrag?.net ? betrag.net : gesamt;
+    const gespeichert = plaetze.map((i) => (fremd && !ohneLautBeleg ? positionen[i]!.originalNet! : positionen[i]!.net));
+    const offen = bezug - gespeichert.reduce((s, n) => s + n, 0);
+    if (offen !== 0 && Math.sign(offen) !== Math.sign(bezug))
+      throw new DocumentError("Die Positionen des Belegs ergeben mehr als seine Beträge je Steuersatz. Korrigiere den Beleg, dann dupliziere ihn.");
+    const anteile = ohneLautBeleg ? distribute(gesamt, [...gespeichert, offen]) : [...gespeichert, offen];
+    return { satz, plaetze, anteile };
+  });
+  const netto = new Map(jeSatz.flatMap(({ plaetze, anteile }) => plaetze.map((platz, k) => [platz, anteile[k]!] as const)));
+  return {
+    netto: positionen.map((_, i) => netto.get(i) ?? 0),
+    rest: jeSatz.flatMap(({ satz, anteile }) => (anteile.at(-1) ? [{ taxRate: satz, net: anteile.at(-1)! }] : [])),
   };
 }
 
@@ -103,21 +142,20 @@ export async function duplicateDocument(actor: string, id: string, file: { bytes
   const kontakt = lieferant?.isSupplier && !lieferant.archivedAt ? lieferant.id : null;
   const konto = async (ownAccountId: string | null, category: string | null) =>
     ownAccountId && !(await ownAccountAssignmentProblem(db, ownAccountId, category)) ? ownAccountId : null;
-  const positionen = await loadPositionen(id);
+  // Festgeschriebener Altbestand ohne Zeilen trägt Kategorie, eigenes Konto und Privatanteil am Beleg; das Duplikat bekommt
+  // daraus Positionen, den Privatanteil als Entnahme je Satz (wie die Stornokopie, cancellation.ts)
+  const positionen = (await hatGespeichertePositionen(id))
+    ? await loadPositionen(id)
+    : positionenAusBeleg({ ...original, fremd: original.currency !== "EUR" }, amounts);
   const kostenstellen = positionen.some((p) => p.kost1Id || p.kost2Id) ? await listCostCenters() : [];
   const aktiveIds = new Set(kostenstellen.filter((k) => k.archivedAt === null).map((k) => k.id));
   const uebernehmeKostenstellen = ({ kost1Id, kost2Id }: CostCenterAssignment) => ({
     kost1Id: kost1Id && aktiveIds.has(kost1Id) ? kost1Id : null,
     kost2Id: kost2Id && aktiveIds.has(kost2Id) ? kost2Id : null,
   });
-  const beleg = {
-    ...original,
-    supplierContactId: kontakt,
-    ownAccountId: await konto(original.ownAccountId, original.category),
-  };
   const zeilen = await Promise.all(
     positionen.map(async (p) => ({ ...p, ...uebernehmeKostenstellen(p), ownAccountId: await konto(p.ownAccountId, p.category) })),
   );
-  const fields = duplicateFields(beleg, amounts, zeilen, abziehbarerAnteil(await loadCompany(), null), today());
+  const fields = duplicateFields({ ...original, supplierContactId: kontakt }, amounts, zeilen, abziehbarerAnteil(await loadCompany(), null), today());
   return uploadDocument(actor, file, { fields });
 }

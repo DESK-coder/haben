@@ -1,13 +1,8 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { wechseltageSetzen } from "../../db/test-protokoll.ts";
 
-/*
- * Regelbesteuerung ab (#2772): die Sperre der Datenbank (drizzle/0457) gegen den Verlauf der App, für
- * haben_kleinunternehmer_eintrag, benutzt und die Suche nach dem Wechsel W, aus den Gegenproben des Reviews. Für W rücken
- * die Tests den Zeitpunkt der Protokolleinträge nach hinten (nur in der Testdatenbank); sonst läge jeder Eintrag auf
- * heute und W wäre nie früher als der angegebene Tag.
- */
 describe.skipIf(!testDatabaseUrl)("Regelbesteuerung ab: der bisherige Wechsel W im Trigger (Postgres)", () => {
   let sql: postgres.Sql;
   let company: typeof import("../stammdaten/company.ts");
@@ -55,17 +50,6 @@ describe.skipIf(!testDatabaseUrl)("Regelbesteuerung ab: der bisherige Wechsel W 
     return seq;
   }
 
-  /** Nur im Test: Zeitpunkt von Protokolleinträgen auf einen Tag (12 Uhr deutsche Zeit) setzen */
-  async function zeitreise(tage: Record<number, string>) {
-    await sql.begin(async (tx) => {
-      await tx`alter table audit_log disable trigger audit_log_append_only`;
-      for (const [seq, tag] of Object.entries(tage)) {
-        await tx`update audit_log set at = (${tag}::date + time '12:00') at time zone 'Europe/Berlin' where seq = ${Number(seq)}`;
-      }
-      await tx`alter table audit_log enable trigger audit_log_append_only`;
-    });
-  }
-
   /** Regelbesteuerung (Vorgabe 05.01., bestätigt 10.01.), Kleinunternehmer ab 01.03., ohne Tag zurück am 01.05. des Vorjahrs */
   async function regelKleinRegel() {
     const initial = await company.loadCompany();
@@ -78,7 +62,7 @@ describe.skipIf(!testDatabaseUrl)("Regelbesteuerung ab: der bisherige Wechsel W 
     const ku = company.companySchema.parse({ ...(await company.loadCompany()), kleinunternehmer: true });
     await guard.saveCompany(actor, { ...ku, kleinunternehmer: false }, today);
     const r2 = await letzterFirmenEintrag();
-    await zeitreise({ [vorgabe]: `${vj}-01-05`, [r0]: `${vj}-01-10`, [r1]: `${vj}-03-01`, [r2]: `${vj}-05-01` });
+    await wechseltageSetzen(sql, { [vorgabe]: `${vj}-01-05`, [r0]: `${vj}-01-10`, [r1]: `${vj}-03-01`, [r2]: `${vj}-05-01` });
     expect(await verlauf.kleinunternehmerForMonth(vj, 2)).toBe(false);
     expect(await verlauf.kleinunternehmerForMonth(vj, 4)).toBe(true);
     expect(await verlauf.kleinunternehmerForMonth(vj, 5)).toBe(false);
@@ -93,6 +77,21 @@ describe.skipIf(!testDatabaseUrl)("Regelbesteuerung ab: der bisherige Wechsel W 
       await tx`insert into company select * from firma`;
     });
   }
+
+  it.each([true, false])("nach einer Buchung ab dem bisherigen Wechsel keinen gesperrten Tag vorschlagen (Tag angegeben: %s)", async (angegeben) => {
+    await regelKleinRegel();
+    const jetzt = company.companySchema.parse(await company.loadCompany());
+    if (angegeben) await guard.saveCompany(actor, { ...jetzt, regelbesteuerungAb: `${vj}-05-01` }, today);
+    await buchen(`${vj}-06-10`);
+
+    // Ab Mai schon gebucht: Weder der Tag nach der Buchung noch das Leeren des Feldes verlegt den Wechsel.
+    const verschieben = (tag: string | null) => guard.saveCompany(actor, { ...jetzt, regelbesteuerungAb: tag }, today);
+    await verschieben(null);
+    expect(await verlauf.kleinunternehmerForMonth(vj, 5)).toBe(false);
+    await expect(verschieben(`${vj}-06-11`)).rejects.toThrow("Regelbesteuerung ab");
+    await expect(verschieben(`${vj}-03-01`)).rejects.toThrow("Der Tag lässt sich nicht mehr ändern.");
+    await expect(verschieben(`${vj}-04-01`)).rejects.toThrow("Der Tag lässt sich nicht mehr ändern.");
+  });
 
   it("W ist der früheste Tag nach K, nicht der des ersten Eintrags (Gegenprobe min statt ORDER BY a.seq LIMIT 1)", async () => {
     // Kleinunternehmer ab 01.03., am 01.05. ohne Tag ausgeschaltet, dann per App auf „Regelbesteuerung ab 01.04.“ vorgezogen
@@ -117,7 +116,7 @@ describe.skipIf(!testDatabaseUrl)("Regelbesteuerung ab: der bisherige Wechsel W 
     const r0 = await letzterFirmenEintrag();
     await guard.saveCompany(actor, { ...regel, kleinunternehmer: true }, today);
     const r1 = await letzterFirmenEintrag();
-    await zeitreise({ [r0]: `${vj}-01-10`, [r1]: `${vj}-03-01` });
+    await wechseltageSetzen(sql, { [r0]: `${vj}-01-10`, [r1]: `${vj}-03-01` });
     const ku = company.companySchema.parse({ ...(await company.loadCompany()), kleinunternehmer: true });
     await guard.saveCompany(actor, { ...ku, kleinunternehmer: false, regelbesteuerungAb: `${vj}-04-01` }, today);
     await guard.saveCompany(actor, { ...ku, kleinunternehmer: false, regelbesteuerungAb: `${vj}-06-01` }, today);
@@ -141,7 +140,7 @@ describe.skipIf(!testDatabaseUrl)("Regelbesteuerung ab: der bisherige Wechsel W 
     const r1 = await letzterFirmenEintrag();
     await guard.saveCompany(actor, { ...regel, kleinunternehmer: false }, today);
     const r2 = await letzterFirmenEintrag();
-    await zeitreise({ [r0]: `${vj}-01-10`, [r1]: `${vj}-03-01`, [r2]: `${vj}-03-01` });
+    await wechseltageSetzen(sql, { [r0]: `${vj}-01-10`, [r1]: `${vj}-03-01`, [r2]: `${vj}-03-01` });
     await buchen(`${vj}-02-15`);
     expect(await verlauf.kleinunternehmerForMonth(vj, 2)).toBe(false);
     // Die App lehnt „Regelbesteuerung ab 01.04.“ ab: Bis 31.03. gälte dann der Kleinunternehmer, samt Februar …

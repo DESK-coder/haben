@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "./test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
 
 function dkbCsv(rows: string[][]) {
   const header = `"Girokonto";"DE12 1203 0000 1234 5678 90"\n""\n`;
@@ -133,20 +134,24 @@ describe.skipIf(!testDatabaseUrl)("Gewinn nach der DATEV-Formel im Abgleich (Pos
     docSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq % 256, Math.floor(docSeq / 256), 7]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `b${docSeq}.jpg` });
-    await documents.updateDocument(actor, id, {
-      supplierName: "Lieferant",
-      supplierUstId: "",
-      invoiceNumber: `R${docSeq}`,
-      documentDate: date,
-      dueDate: null,
-      category: extra.category ?? "edv",
-      payment: extra.payment ?? "bank",
-      note: "",
-      amounts,
-      privateShare: extra.privateShare ?? 0,
-      reverseCharge: extra.reverseCharge ?? null,
-      ...(extra.splits ? { splits: extra.splits } : {}),
-    });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Lieferant",
+        supplierUstId: "",
+        invoiceNumber: `R${docSeq}`,
+        documentDate: date,
+        dueDate: null,
+        category: extra.category ?? "edv",
+        payment: extra.payment ?? "bank",
+        note: "",
+        amounts,
+        privateShare: extra.privateShare ?? 0,
+        reverseCharge: extra.reverseCharge ?? null,
+        ...(extra.splits ? { positions: extra.splits } : {}),
+      }),
+    );
     await documents.bookDocument(actor, id);
     return id;
   }
@@ -298,20 +303,24 @@ describe.skipIf(!testDatabaseUrl)("Gewinn nach der DATEV-Formel im Abgleich (Pos
         const assets = await import("../buchhaltung/assets.ts");
         docSeq++;
         const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq, 9, 9]), filename: `a${docSeq}.jpg` });
-        await documents.updateDocument(actor, id, {
-          supplierName: "Händler",
-          supplierUstId: "",
-          invoiceNumber: "A-1",
-          documentDate: "2026-11-15",
-          dueDate: null,
-          category: "anlage",
-          payment: "bank",
-          note: "",
-          privateShare: 0,
-          reverseCharge: null,
-          amounts: [{ taxRate: 1900, net: 300_001, tax: 57_000 }],
-          asset: { name: "Server", kind: "edv", method: "linear", usefulLifeMonths: 36 },
-        } as never);
+        await documents.updateDocument(
+          actor,
+          id,
+          mitKontierung({
+            supplierName: "Händler",
+            supplierUstId: "",
+            invoiceNumber: "A-1",
+            documentDate: "2026-11-15",
+            dueDate: null,
+            category: "anlage",
+            payment: "bank",
+            note: "",
+            privateShare: 0,
+            reverseCharge: null,
+            amounts: [{ taxRate: 1900, net: 300_001, tax: 57_000 }],
+            asset: { name: "Server", kind: "edv", method: "linear", usefulLifeMonths: 36 },
+          } as never),
+        );
         await documents.bookDocument(actor, id);
         const txs = await transactions([ausgang("20.12.26", "Händler", "-1.000,00"), ausgang("15.01.27", "Händler", "-2.570,01")]);
         for (const t of txs) await bank.allocate(actor, { kind: "document", transactionId: t.id, documentId: id, amount: t.amount });
@@ -394,21 +403,25 @@ describe.skipIf(!testDatabaseUrl)("Gewinn nach der DATEV-Formel im Abgleich (Pos
         await reset("ist", kontenrahmen);
         docSeq++;
         const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, docSeq, 8, 8]), filename: `u${docSeq}.jpg` });
-        await documents.updateDocument(actor, id, {
-          supplierName: "Lieferant",
-          supplierUstId: "",
-          invoiceNumber: "U-1",
-          documentDate: "2026-03-01",
-          dueDate: null,
-          category: "telefon",
-          payment: "bank",
-          note: "",
-          privateShare: 30,
-          reverseCharge: null,
-          currency: "USD",
-          exchangeRate: "1,25",
-          amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 12_500, originalTax: 2_375 }],
-        } as never);
+        await documents.updateDocument(
+          actor,
+          id,
+          mitKontierung({
+            supplierName: "Lieferant",
+            supplierUstId: "",
+            invoiceNumber: "U-1",
+            documentDate: "2026-03-01",
+            dueDate: null,
+            category: "telefon",
+            payment: "bank",
+            note: "",
+            privateShare: 30,
+            reverseCharge: null,
+            currency: "USD",
+            exchangeRate: "1,25",
+            amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 12_500, originalTax: 2_375 }],
+          } as never),
+        );
         await documents.bookDocument(actor, id);
         const [tx] = await transactions([ausgang("05.03.26", "Lieferant", bezahlt)]);
         await bank.allocateWithRest(actor, { transactionId: tx!.id, target: { kind: "document", documentId: id }, rest: "kursdifferenz" });

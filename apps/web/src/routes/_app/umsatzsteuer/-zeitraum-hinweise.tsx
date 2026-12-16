@@ -22,7 +22,14 @@ export function ZeitraumHinweise({ data }: { data: PageData }) {
   const vorpruefung = offen ? data.preflight : [];
   const mitLink = (issue: PageData["preflight"][number]) => (
     <>
-      {issue.text} <Link to={issue.link}>{ZIEL[issue.link]}</Link>
+      {issue.text}{" "}
+      {issue.link === "/belege" ? (
+        <Link to="/belege" search={{ status: issue.belegFilter ?? "pruefen" }}>
+          {ZIEL[issue.link]}
+        </Link>
+      ) : (
+        <Link to={issue.link}>{ZIEL[issue.link]}</Link>
+      )}
     </>
   );
   const ruhig: { key: string; inhalt: ReactNode }[] = vorpruefung

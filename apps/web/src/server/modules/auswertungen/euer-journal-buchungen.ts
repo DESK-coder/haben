@@ -3,6 +3,7 @@ import {
   carriesForward,
   isSaldenvortrag,
   istDatevSteuerkonto,
+  istOffenerPostenKonto,
   ustVerrechnungskonten,
   type EuerAusJournal,
   type JournalZeile,
@@ -184,7 +185,8 @@ export function ohneVorgetrageneUst(b: Buchung): Zeile[] {
   return b.zeilen.filter((z) => !abrechnung.includes(z.account) && !istDatevSteuerkonto(b.kontenrahmen, z.account));
 }
 
-export const offenerPosten = (kr: Kontenrahmen, z: Zeile) => z.account === ACCOUNTS[kr].forderungen || z.account === ACCOUNTS[kr].verbindlichkeiten;
+/** Zeile auf Forderungen, Verbindlichkeiten oder einem Personenkonto aus einem Belegimport (#2777): wirkt erst mit der Zahlung */
+export const offenerPosten = (kr: Kontenrahmen, z: Zeile) => istOffenerPostenKonto(kr, z.account);
 
 /** Fügt `b` der Liste unter `key` an */
 function anhaengen<T>(map: Map<string, T[]>, key: string, b: T) {

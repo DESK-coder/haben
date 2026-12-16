@@ -3,6 +3,7 @@ import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStre
 import { describe, expect, it } from "vitest";
 import { sampleDocument } from "./samples.ts";
 import { briefpapierUnterlegen, pruefeBriefpapierPdf } from "./briefpapier-pdf.ts";
+import { parseContent } from "./briefpapier-pdf-inhalt.ts";
 import { renderInvoicePdf } from "./pdf.ts";
 
 describe("PDF-Briefpapier", () => {
@@ -146,6 +147,45 @@ describe("PDF-Briefpapier", () => {
     page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3WinAnsi 12 Tf 100 700 Td (\\351) Tj ET"))));
 
     expect(await pruefeBriefpapierPdf(await pdf.save())).toEqual({ geeignet: true, gruende: [] });
+  });
+
+  it("begrenzt die Anzahl von Inhaltsoperanden", () => {
+    expect(parseContent("() ".repeat(1_001), () => false).ungueltig).toBe(true);
+  });
+
+  it("akzeptiert MacRoman-Type-3-Glyphen außerhalb des ASCII-Bereichs", async () => {
+    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
+    const page = pdf.getPages()[0]!;
+    const charProc = pdf.context.register(pdf.context.stream(new TextEncoder().encode("600 0 d0 0 0 600 700 re f")));
+    const font = pdf.context.register(
+      pdf.context.obj({
+        Type: "Font",
+        Subtype: "Type3",
+        FontBBox: [0, 0, 600, 700],
+        FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
+        CharProcs: { eacute: charProc },
+        Encoding: "MacRomanEncoding",
+        FirstChar: 142,
+        LastChar: 142,
+        Widths: [600],
+        Resources: {},
+      }),
+    );
+    const resources = page.node.Resources()!;
+    const fonts = resources.lookupMaybe(PDFName.of("Font"), PDFDict) ?? pdf.context.obj({});
+    fonts.set(PDFName.of("Type3MacRoman"), font);
+    resources.set(PDFName.of("Font"), fonts);
+    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3MacRoman 12 Tf 100 700 Td (\\216) Tj ET"))));
+
+    expect(await pruefeBriefpapierPdf(await pdf.save())).toEqual({ geeignet: true, gruende: [] });
+  });
+
+  it("lehnt Textoperatoren mit fehlender Font-Ressource ab", async () => {
+    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
+    const page = pdf.getPages()[0]!;
+    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /MissingFont 12 Tf (A) Tj ET"))));
+
+    expect((await pruefeBriefpapierPdf(await pdf.save())).geeignet).toBe(false);
   });
 
   it("stellt die Type-3-Schrift mit dem Grafikzustand q/Q wieder her", async () => {

@@ -46,6 +46,13 @@ describe("Suche nach Nummer, Bezeichnung und Gruppe", () => {
     ]);
   });
 
+  it("findet Entsorgung über Müll, Abfall und Container (#3301)", () => {
+    expect(suche("SKR03", "Müll")).toEqual(["entsorgung"]);
+    expect(suche("SKR04", "abfall")).toEqual(["entsorgung"]);
+    expect(suche("SKR04", "Container")).toEqual(["entsorgung"]);
+    expect(suche("SKR03", "4969")).toEqual(["entsorgung"]);
+  });
+
   it("sucht in der Bezeichnung mit Nummer und in der Gruppe, ein Label ohne Nummer bleibt, wie es ist", () => {
     expect(kategorieSuchfelder("Erlöse", "Einnahmen")).toEqual(["Erlöse", "Einnahmen"]);
     expect(kategorieSuchfelder("Telefon (6805)", "Büro und IT")).toEqual(["Telefon (6805)", "Büro und IT"]);

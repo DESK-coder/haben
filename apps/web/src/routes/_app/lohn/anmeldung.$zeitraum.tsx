@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import {
   BESCHAEFTIGUNGSARTEN,
   DIRECT_BOOKINGS,
@@ -38,7 +39,7 @@ export const Route = createFileRoute("/_app/lohn/anmeldung/$zeitraum")({
     if (!zeitraum) throw notFound();
     return getLsta({ data: zeitraum });
   },
-  head: ({ loaderData }) => ({ meta: [{ title: `Lohnsteuer-Anmeldung ${loaderData?.label ?? ""} · Haben` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(`Lohnsteuer-Anmeldung ${loaderData?.label ?? ""}`) }] }),
   component: LstaPage,
 });
 

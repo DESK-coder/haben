@@ -179,8 +179,9 @@ describe.skipIf(!testDatabaseUrl)("Dauerbelege (Postgres)", () => {
   it.each([
     ["SKR03", "ist", "ausgangsfrachten", "4730", "1576", "1600"],
     ["SKR04", "soll", "verpackung", "6710", "1406", "3300"],
+    ["SKR04", "ist", "entsorgung", "6859", "1406", "3300"],
   ] as const)(
-    "%s, %s: Dauerbeleg mit der Kategorie „%s“ bucht auf deren Konto (#2918)",
+    "%s, %s: Dauerbeleg mit der Kategorie „%s“ bucht auf deren Konto (#2918, #3301)",
     async (kontenrahmen, versteuerung, category, aufwand, vorsteuer, verb) => {
       await reset(kontenrahmen, versteuerung);
       const vorlage = await dauer.createDauerbeleg(
@@ -250,6 +251,60 @@ describe.skipIf(!testDatabaseUrl)("Dauerbelege (Postgres)", () => {
     expect(nachher[1]!.sha256).not.toBe(vorher[0]!.sha256);
     const [amount] = await sql`select net, tax from document_amounts where document_id = ${nachher[0]!.id}`;
     expect({ ...amount }).toEqual({ net: 100_000, tax: 19_000 });
+  });
+
+  it("Vertragsbeginn (gilt ab): mit dem ersten Termin vorbelegt, eigener Wert, leer erlaubt; der Lauf bleibt wie er ist (#3274)", async () => {
+    await reset();
+    // Ohne startDate: gespeichert wird der erste Termin, wie bisher
+    const vorbelegt = await dauer.createDauerbeleg(actor, miete({ name: "Später", nextDate: "2026-12-31" }), vertrag());
+    expect(vorbelegt.startDate).toBe("2026-12-31");
+
+    // Eigener Vertragsbeginn vor dem ersten Termin: genau dieser Wert; die Termine kommen weiter aus nextDate
+    const ab = await dauer.createDauerbeleg(actor, miete({ name: "Versicherung", nextDate: "2026-09-30", startDate: "2026-01-01" }), vertrag("Police"));
+    expect(ab.startDate).toBe("2026-01-01");
+    expect((await dauer.getDauerbeleg(ab.id))!.termine).toEqual(["2026-09-30", "2026-10-30", "2026-11-30"]);
+    // Ein Termin vor dem Beginn wird nicht abgewiesen: der Lauf legt den fälligen Termin an
+    expect(await lauf.runDueDauerbelege("2026-10-05")).toEqual({ created: 1, errors: [] });
+    expect((await belege(ab.id)).map((r) => r.document_date)).toEqual(["2026-09-30"]);
+
+    // Ändern: neuer Wert, Feld fehlt (bleibt), explizit null (leert)
+    expect((await dauer.updateDauerbeleg(actor, ab.id, miete({ name: "Versicherung", nextDate: "2026-09-30", startDate: "2026-02-15" }), null)).startDate).toBe(
+      "2026-02-15",
+    );
+    expect((await dauer.updateDauerbeleg(actor, ab.id, miete({ name: "Versicherung", nextDate: "2026-09-30" }), null)).startDate).toBe("2026-02-15");
+    expect((await dauer.updateDauerbeleg(actor, ab.id, miete({ name: "Versicherung", nextDate: "2026-09-30", startDate: null }), null)).startDate).toBeNull();
+    const [stand] = await sql`select start_date::text from recurring_documents where id = ${ab.id}`;
+    expect(stand!.start_date).toBeNull();
+  });
+
+  it("Anlegen mit ausdrücklich leerem Vertragsbeginn speichert null statt des ersten Termins (#3274)", async () => {
+    await reset();
+    // Das Formular schickt beim geleerten Feld startDate: null. Das ist „leer erlaubt“ und nicht „nicht gesetzt“ wie ein
+    // fehlender Schlüssel (der nimmt den ersten Termin, siehe der Fall oben), deshalb bleibt die Spalte NULL.
+    const leer = await dauer.createDauerbeleg(actor, miete({ name: "Ohne Beginn", nextDate: "2026-10-31", startDate: null }), vertrag("Ohne Beginn"));
+    expect(leer.startDate).toBeNull();
+    const [stand] = await sql`select start_date::text from recurring_documents where id = ${leer.id}`;
+    expect(stand!.start_date).toBeNull();
+  });
+
+  it("Vertragsbeginn nach dem Ende: beim Anlegen und im Update gegen den wirksamen Wert abgewiesen (#3274)", async () => {
+    await reset();
+    await expect(dauer.createDauerbeleg(actor, miete({ nextDate: "2026-09-30", startDate: "2027-01-01", endDate: "2026-12-31" }), vertrag())).rejects.toThrow(
+      "Der Vertragsbeginn liegt nach dem Ende.",
+    );
+
+    // Gespeicherter Beginn 30.09., Update ohne startDate setzt nur das Ende davor (15.09., weiter nach dem nächsten Termin):
+    // `values` prüft nur die Eingabe, deshalb muss das Update gegen den wirksamen Beginn prüfen
+    const vorlage = await dauer.createDauerbeleg(actor, miete({ nextDate: "2026-08-01", startDate: "2026-09-30", endDate: "2026-12-31" }), vertrag());
+    await expect(dauer.updateDauerbeleg(actor, vorlage.id, miete({ nextDate: "2026-08-01", endDate: "2026-09-15" }), null)).rejects.toThrow(
+      "Der Vertragsbeginn liegt nach dem Ende.",
+    );
+    const [stand] = await sql`select start_date::text, end_date::text from recurring_documents where id = ${vorlage.id}`;
+    expect({ ...stand }).toEqual({ start_date: "2026-09-30", end_date: "2026-12-31" });
+    // Ein Update, das den Beginn mitzieht, geht durch
+    expect(
+      (await dauer.updateDauerbeleg(actor, vorlage.id, miete({ nextDate: "2026-08-01", startDate: "2026-09-01", endDate: "2026-09-15" }), null)).startDate,
+    ).toBe("2026-09-01");
   });
 
   it("Pausieren, Fortsetzen ohne die Termine der Pause, Beenden; Ende per Datum", async () => {

@@ -103,7 +103,7 @@ Der Zeilenbetrag ist Menge mal Einzelpreis, kaufmännisch auf Cent gerundet. Er 
 
 Über jeder Position steht eine Linie mit ihrer Nummer. Die Reihenfolge änderst du am Griff davor: ziehen oder anklicken und **Nach oben** bzw. **Nach unten** wählen. Am Ende der Linie stehen das Menü `⋯` und der Mülleimer.
 
-In einer Rechnung, einem Angebot und einer Vorlage für wiederkehrende Rechnungen kopierst du eine Position über **⋯ → Duplizieren**. Die Kopie lässt sich getrennt bearbeiten. Alternativen bleiben bei ihrer Hauptposition. Endet die ursprüngliche Position mit einer Zwischensumme, steht die Kopie dahinter.
+In einer Rechnung, einem Angebot, einer Auftragsbestätigung, einer Vorlage für wiederkehrende Rechnungen und einem Lieferschein ohne Auftragsbestätigung kopierst du eine Position über **⋯ → Duplizieren**. Die Kopie lässt sich getrennt bearbeiten. Alternativen bleiben bei ihrer Hauptposition. Endet die ursprüngliche Position mit einer Zwischensumme, steht die Kopie dahinter.
 
 ### Überschriften, Zwischensummen und Paketpreise
 

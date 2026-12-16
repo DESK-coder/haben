@@ -16,9 +16,11 @@ import {
   nullNebenBetrag,
   satzSchonDarueber,
   satzVergeben,
+  startMitTermin,
   vorlagenBetraege,
   type VorlagenBetrag,
   zeilenAusVorlage,
+  zeitraumText,
 } from "./dauerbeleg.ts";
 
 /* Beträge einer Dauerbeleg-Vorlage beim Speichern (#1975): Was das Formular schickt, entscheidet, welche Positionen der
@@ -722,5 +724,40 @@ describe("Zurück zur Kleinbetragsrechnung nach geändertem Betrag (#355)", () =
 
   it("setzt für einen vertippten Betrag keinen alten Wert ein", () => {
     expect(zurueck("59,501").gross).toBe("59,501");
+  });
+});
+
+/* Vertragsbeginn („gilt ab“) an der Vorlage (#3274) */
+
+describe("Vertragszeitraum einer Vorlage (#3274)", () => {
+  it("beide Grenzen: gilt ab … bis …", () => {
+    expect(zeitraumText("2026-03-01", "2026-12-31")).toBe("gilt ab 01.03.2026 bis 31.12.2026");
+  });
+
+  it("nur Beginn: gilt ab …", () => {
+    expect(zeitraumText("2026-03-01", null)).toBe("gilt ab 01.03.2026");
+  });
+
+  it("nur Ende: bis …", () => {
+    expect(zeitraumText(null, "2026-12-31")).toBe("bis 31.12.2026");
+  });
+
+  it("keine Grenze: nichts anzuzeigen", () => {
+    expect(zeitraumText(null, null)).toBe("");
+  });
+});
+
+describe("Beim Anlegen zieht der Vertragsbeginn mit dem ersten Termin (#3274)", () => {
+  it("der unveränderte Beginn folgt dem neuen Termin", () => {
+    expect(startMitTermin("2026-09-01", "2026-09-01", "2026-10-01")).toBe("2026-10-01");
+  });
+
+  it("ein geänderter Beginn bleibt stehen", () => {
+    expect(startMitTermin("2026-03-01", "2026-09-01", "2026-10-01")).toBe("2026-03-01");
+  });
+
+  it("ein geleertes Feld wird nicht wieder gefüllt", () => {
+    expect(startMitTermin("", "2026-09-01", "2026-10-01")).toBe("");
+    expect(startMitTermin("", "", "2026-10-01")).toBe("");
   });
 });

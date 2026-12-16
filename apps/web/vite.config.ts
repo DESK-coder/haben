@@ -11,7 +11,7 @@ import { redact } from "@tanstack/redact/vite";
 const VERSION = (JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version;
 
 /**
- * Dateien aus public/ und /sw.js haben keinen Hash im Namen (manifest.webmanifest, Icons, Skripte für die Importe): Nach
+ * Dateien aus public/ und /sw.js haben keinen Hash im Namen (Icons, Skripte für die Importe): Nach
  * einem Update fragt der Browser mit dem ETag nach, statt bis zu Stunden eine alte Fassung aus seinem oder dem Cache
  * eines CDN zu nehmen. Je Datei eine Regel, damit sie sich nicht mit `/assets/**` (immutable, von Nitro) oder den
  * Seiten überschneidet; die bekommen ihren Cache-Control in src/start.ts.

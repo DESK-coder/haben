@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { currentYear, currentMonth, datumText } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useId } from "react";
@@ -22,7 +23,7 @@ export const Route = createFileRoute("/_app/sv-meldeportal")({
   validateSearch: z.object({ jahr: z.number().int().min(2000).max(2100).optional(), monat: z.number().int().min(1).max(12).optional() }),
   loaderDeps: ({ search }) => ({ jahr: search.jahr ?? currentYear(), monat: search.monat ?? currentMonth().month }),
   loader: ({ deps }) => getSvMeldeportal({ data: { year: deps.jahr, month: deps.monat } }),
-  head: () => ({ meta: [{ title: "SV-Meldeportal · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("SV-Meldeportal") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: SvMeldeportalPage,
 });
 

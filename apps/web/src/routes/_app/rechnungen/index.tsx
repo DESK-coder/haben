@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { formatEuro, inCentRange, parseEuroSearchRange } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/_app/rechnungen/")({
     bis: z.optional(isoDatum),
   }),
   loader: () => getInvoices(),
-  head: () => ({ meta: [{ title: "Rechnungen · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Rechnungen") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: InvoicesPage,
 });
 

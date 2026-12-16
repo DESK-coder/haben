@@ -74,7 +74,7 @@ describe.skipIf(!testDatabaseUrl)("Export der Einstellungen (Postgres)", () => {
     await testinstanz();
     const export_ = await datei();
 
-    expect(export_).toMatchObject({ format: "haben-einstellungen", version: 21, exportedAt: "2026-12-20T10:00:00.000Z" });
+    expect(export_).toMatchObject({ format: "haben-einstellungen", version: 22, exportedAt: "2026-12-20T10:00:00.000Z" });
     expect(export_.company).toMatchObject({
       name: "Muster Design",
       steuernummer: "231/815/08150",
@@ -116,7 +116,7 @@ describe.skipIf(!testDatabaseUrl)("Export der Einstellungen (Postgres)", () => {
     expect(export_.ownAccounts).toEqual([
       expect.objectContaining({ kontenrahmen: "SKR04", account: "6837", name: "Software-Abos", parentCategory: "software" }),
     ]);
-    expect(export_.customPages).toEqual([{ name: "Wiki", url: "https://wiki.example.org", openInNewTab: false }]);
+    expect(export_.customPages).toEqual([{ name: "Wiki", url: "https://wiki.example.org", position: "after", openMode: "frame" }]);
     expect(export_.procedureDetails).toMatchObject({ verantwortlich: "Erika Mustermann" });
   });
 

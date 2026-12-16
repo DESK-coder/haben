@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import {
   BWA_ERKLAERUNG,
   FORM01_ZEILEN,
@@ -58,7 +59,7 @@ export const Route = createFileRoute("/_app/auswertungen_/bwa")({
     ]);
     return { bericht, details, warum, konten };
   },
-  head: () => ({ meta: [{ title: "BWA · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("BWA") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: BwaPage,
 });
 

@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import {
   formatEuro,
   SACHENTNAHME_KONTEN,
@@ -33,7 +34,7 @@ import { AddButton } from "../../../components/AddButton.tsx";
 
 export const Route = createFileRoute("/_app/buchungen/neu")({
   loader: () => getManualEntryForm(),
-  head: () => ({ meta: [{ title: "Buchung erfassen · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Buchung erfassen") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: ManualEntryPage,
 });
 

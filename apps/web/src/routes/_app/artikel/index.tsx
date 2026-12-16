@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { formatEuro } from "@haben/core";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -21,7 +22,7 @@ export const Route = createFileRoute("/_app/artikel/")({
     const [articles, units, customers] = await Promise.all([getArticles(), getUnits(), getArticleCustomers()]);
     return { articles, customers, units: units.filter((unit) => !unit.archivedAt).map((unit) => unit.label) };
   },
-  head: () => ({ meta: [{ title: "Artikel · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Artikel") }] }),
   component: ArticlesPage,
 });
 

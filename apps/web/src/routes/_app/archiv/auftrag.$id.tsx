@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { ArchivDateivorschau } from "../../../components/archiv/ArchivDateivorschau.tsx";
@@ -15,7 +16,7 @@ import { type HistoryEntry, HistoryList, outcomeStatus } from "../../../componen
 export const Route = createFileRoute("/_app/archiv/auftrag/$id")({
   loader: ({ params }) => getOrderDocument({ data: { id: params.id } }),
   head: ({ loaderData }) => ({
-    meta: [{ title: `${loaderData?.document.number || "Auftragsdokument"} · Archiv · Haben` }],
+    meta: [{ title: tabTitel(`${loaderData?.document.number || "Auftragsdokument"} · Archiv`) }],
     links: [{ rel: "stylesheet", href: styles }],
   }),
   component: OrderDocumentPage,

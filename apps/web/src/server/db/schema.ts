@@ -2997,8 +2997,8 @@ export const recurringDocuments = pgTable(
     recurrence: text("recurrence", { enum: RECURRENCE_KEYS }).notNull(),
     /** Tag im Monat, auf den die Termine fallen (31 = Monatsende); bei Wochen ohne Wirkung */
     anchorDay: smallint("anchor_day").notNull(),
-    /** Erster Termin beim Anlegen, nur zur Anzeige */
-    startDate: date("start_date", { mode: "string" }).notNull(),
+    /** Vertragsbeginn (gilt ab), optional; steuert den Lauf nicht (#3274) */
+    startDate: date("start_date", { mode: "string" }),
     nextDate: date("next_date", { mode: "string" }).notNull(),
     endDate: date("end_date", { mode: "string" }),
     /** Fällig am = Termin plus so viele Tage */
@@ -5911,19 +5911,17 @@ export const mcpCalls = pgTable(
   (t) => [index("mcp_calls_at").on(t.at)],
 );
 
-/**
- * Eigene Seiten (#199): Menüeinträge, die eine Seite außerhalb von Haben im Rahmen zeigen, etwa eine Bestellübersicht aus n8n.
- * Haben gibt der Seite weder Sitzung noch Token; sie greift wie jedes Werkzeug mit eigenem API-Token zu. Einstellungen, keine
- * Buchungsdaten: frei änderbar, jede Änderung steht im Änderungsprotokoll.
- */
+export const customPagePosition = pgEnum("custom_page_position", ["before", "after"]);
+export const customPageOpenMode = pgEnum("custom_page_open_mode", ["frame", "new_tab", "same_tab"]);
+
+/** Eigene Seiten (#199, #3242) sind Einstellungen. Jede Änderung steht im Änderungsprotokoll. */
 export const customPages = pgTable("custom_pages", {
   id: uuid("id").primaryKey().defaultRandom(),
-  /** Text im Menü und Überschrift der Seite */
   name: text("name").notNull(),
-  /** http(s)-Adresse auf einem anderen Host als Haben */
+  /** HTTP(S)-Adresse auf einer anderen Herkunft als Haben */
   url: text("url").notNull(),
-  /** Menüeintrag öffnet die Seite in einem neuen Tab statt im Rahmen (#636), für Seiten, die das Einbetten verbieten */
-  openInNewTab: boolean("open_in_new_tab").notNull().default(false),
+  position: customPagePosition("position").notNull().default("after"),
+  openMode: customPageOpenMode("open_mode").notNull().default("frame"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

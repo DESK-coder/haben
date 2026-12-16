@@ -140,3 +140,49 @@ test("Wiederkehrende Rechnung: Menü am Handy per Tastatur und Touch bedienen", 
     await context.close();
   }
 });
+
+test("Auftragsbestätigung: Position kopieren, unabhängig bearbeiten und Summen prüfen", async () => {
+  await gehe(page, "/auftragsbestaetigungen/neu");
+  await positionen(page).getByLabel("Artikelnummer Position 1 (optional)").fill("AB-10");
+  await beschreibung(page, "1").fill("Montage");
+  await positionen(page).getByLabel("Menge Position 1").fill("2");
+  await preis(page, "1").fill("100,00");
+  await positionen(page).getByLabel("Rabatt Position 1, Prozent oder Betrag").fill("10 %");
+
+  await kopieren(page, "1");
+  await expect(positionen(page).getByLabel("Artikelnummer Position 2 (optional)")).toHaveValue("AB-10");
+  await expect(beschreibung(page, "2")).toHaveValue("Montage");
+  await expect(positionen(page).getByLabel("Menge Position 2")).toHaveValue("2");
+  await expect(preis(page, "2")).toHaveValue("100,00");
+  await expect(positionen(page).getByLabel("Rabatt Position 2, Prozent oder Betrag")).toHaveValue("10 %");
+  await expect(positionen(page).locator(".summen-gesamt")).toContainText(/428,40\s*€/);
+
+  await beschreibung(page, "2").fill("Montage vor Ort");
+  await expect(beschreibung(page, "1")).toHaveValue("Montage");
+});
+
+test("Freier Lieferschein: Position kopieren und Überschrift am Original lassen", async () => {
+  await gehe(page, "/lieferscheine");
+  await page.getByRole("button", { name: "Neuer Lieferschein" }).first().click();
+  await page.waitForURL(/\/lieferscheine\/[0-9a-f-]{36}$/);
+  await warteAufHydrierung(page);
+
+  await positionen(page).getByLabel("Artikelnummer Position 1 (optional)").fill("LS-10");
+  await beschreibung(page, "1").fill("Hardware-Paket");
+  await page.getByRole("button", { name: "Beschreibung ergänzen zu Position 1" }).click();
+  await positionen(page).getByLabel("Beschreibung zu Position 1 (optional)").fill("Mit Netzteil");
+  await positionen(page).getByLabel("Menge Position 1").fill("3");
+  await menue(page, "1").click();
+  await page.getByRole("menuitem", { name: "Überschrift darüber einfügen" }).click();
+  await positionen(page).getByLabel("Überschrift über Position 1", { exact: true }).fill("Paket A");
+
+  await kopieren(page, "1");
+  await expect(positionen(page).getByLabel("Überschrift über Position 2", { exact: true })).toHaveCount(0);
+  await expect(positionen(page).getByLabel("Artikelnummer Position 2 (optional)")).toHaveValue("LS-10");
+  await expect(beschreibung(page, "2")).toHaveValue("Hardware-Paket");
+  await expect(positionen(page).getByLabel("Beschreibung zu Position 2 (optional)")).toHaveValue("Mit Netzteil");
+  await expect(positionen(page).getByLabel("Menge Position 2")).toHaveValue("3");
+
+  await beschreibung(page, "2").fill("Ersatzteil");
+  await expect(beschreibung(page, "1")).toHaveValue("Hardware-Paket");
+});

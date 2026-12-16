@@ -236,6 +236,10 @@ export const envSchema = z
       .optional()
       .transform((value) => (value?.trim() ? (parseOrigin(value.trim()) ?? value) : undefined))
       .meta({ ebene: "instanz", benoetigt: SSO, description: "HTTPS-Adresse des Firmenportals ohne Pfad. Nur mit SSO und ohne HABEN_FIRMEN." }),
+    HABEN_BETREIBER_DIR: z
+      .string()
+      .optional()
+      .meta({ ebene: "betreiber", description: "Verzeichnis im Container mit Marke, Zeichen, Schrift und Stil des Betreibers." }),
     HABEN_BETREIBER_NAME: z
       .string()
       .trim()

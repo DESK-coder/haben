@@ -29,6 +29,11 @@ describe("Kategorie aus dem Stapel von Accountable: Geschenke (#2474)", () => {
   ])("Konto %s ist die Kategorie %s", (konto, kategorie) => {
     expect(categoryFor(voucher(konto, "Versand"))).toBe(kategorie);
   });
+
+  // Entsorgung (#3301): SKR03 4969, SKR04 6859
+  it.each(["4969", "6859"])("Konto %s ist die Kategorie entsorgung", (konto) => {
+    expect(categoryFor(voucher(konto, "Containerdienst"))).toBe("entsorgung");
+  });
 });
 
 describe("Kategorie aus den Kategorien von Lexoffice: Geschenke (#2474)", () => {

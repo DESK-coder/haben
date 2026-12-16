@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { currentYear } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -34,7 +35,7 @@ export const Route = createFileRoute("/_app/csv-import")({
     quelle: z.optional(z.enum(["fastbill"])),
     stichtag: z.optional(z.iso.date()),
   }),
-  head: () => ({ meta: [{ title: "CSV-Import · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("CSV-Import") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: CsvImportPage,
 });
 

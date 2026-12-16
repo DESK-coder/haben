@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { currentMonth, periodLabel, previousPeriod, type VatPeriod } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
@@ -33,7 +34,7 @@ export const Route = createFileRoute("/_app/buchungen/")({
     const period = { year: deps.jahr ?? now.year, month: deps.monat ?? now.month };
     return getJournal({ data: period }).then((entries) => ({ period, entries }));
   },
-  head: () => ({ meta: [{ title: "Buchungen · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Buchungen") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: JournalPage,
 });
 

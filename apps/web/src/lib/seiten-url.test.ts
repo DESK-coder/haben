@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPageUrl } from "./url.ts";
+import { checkPageUrl } from "./seiten-url.ts";
 
 const HABEN = "https://haben.example.de";
 
@@ -7,7 +7,7 @@ describe("checkPageUrl", () => {
   it("nimmt https und http auf einem anderen Host oder Port an und bereinigt die Adresse", () => {
     expect(checkPageUrl("  https://n8n.example.de/webhook/bestellungen  ", HABEN)).toEqual({ ok: true, url: "https://n8n.example.de/webhook/bestellungen" });
     expect(checkPageUrl("http://192.168.1.20:5678/form", HABEN)).toEqual({ ok: true, url: "http://192.168.1.20:5678/form" });
-    // Gleicher Host, anderer Port: andere Herkunft, die Sitzung von Haben gilt dort nicht
+    // Ein anderer Port bedeutet eine andere Herkunft. Cookies können dennoch für beide Ports gelten.
     expect(checkPageUrl("https://haben.example.de:8443/", HABEN)).toEqual({ ok: true, url: "https://haben.example.de:8443/" });
   });
 

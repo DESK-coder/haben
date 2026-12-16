@@ -1,3 +1,4 @@
+import { NavSchriftzug, NavZeichen } from "../components/Schriftzug.tsx";
 import { Link, Outlet, type ParsedLocation, createFileRoute, redirect, useRouter, useRouterState } from "@tanstack/react-router";
 import { type PointerEvent, type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "../components/Icon.tsx";
@@ -14,7 +15,6 @@ import { PALETTE_ALT_KUERZEL, PALETTE_KUERZEL } from "../lib/tastenkuerzel.ts";
 import { DESKTOP_MEDIA, useEinklappKuerzel } from "../lib/use-einklapp-kuerzel.ts";
 import { navRechtsform } from "../lib/navigation.ts";
 import { readNavCollapsed, saveNavCollapsed, subscribeNavCollapsed } from "../lib/nav-rail.ts";
-import { NavMarkSymbol } from "../components/NavMarkSymbol.tsx";
 import { usePageHeadHeight, useScrolled } from "../lib/use-page-head.ts";
 import { ImAppLayout, SeitenLaden } from "../components/Fehlerseiten.tsx";
 import { navigationZustand } from "../lib/app-navigation.ts";
@@ -332,10 +332,9 @@ function NavBrand({ inhaber }: { inhaber: boolean }) {
       onPointerLeave={firmaZeigerWeg}
       onBlur={firmaZuklappen}
     >
-      <NavMarkSymbol mark={zeichen} />
-      <span className="brand-text">
-        Haben
-        {/* Mehrere Firmen (#504): Der Name unter „Haben“ zeigt, in welcher Instanz man gerade arbeitet. Ist er länger
+      <NavZeichen firma={zeichen} />
+      <NavSchriftzug>
+        {/* Mehrere Firmen (#504): Der Name unter der Marke zeigt, in welcher Instanz man gerade arbeitet. Ist er länger
                 als zwei Zeilen, klappt er beim Überfahren und mit Fokus nach unten ganz auf (nur am Desktop); das
                 Element dafür ist für Hilfstechnik verborgen, der Name steht schon in der Marke */}
         {firma && (
@@ -348,7 +347,7 @@ function NavBrand({ inhaber }: { inhaber: boolean }) {
             {firmaVoll}
           </span>
         )}
-      </span>
+      </NavSchriftzug>
     </Link>
   );
 }

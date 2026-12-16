@@ -468,6 +468,8 @@ describe("Buchung und Daten.xlsx-Zeile verknüpfen", () => {
     expect(categoryForCode("4970", 1000)).toBe("geldverkehr");
     expect(categoryForCode("4710", 1000)).toBe("verpackung");
     expect(categoryForCode("6740", 1000)).toBe("ausgangsfrachten");
+    expect(categoryForCode("4969", 1000)).toBe("entsorgung");
+    expect(categoryForCode("6859", 1000)).toBe("entsorgung");
     expect(categoryForCode("9999", 1000)).toBeNull();
   });
 

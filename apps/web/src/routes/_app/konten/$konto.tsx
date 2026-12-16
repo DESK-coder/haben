@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { currentYear, MONTHS, formatEuro, kontoart, type Kontenrahmen } from "@haben/core";
 import { Link, createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { Fragment } from "react";
@@ -33,7 +34,7 @@ export const Route = createFileRoute("/_app/konten/$konto")({
       data: { account: params.konto, year: vonBis ? Number(vonBis.von.slice(0, 4)) : (deps.jahr ?? currentYear()), period: deps.zeitraum ?? "jahr", vonBis },
     });
   },
-  head: ({ params }) => ({ meta: [{ title: `Konto ${params.konto} · Haben` }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: ({ params }) => ({ meta: [{ title: tabTitel(`Konto ${params.konto}`) }], links: [{ rel: "stylesheet", href: styles }] }),
   component: KontenblattPage,
 });
 

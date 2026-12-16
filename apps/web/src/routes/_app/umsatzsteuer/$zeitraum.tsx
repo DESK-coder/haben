@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import {
   computeUstva,
   formatDecimal,
@@ -38,7 +39,7 @@ export const Route = createFileRoute("/_app/umsatzsteuer/$zeitraum")({
     return getVatPeriod({ data: period });
   },
   head: ({ loaderData }) => ({
-    meta: [{ title: `Umsatzsteuer ${loaderData ? periodLabel(loaderData.period) : ""} · Haben` }],
+    meta: [{ title: tabTitel(`Umsatzsteuer ${loaderData ? periodLabel(loaderData.period) : ""}`) }],
   }),
   component: VatPeriodPage,
 });

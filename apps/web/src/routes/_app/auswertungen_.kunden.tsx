@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { bwaZeitraum, bwaZeitraumText, currentYear, formatEuro, formatPercent, type Zeitraum } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod/mini";
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/_app/auswertungen_/kunden")({
   }),
   loaderDeps: ({ search }) => search,
   loader: ({ deps }) => getKundenBericht({ data: { zeitraum: zeitraumVon(deps.jahr ?? currentYear(), deps.zeitraum ?? "jahr") } }),
-  head: () => ({ meta: [{ title: "Kunden · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Kunden") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: KundenPage,
 });
 

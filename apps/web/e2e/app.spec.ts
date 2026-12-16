@@ -8,7 +8,8 @@ import { zipSync } from "fflate";
 import { readFileSync } from "node:fs";
 import { textPdf } from "../src/server/modules/belege/test-text-pdf.ts";
 import { testClient } from "../src/server/test-db-client.ts";
-import { currentDay, currentYear, day, EIGENE_SEITE, fakeEigeneSeite, SESSION, YEAR } from "./daten.ts";
+import { currentDay, currentYear, day, SESSION, YEAR } from "./daten.ts";
+import { eigeneSeitenPruefen } from "./eigene-seiten.ts";
 import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
 import sollbestand from "../src/server/db/trigger-inventory.json" with { type: "json" };
 import {
@@ -1269,82 +1270,7 @@ test("Auftragsarchiv: suchen, Original-PDF nachreichen und unverändert herunter
 });
 
 test("Eigene Seiten: im Menü einhängen, im Rahmen anzeigen, ändern und entfernen", async () => {
-  await fakeEigeneSeite(page);
-  await page.route("https://lager.example/**", (route) =>
-    route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Lager</title><h1>Lager</h1>" }),
-  );
-  await go("/einstellungen?bereich=seiten");
-  const form = page.getByRole("form", { name: "Neue eigene Seite" });
-  // Haben selbst im Rahmen hätte die volle Sitzung: abgelehnt
-  await form.getByLabel("Name im Menü").fill("Bank");
-  await form.getByLabel("Adresse").fill(new URL("/bank", page.url()).href);
-  await form.getByRole("button", { name: "Seite hinzufügen" }).click();
-  await expect(page.getByText(/muss unter einer anderen Adresse laufen als Haben/).last()).toBeVisible();
-
-  await form.getByLabel("Name im Menü").fill(EIGENE_SEITE.name);
-  await form.getByLabel("Adresse").fill(EIGENE_SEITE.url);
-  await form.getByRole("button", { name: "Seite hinzufügen" }).click();
-  await expect(page.getByText("Seite angelegt. Sie steht jetzt im Menü.")).toBeVisible();
-  const menu = page.getByRole("navigation", { name: "Hauptnavigation" }).getByRole("group", { name: "Eigene Seiten" });
-  await menu.getByRole("link", { name: EIGENE_SEITE.name }).click();
-  await page.waitForURL(/\/seiten\/[0-9a-f-]{36}$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(EIGENE_SEITE.name);
-  await expect(page.getByRole("link", { name: "In neuem Tab öffnen" })).toHaveAttribute("href", EIGENE_SEITE.url);
-  const frame = page.locator(`iframe[title="${EIGENE_SEITE.name}"]`);
-  // Die Seite darf Haben nicht wegnavigieren und bekommt nicht einmal die Adresse von Haben mit
-  await expect(frame).toHaveAttribute("sandbox", /allow-scripts/);
-  await expect(frame).not.toHaveAttribute("sandbox", /allow-top-navigation/);
-  await expect(frame).toHaveAttribute("referrerpolicy", "no-referrer");
-  await expect(page.frameLocator(`iframe[title="${EIGENE_SEITE.name}"]`).getByRole("heading", { name: "Offene Bestellungen" })).toBeVisible();
-
-  // Eine zweite Seite anlegen, umbenennen und wieder entfernen
-  await go("/einstellungen?bereich=seiten");
-  await form.getByLabel("Name im Menü").fill("Lager");
-  await form.getByLabel("Adresse").fill("https://lager.example/");
-  await form.getByRole("button", { name: "Seite hinzufügen" }).click();
-  await expect(menu.getByRole("link", { name: "Lager" })).toBeVisible();
-  await page.getByRole("button", { name: "Lager bearbeiten" }).click();
-  const edit = page.getByRole("form", { name: "Lager bearbeiten" });
-  await expect(edit.getByLabel("Adresse")).toHaveValue("https://lager.example/");
-  await edit.getByLabel("Name im Menü").fill("Abholung");
-  await edit.getByRole("button", { name: "Speichern" }).click();
-  await expect(menu.getByRole("link", { name: "Abholung" })).toBeVisible();
-  await expect(menu.getByRole("link", { name: "Lager" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Abholung entfernen" }).click();
-  await bestaetigen(page, "Entfernen");
-  await expect(page.getByText("Seite entfernt.")).toBeVisible();
-
-  // #636: Eine Seite, die das Einbetten verbietet, erkennt Haben nach der Eingabe und öffnet sie auf Wunsch in einem neuen
-  // Tab. Haben selbst unter 127.0.0.1 ist eine andere Herkunft und schickt frame-ancestors 'self'
-  const verboten = new URL("/login", page.url());
-  verboten.hostname = "127.0.0.1";
-  await form.getByLabel("Name im Menü").fill("Paperless");
-  await form.getByLabel("Adresse").fill(verboten.href);
-  await expect(form.getByLabel("Öffnen")).toHaveValue("haben");
-  await expect(form.getByRole("status")).toContainText("Diese Seite verbietet das Einbetten (Content-Security-Policy: frame-ancestors)");
-  await form.getByLabel("Öffnen").selectOption({ label: "In neuem Tab" });
-  await expect(form.getByRole("status")).toHaveCount(0);
-  await form.getByRole("button", { name: "Seite hinzufügen" }).click();
-  const paperless = menu.getByRole("link", { name: /^Paperless/ });
-  await expect(paperless).toHaveAttribute("href", verboten.href);
-  await expect(paperless).toHaveAttribute("target", "_blank");
-  // Das Symbol zeigt, wohin der Eintrag führt: neuer Tab oder im Rahmen neben dem Menü
-  await expect(paperless.locator("svg")).toHaveAttribute("data-icon", "external");
-  await expect(menu.getByRole("link", { name: EIGENE_SEITE.name }).locator("svg")).toHaveAttribute("data-icon", "embed");
-  // Danach ist das Formular wieder leer, mit der Vorgabe „In Haben“
-  await expect(form.getByLabel("Adresse")).toHaveValue("");
-  await expect(form.getByLabel("Öffnen")).toHaveValue("haben");
-  await expect(paperless).toHaveAccessibleName("Paperless (öffnet in neuem Tab)");
-  // Der Hinweis in der Liste der Einstellungen; der Menülink trägt „ (öffnet in neuem Tab)“ nur für Screenreader (1 × 1 px,
-  // für Playwright sichtbar), exact schließt ihn aus
-  await expect(page.getByText("Öffnet in neuem Tab", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Paperless bearbeiten" }).click();
-  await expect(page.getByRole("form", { name: "Paperless bearbeiten" }).getByLabel("Öffnen")).toHaveValue("tab");
-  await page.getByRole("button", { name: "Paperless entfernen" }).click();
-  await bestaetigen(page, "Entfernen");
-  await expect(page.getByText("Seite entfernt.")).toBeVisible();
-  // Bestellungen bleibt für seiten.spec.ts und barrierefreiheit.spec.ts
-  await expect(menu.getByRole("link")).toHaveText([EIGENE_SEITE.name]);
+  await eigeneSeitenPruefen(page);
 });
 
 test("Lohn: Minijob anlegen und den laufenden Monat abrechnen", async ({ browser }) => {

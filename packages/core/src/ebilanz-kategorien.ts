@@ -39,6 +39,8 @@ export const KATEGORIEN: Record<Exclude<Aufwandskategorie, "hardware">, string> 
   buero: `${OC}.administration`,
   literatur: `${OC}.administration`,
   betriebsbedarf: `${OC}.miscellaneous`,
+  // Die HGB-Taxonomie hat keine Position für Entsorgung; disposFixAss und disposCurrAss sind Abgänge von Vermögen (#3301)
+  entsorgung: `${OC}.miscellaneous`,
   // Frachten / Verpackung (#2918): DATEV-E-Bilanz-Kontenrahmen SKR03 4700-4730, SKR04 6700-6740
   verpackung: `${OC}.freight`,
   ausgangsfrachten: `${OC}.freight`,

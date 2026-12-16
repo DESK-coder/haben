@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { Gesellschafterbeschluss } from "../../../components/abschluss/Gesellschafterbeschluss.tsx";
 import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -27,7 +28,7 @@ export const Route = createFileRoute("/_app/abschluss/$jahr")({
     if (!Number.isInteger(year) || year < 2000 || year > 2100) throw notFound();
     return getJahresabschluss({ data: year });
   },
-  head: ({ loaderData }) => ({ meta: [{ title: `Jahresabschluss ${loaderData?.year ?? ""} · Haben` }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(`Jahresabschluss ${loaderData?.year ?? ""}`) }], links: [{ rel: "stylesheet", href: styles }] }),
   component: AbschlussPage,
 });
 

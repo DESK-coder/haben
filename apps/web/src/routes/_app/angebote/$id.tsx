@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { discountFromColumns, type UnitLabel } from "@haben/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { InvoiceAttachments } from "../../../components/InvoiceAttachments.tsx";
@@ -9,7 +10,7 @@ import { FinalQuote } from "./-finales-angebot.tsx";
 export const Route = createFileRoute("/_app/angebote/$id")({
   loader: ({ params }) => getQuoteDetail({ data: params.id }),
   head: ({ loaderData }) => ({
-    meta: [{ title: `${loaderData?.quote.number ? `Angebot ${loaderData.quote.number}` : "Angebotsentwurf"} · Haben` }],
+    meta: [{ title: tabTitel(loaderData?.quote.number ? `Angebot ${loaderData.quote.number}` : "Angebotsentwurf") }],
   }),
   component: QuotePage,
 });

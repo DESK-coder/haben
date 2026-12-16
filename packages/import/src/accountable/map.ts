@@ -72,6 +72,8 @@ export const ACCOUNTABLE_CATEGORY_BY_CODE: Readonly<Record<string, ExpenseCatego
   "4730": "ausgangsfrachten", // Ausgangsfrachten, Versand an Kunden (#2918)
   "6710": "verpackung", // SKR04 Verpackungsmaterial (#2918)
   "6740": "ausgangsfrachten", // SKR04 Ausgangsfrachten (#2918)
+  "4969": "entsorgung", // Abraum- und Abfallbeseitigung (#3301)
+  "6859": "entsorgung", // SKR04 Abraum- und Abfallbeseitigung (#3301)
   "4910": "porto", // Briefmarken & Porto
   "4920": "telefon", // Telefon
   "4925": "internet", // Internet

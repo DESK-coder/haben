@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { z } from "zod/mini";
@@ -95,7 +96,7 @@ export const Route = createFileRoute("/_app/bank")({
     ]);
     return { ...overview, amazonAbruf };
   },
-  head: () => ({ meta: [{ title: "Bank · Haben" }], links: [{ rel: "stylesheet", href: bankStyles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Bank") }], links: [{ rel: "stylesheet", href: bankStyles }] }),
   component: BankPage,
 });
 

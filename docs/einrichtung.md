@@ -143,7 +143,7 @@ Deine Steuerberatung bekommt auf Wunsch einen eigenen Zugang, der nur lesen kann
 
 Die **Einstellungen** (unten links in der Navigation) sind in Bereiche geteilt: Die häufigen wie **Firma**, **Rechnungen**, **ELSTER**, **E-Mail**, **Bank** und **Sicherheit** stehen oben, Seltenes unter **Erweitert**. Links aus der App, etwa „Zertifikat hochladen“ in der Übersicht, führen direkt in den passenden Bereich. Jede Änderung an Firmendaten und Einstellungen steht im Änderungsprotokoll.
 
-Ebenfalls unten links wählst du unter **Darstellung** eine von vier Farben (Wald, Ozean, Pflaume, Graphit) und den Modus **System**, Hell oder Dunkel. Die Wahl gilt für diesen Browser, nicht auf dem Server; Rechnungen und PDFs bleiben in jeder Farbe gleich.
+Unter **Darstellung** unten links wählst du den Modus **System**, Hell oder Dunkel. Gibt der Betreiber keine feste Farbe vor, kannst du auch zwischen Wald, Ozean, Pflaume und Graphit wählen. Die Wahl gilt für diesen Browser. Rechnungen und PDFs bleiben in jeder Farbe gleich.
 
 Darunter steht die **Version** von Haben, die auf dem Server läuft, verlinkt mit den Versionshinweisen auf GitHub. Nach einem Update siehst du dort, ob der neue Stand angekommen ist.
 
@@ -224,7 +224,9 @@ Festgeschriebene Rechnungen, [Auftragsbestätigungen](angebote.md#auftragsbestä
 
 ### Zeichen in der Navigation
 
-Unter **Einstellungen › Firma › Zeichen in der Navigation** wählst du, woran du die Firma oben links in der Navigation erkennst, vor allem bei [mehreren Firmen als eigene Instanzen](installation-instanzen.md): das „H“ in der Farbe des Themes, das „H“ in eigener Farbe (`#RRGGBB`) oder das [Logo](beleggestaltung.md#logo) der Belege, am besten ein quadratisches Bildzeichen. Das Zeichen gilt für alle Zugänge der Instanz und erscheint auch im [Firmenportal](installation-instanzen.md#firmenportal).
+Unter **Einstellungen › Firma › Zeichen in der Navigation** wählst du, woran du die Firma oben links in der Navigation erkennst, vor allem bei [mehreren Firmen als eigene Instanzen](installation-instanzen.md): das „H“ in der Farbe des Themes, das „H“ in eigener Farbe (`#RRGGBB`) oder das [Logo](beleggestaltung.md#logo) der Belege, am besten ein quadratisches Bildzeichen. Bei einer [eigenen Marke der Instanz](installation-instanzen.md#eigene-marke) ersetzt diese das „H“ in der Farbe des Themes. Ein selbst gewähltes Zeichen gilt für alle Zugänge der Instanz.
+
+Nach dem [Abgleich](installation-instanzen.md#firmenportal-regelmäßig-abgleichen) zeigt das Firmenportal das Logo oder den Anfangsbuchstaben der Firma in der gewählten Farbe.
 
 ## Persönliche Angaben
 

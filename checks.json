@@ -9,7 +9,7 @@
   "pages": {
     "routeTree": "apps/web/src/routeTree.gen.ts",
     "specs": ["apps/web/e2e/seiten.spec.ts", "apps/web/e2e/barrierefreiheit.spec.ts"],
-    "ignore": ["^/api/", "^/\\.well-known/", "^/login$", "^/setup$", "^/einladung/"],
+    "ignore": ["^/api/", "^/manifest\\.webmanifest$", "^/\\.well-known/", "^/login$", "^/setup$", "^/einladung/"],
     "requireList": true
   },
   "let": {

@@ -7,6 +7,7 @@ import { DAUERBELEG_FORM_ID } from "../../../components/DauerbelegForm.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "../../../components/MoreActionsMenu.tsx";
 import { DauerbelegStatus } from "../../../components/RecurringStatus.tsx";
 import type { useAction } from "../../../lib/use-action.ts";
+import { zeitraumText } from "../../../lib/dauerbeleg.ts";
 import { changeDauerbelegStatus, type getDauerbelegDetail, removeDauerbeleg } from "../../../server/functions/dauerbelege.ts";
 
 type Vorlage = Awaited<ReturnType<typeof getDauerbelegDetail>>["vorlage"];
@@ -80,6 +81,8 @@ export function useDauerbelegKopf({
     </button>
   );
   const mehr = menue.length > 0 && <MoreActionsMenu items={menue} />;
+  // Vertragszeitraum im Kopf (#3274); die beendete Vorlage zeigt ihn in ihrem Block ohne Formular ($id.tsx)
+  const zeitraum = vorlage.status === "beendet" ? "" : zeitraumText(vorlage.startDate, vorlage.endDate);
 
   const kopf = (
     <>
@@ -92,6 +95,11 @@ export function useDauerbelegKopf({
             <h1>{vorlage.name}</h1>
             <DauerbelegStatus status={vorlage.status} nextDate={vorlage.nextDate} lastError={vorlage.lastError} />
           </div>
+          {zeitraum && (
+            <p className="small muted" style={{ margin: 0 }}>
+              {zeitraum}
+            </p>
+          )}
         </div>
         {(speichern || mehr) && (
           <div className="actions editor-actions">

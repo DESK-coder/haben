@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import {
   ASSET_KINDS,
   ASSET_METHODS,
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/_app/anlagen/$id")({
     const [detail, centers] = await Promise.all([getAssetDetail({ data: params.id }), getCostCenters()]);
     return { ...detail, costCenters: centers };
   },
-  head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.asset.name ?? "Anlage"} · Haben` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(loaderData?.asset.name ?? "Anlage") }] }),
   component: AssetPage,
 });
 

@@ -23,6 +23,8 @@ export const ACCOUNT_NAMES: Record<Kontenrahmen, Record<string, string>> = {
     // Kosten der Warenabgabe (#2918)
     "4710": "Verpackungsmaterial",
     "4730": "Ausgangsfrachten",
+    // Entsorgung (#3301)
+    "4969": "Aufwendungen für Abraum- und Abfallbeseitigung",
     "0860": "Gewinnvortrag vor Verwendung",
     "0868": "Verlustvortrag vor Verwendung",
     "1000": "Kasse",
@@ -70,6 +72,8 @@ export const ACCOUNT_NAMES: Record<Kontenrahmen, Record<string, string>> = {
     // Kosten der Warenabgabe (#2918)
     "6710": "Verpackungsmaterial",
     "6740": "Ausgangsfrachten",
+    // Entsorgung (#3301)
+    "6859": "Aufwendungen für Abraum- und Abfallbeseitigung",
     "1200": "Forderungen aus Lieferungen und Leistungen",
     "1600": "Kasse",
     "1800": "Bank",

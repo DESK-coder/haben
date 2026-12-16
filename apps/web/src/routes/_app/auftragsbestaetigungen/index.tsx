@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { formatCurrency } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/mini";
@@ -13,7 +14,7 @@ export const Route = createFileRoute("/_app/auftragsbestaetigungen/")({
   }),
   loaderDeps: ({ search }) => ({ suche: search.suche?.trim().slice(0, 100) || undefined, seite: search.seite }),
   loader: ({ deps }) => getOrderConfirmations({ data: { search: deps.suche, page: deps.seite } }),
-  head: () => ({ meta: [{ title: "Auftragsbestätigungen · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Auftragsbestätigungen") }] }),
   component: OrderConfirmationsPage,
 });
 

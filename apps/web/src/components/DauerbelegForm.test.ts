@@ -1,7 +1,9 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { betragszeileAus } from "../lib/betragszeile.ts";
 import { dauerbelegErrors } from "./DauerbelegForm.tsx";
-import type { DauerbelegState } from "./DauerbelegTeile.tsx";
+import { DauerbelegTermine, type DauerbelegState } from "./DauerbelegTeile.tsx";
 
 // Die Kontaktauswahl des Formulars zieht die Server Functions und damit die Umgebungsprüfung nach; hier wird nichts davon
 // gebraucht, geprüft werden nur die Fehler je Feld
@@ -29,6 +31,7 @@ const zustand: DauerbelegState = {
   note: "",
   recurrence: "P1M",
   nextDate: "2026-09-01",
+  startDate: "",
   endDate: "",
   dueDays: "3",
 };
@@ -101,5 +104,56 @@ describe("Lieferant: Länge wie auf dem Server (#355)", () => {
 
   it("lässt 200 Zeichen und Leerzeichen am Rand durch", () => {
     expect(fehler(` ${"x".repeat(200)} `)).toBeNull();
+  });
+});
+
+/* Vertragsbeginn („gilt ab“) im Formular (#3274) */
+
+const termineHtml = (felder: Partial<DauerbelegState>, isNew = false) =>
+  renderToStaticMarkup(
+    createElement(() =>
+      DauerbelegTermine({
+        v: { ...zustand, ...felder },
+        set: () => {},
+        error: () => undefined,
+        isNew,
+        onTerminUngueltig: () => {},
+        onEndeUngueltig: () => {},
+        onStartUngueltig: () => {},
+      }),
+    ),
+  );
+
+const HINWEIS_VOR_BEGINN = "Der nächste Beleg liegt vor dem Vertragsbeginn.";
+
+describe("Vertragsbeginn (gilt ab) im Formular (#3274)", () => {
+  it("zeigt das Feld mit dem Wert, beim Anlegen mit dem ersten Termin vorbelegt", () => {
+    const html = termineHtml({ nextDate: "2026-09-01", startDate: "2026-09-01" }, true);
+    expect(html).toContain("Vertragsbeginn (gilt ab, optional)");
+    expect(html).toContain('name="startDate"');
+    expect(html).toContain('value="01.09.2026"');
+    // Leer erlaubt: kein Pflichtfeld
+    expect(html.match(/name="startDate"[^>]*/)?.[0] ?? "").not.toContain("required");
+  });
+
+  it("meldet einen Beginn nach dem Ende am Feld, nicht am Ende", () => {
+    const amounts = [{ ...betragszeileAus(1, 1900, 10_000, 1_900, false, false), category: "miete" }];
+    const fehler = dauerbelegErrors({ ...zustand, startDate: "2027-01-01", endDate: "2026-12-31" }, amounts, "ausweis", false, 10_000, false);
+    expect(fehler.startDate).toBe("Der Vertragsbeginn liegt nach dem Ende.");
+    expect(fehler.endDate).toBeNull();
+    // Mit Ende nach dem Beginn ist es in Ordnung
+    expect(dauerbelegErrors({ ...zustand, startDate: "2026-12-01", endDate: "2026-12-31" }, amounts, "ausweis", false, 10_000, false).startDate).toBeNull();
+  });
+
+  it("nennt einen Termin vor dem Vertragsbeginn als Hinweis, nicht als Fehler", () => {
+    const html = termineHtml({ nextDate: "2026-09-01", startDate: "2026-10-01" });
+    expect(html).toContain(HINWEIS_VOR_BEGINN);
+    const amounts = [{ ...betragszeileAus(1, 1900, 10_000, 1_900, false, false), category: "miete" }];
+    expect(dauerbelegErrors({ ...zustand, nextDate: "2026-09-01", startDate: "2026-10-01" }, amounts, "ausweis", false, 10_000, false).startDate).toBeNull();
+  });
+
+  it("ohne Termin vor dem Beginn kein Hinweis", () => {
+    expect(termineHtml({ nextDate: "2026-10-01", startDate: "2026-10-01" })).not.toContain(HINWEIS_VOR_BEGINN);
+    expect(termineHtml({ nextDate: "2026-10-01", startDate: "" })).not.toContain(HINWEIS_VOR_BEGINN);
   });
 });

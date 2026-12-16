@@ -180,6 +180,8 @@ export const EINFUHR_NICHT_AUFTEILEN = "Die Einfuhrumsatzsteuer lässt sich nich
 
 export function dauerbelegProbleme(vorlage: {
   nextDate: string;
+  /** Vertragsbeginn (gilt ab), optional; steuert den Lauf nicht (#3274) */
+  startDate?: string | null;
   endDate: string | null;
   amounts: DauerbelegBetrag[];
   /** Das hinterlegte Dokument weist die Umsatzsteuer gesondert aus (Dauerrechnung, Vertrag mit Steuerbetrag) */
@@ -189,6 +191,7 @@ export function dauerbelegProbleme(vorlage: {
 }): string[] {
   const probleme: string[] = [];
   if (vorlage.endDate && vorlage.endDate < vorlage.nextDate) probleme.push("Das Ende liegt vor dem nächsten Termin.");
+  if (vorlage.startDate && vorlage.endDate && vorlage.startDate > vorlage.endDate) probleme.push("Der Vertragsbeginn liegt nach dem Ende.");
   // Welche Kategorie kein Dauerbeleg sein kann, sagt der Steckbrief (kontenplan.ts); heute nur das Anlagegut
   if (vorlage.amounts.some((a) => a.category === "anlage")) probleme.push("Anlagegüter werden nicht als Dauerbeleg erfasst, sondern einzeln mit Abschreibung.");
   else if (

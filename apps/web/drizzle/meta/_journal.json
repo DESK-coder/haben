@@ -3578,6 +3578,20 @@
       "when": 1797427147316,
       "tag": "0510_betriebe_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 511,
+      "version": "7",
+      "when": 1797437777111,
+      "tag": "0511_eigene_seiten",
+      "breakpoints": true
+    },
+    {
+      "idx": 512,
+      "version": "7",
+      "when": 1797440796741,
+      "tag": "0512_dauerbeleg_vertragsbeginn",
+      "breakpoints": true
     }
   ]
 }

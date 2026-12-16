@@ -94,6 +94,7 @@ export function QuotePositions({ quote }: { quote: NonNullable<NewConfirmation["
 export function ConfirmationLines({ form, direct }: { form: ConfirmationFormState; direct: NonNullable<NewConfirmation["direct"]> }) {
   return (
     <LinesCard
+      duplizieren
       positionen={{ lines: form.lines, setLines: form.setLines, parsed: form.parsed }}
       // Ohne Steuerausweis (Kleinunternehmer) gelten die Preise ohne Wahl
       preise={{ special: form.special, priceMode: form.special ? null : form.priceMode, setPriceMode: form.setPriceMode }}

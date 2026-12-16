@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { formatEuro } from "@haben/core";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -5,7 +6,7 @@ import { useState } from "react";
 import { DauerbelegForm, type DauerbelegValues } from "../../../components/DauerbelegForm.tsx";
 import { NewTabLink } from "../../../components/NewTabLink.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
-import { dauerbelegFormData } from "../../../lib/dauerbeleg.ts";
+import { dauerbelegFormData, zeitraumText } from "../../../lib/dauerbeleg.ts";
 import { formatDate, formatDateTime, formatSize } from "../../../lib/format.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { getDauerbelegDetail, saveDauerbeleg } from "../../../server/functions/dauerbelege.ts";
@@ -14,7 +15,7 @@ import { HistorieAngaben } from "./-historie.tsx";
 
 export const Route = createFileRoute("/_app/dauerbelege/$id")({
   loader: ({ params }) => getDauerbelegDetail({ data: params.id }),
-  head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.vorlage.name ?? "Dauerbeleg"} · Haben` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(loaderData?.vorlage.name ?? "Dauerbeleg") }] }),
   component: DauerbelegDetailPage,
 });
 
@@ -47,6 +48,7 @@ function DauerbelegDetailPage() {
     note: vorlage.note,
     recurrence: vorlage.recurrence,
     nextDate: vorlage.nextDate,
+    startDate: vorlage.startDate ?? "",
     endDate: vorlage.endDate,
     dueDays: vorlage.dueDays,
   };
@@ -55,6 +57,8 @@ function DauerbelegDetailPage() {
     vorlage.sha256 && vorlage.filename && vorlage.size !== null
       ? { href: `/api/dauerbeleg/${vorlage.id}`, name: vorlage.filename, groesse: formatSize(vorlage.size) }
       : null;
+  // Vertragszeitraum der beendeten Vorlage in ihrem Block ohne Formular (#3274); offene zeigen ihn im Kopf
+  const zeitraum = zeitraumText(vorlage.startDate, vorlage.endDate);
   const { kopf, leiste } = useDauerbelegKopf({ vorlage, ohneBelege: belege.length === 0, dirty, busy, run });
 
   const seite = (
@@ -117,6 +121,11 @@ function DauerbelegDetailPage() {
             <p style={{ margin: 0 }}>
               {vorlage.supplierName} · {formatEuro(vorlage.amounts.reduce((s, a) => s + a.net + a.tax, 0))} je Beleg
             </p>
+            {zeitraum && (
+              <p className="small muted" style={{ margin: 0 }}>
+                {zeitraum}
+              </p>
+            )}
             {vertrag && (
               <p className="small muted" style={{ margin: 0 }}>
                 Vertrag: <NewTabLink href={vertrag.href}>{vertrag.name}</NewTabLink> ({vertrag.groesse})

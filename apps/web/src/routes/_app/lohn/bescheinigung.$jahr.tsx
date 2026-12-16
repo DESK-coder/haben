@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { formatEuro, KONFESSIONEN, type LstbWerte } from "@haben/core";
 import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -32,7 +33,7 @@ export const Route = createFileRoute("/_app/lohn/bescheinigung/$jahr")({
     if (!Number.isInteger(year) || year < 2000 || year > 2100) throw notFound();
     return getLstb({ data: year });
   },
-  head: ({ loaderData }) => ({ meta: [{ title: `Lohnsteuerbescheinigungen ${loaderData?.year ?? ""} · Haben` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(`Lohnsteuerbescheinigungen ${loaderData?.year ?? ""}`) }] }),
   component: LstbPage,
 });
 

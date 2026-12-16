@@ -45,6 +45,8 @@ networks:
 # services:
 #   app:
 #     volumes:
+#       # Eigene Marke: HABEN_BETREIBER_DIR=/etc/haben/betreiber in .env
+#       - ./betreiber:/etc/haben/betreiber:ro
 #       # ERiC von Hand: nach /opt/eric entpacken, ERIC_HOME=/opt/eric in .env
 #       - /opt/eric:/opt/eric:ro
 #       # ELSTER auf arm64: x86_64-Laufzeit aus deploy/eric-x86_64/einrichten.sh, ERIC_WORKER_COMMAND in .env

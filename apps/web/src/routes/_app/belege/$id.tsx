@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { formatEuro } from "@haben/core";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -33,7 +34,7 @@ export const Route = createFileRoute("/_app/belege/$id")({
   validateSearch: z.object({ geprueft: z.optional(z.boolean()), dupliziert: z.optional(z.string()), vorhanden: z.optional(z.boolean()) }),
   loader: ({ params }) => getDocumentDetail({ data: params.id }),
   head: ({ loaderData }) => ({
-    meta: [{ title: `${loaderData?.document.supplierName || "Beleg"} · Haben` }],
+    meta: [{ title: tabTitel(loaderData?.document.supplierName || "Beleg") }],
   }),
   component: DocumentPage,
 });

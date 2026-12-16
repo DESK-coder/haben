@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { formatEuro, parsePeriodKey, periodKey, periodLabel, type VatPeriod, ZM_ART_LABEL, zmEuro } from "@haben/core";
 import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -22,7 +23,7 @@ export const Route = createFileRoute("/_app/umsatzsteuer/zm/$quartal")({
     if (!period || period.month < 41) throw notFound();
     return getZm({ data: period });
   },
-  head: ({ loaderData }) => ({ meta: [{ title: `Zusammenfassende Meldung ${loaderData ? periodLabel(loaderData.period) : ""} · Haben` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(`Zusammenfassende Meldung ${loaderData ? periodLabel(loaderData.period) : ""}`) }] }),
   component: ZmPage,
 });
 

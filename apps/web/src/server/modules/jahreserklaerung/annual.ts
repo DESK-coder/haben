@@ -68,6 +68,9 @@ const EUER_CATEGORY_FIELDS: Record<Exclude<Aufwandskategorie, "geschenkeNichtAbz
   porto: "arbeitsmittel",
   // Anlage EÜR 2025, Zeile 60 „Übrige unbeschränkt abziehbare Betriebsausgaben“
   betriebsbedarf: "uebrige",
+  // Anlage EÜR 2026, Zeile 61 „Übrige unbeschränkt abziehbare Betriebsausgaben“ (E6004901, Zeile laut #2965): keine eigene
+  // Zeile für Abfallbeseitigung (#3301)
+  entsorgung: "uebrige",
   // Anlage EÜR 2026, Zeile 54 (Kz 227). Porto der Verwaltung bleibt bei den Arbeitsmitteln (Zeile 52).
   verpackung: "verpackungTransport",
   ausgangsfrachten: "verpackungTransport",

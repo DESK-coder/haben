@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import {
   amountError,
   bareinnahmeText,
@@ -42,7 +43,7 @@ export const Route = createFileRoute("/_app/kasse")({
   }),
   loaderDeps: ({ search }) => ({ year: search.jahr ?? currentYear() }),
   loader: ({ deps }) => getCashBook({ data: deps.year }),
-  head: () => ({ meta: [{ title: "Kasse · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Kasse") }] }),
   component: CashPage,
 });
 

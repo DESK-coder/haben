@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import {
   HORIZONTE,
   HORIZONT_KEYS,
@@ -41,7 +42,7 @@ export const Route = createFileRoute("/_app/auswertungen_/liquiditaet")({
   validateSearch: search,
   loaderDeps: ({ search: { horizont, ueberfaellige } }) => ({ horizont, ueberfaellige }),
   loader: ({ deps }) => getLiquiditaet({ data: { horizont: deps.horizont ?? STANDARD_HORIZONT, ueberfaellige: deps.ueberfaellige ?? true } }),
-  head: () => ({ meta: [{ title: "Liquiditätsvorschau · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Liquiditätsvorschau") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: LiquiditaetPage,
 });
 

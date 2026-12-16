@@ -13,10 +13,7 @@
     { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
   ],
-  "shortcuts": [
-    { "name": "Beleg hochladen", "url": "/belege" },
-    { "name": "Neue Rechnung", "url": "/rechnungen/neu" }
-  ],
+  "shortcuts": [{ "name": "Beleg hochladen", "url": "/belege" }, { "name": "Neue Rechnung", "url": "/rechnungen/neu" }],
   "share_target": {
     "action": "/api/belege/teilen",
     "method": "POST",
@@ -25,7 +22,20 @@
       "files": [
         {
           "name": "files",
-          "accept": ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic", ".pdf", ".jpg", ".jpeg", ".png", ".xml", "application/xml", "text/xml"]
+          "accept": [
+            "application/pdf",
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/heic",
+            ".pdf",
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".xml",
+            "application/xml",
+            "text/xml"
+          ]
         }
       ]
     }

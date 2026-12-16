@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { formatEuro, lastMonthOfPeriod, periodKey, periodLabel } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { daysUntil, formatDate, formatDateTime, formatLongDate, relativeDays } from "../../lib/format.ts";
@@ -21,7 +22,7 @@ export const Route = createFileRoute("/_app/")({
     const [vat, invoices, backup, mindestbestand] = await Promise.all([getOverview(), getInvoiceSummary(), getBackupStatus(), getMindestbestandWarnung()]);
     return { ...vat, invoices, backup, mindestbestand };
   },
-  head: () => ({ meta: [{ title: "Übersicht · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Übersicht") }] }),
   component: OverviewPage,
 });
 

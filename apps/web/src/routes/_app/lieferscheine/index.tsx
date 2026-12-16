@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { z } from "zod/mini";
@@ -16,7 +17,7 @@ export const Route = createFileRoute("/_app/lieferscheine/")({
   }),
   loaderDeps: ({ search }) => ({ suche: search.suche?.trim().slice(0, 100) || undefined, seite: search.seite }),
   loader: ({ deps }) => getDeliveryNoteList({ data: { search: deps.suche, page: deps.seite } }),
-  head: () => ({ meta: [{ title: "Lieferscheine · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Lieferscheine") }] }),
   component: DeliveryNotesPage,
 });
 

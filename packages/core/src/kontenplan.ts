@@ -254,6 +254,9 @@ export const EXPENSE_CATEGORIES = {
   buero: { label: "Bürobedarf", SKR03: "4930", SKR04: "6815", nicht: [] },
   // DATEV „Sonstiger Betriebsbedarf“: laufendes Verbrauchsmaterial außer Bürobedarf (#312)
   betriebsbedarf: { label: "Sonstiger Betriebsbedarf", SKR03: "4980", SKR04: "6850", nicht: [] },
+  // DATEV-Kontenrahmen 2026 „Aufwendungen für Abraum- und Abfallbeseitigung“ (#3301); nicht die Rückstellung dafür
+  // (SKR03 0973, SKR04 3085)
+  entsorgung: { label: "Entsorgung", SKR03: "4969", SKR04: "6859", nicht: [] },
   literatur: { label: "Fachliteratur", SKR03: "4940", SKR04: "6820", nicht: [] },
   fortbildung: { label: "Fortbildung", SKR03: "4945", SKR04: "6821", nicht: [] },
   fahrtkosten: { label: "Reisekosten: Fahrten", SKR03: "4673", SKR04: "6673", nicht: [] },

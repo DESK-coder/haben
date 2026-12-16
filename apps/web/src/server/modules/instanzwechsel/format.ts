@@ -41,5 +41,6 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // bekommt ohne Wechsel keinen (companySchema in stammdaten/company.ts, regelbesteuerungAbNach in packages/core).
 // 21: Die Anrede der Mahnung steht in der Einleitung (#355). Die Standard-Einleitungen der Mahnstufen aus einer älteren
 // Datei bekommen sie vorangestellt (textbausteineUebernehmen in stammdaten/uebernahme.ts).
-// 22: Briefpapier kann als geprüftes PDF vorliegen; ältere Instanzen kennen nur PNG und JPEG.
-export const SETTINGS_EXPORT_VERSION = 22;
+// 22: Eigene Seiten mit Position und drei Zielen (#3242). Bis Version 21 stand nur openInNewTab in der Datei.
+// 23: Briefpapier kann als geprüftes PDF vorliegen; ältere Instanzen kennen nur PNG und JPEG.
+export const SETTINGS_EXPORT_VERSION = 23;

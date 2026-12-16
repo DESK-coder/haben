@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { formatCurrency } from "@haben/core";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ConfirmationInvoicesCard } from "../../../components/ConfirmationInvoicesCard.tsx";
@@ -9,7 +10,7 @@ import { getOrderConfirmationDetail } from "../../../server/functions/order-conf
 /** Festgeschriebene Auftragsbestätigung mit ihren Lieferscheinen (#2479) und Rechnungen (#2828) */
 export const Route = createFileRoute("/_app/auftragsbestaetigungen/$id")({
   loader: ({ params }) => getOrderConfirmationDetail({ data: params.id }),
-  head: ({ loaderData }) => ({ meta: [{ title: `Auftragsbestätigung ${loaderData?.confirmation.number ?? ""} · Haben` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(`Auftragsbestätigung ${loaderData?.confirmation.number ?? ""}`) }] }),
   component: OrderConfirmationPage,
 });
 

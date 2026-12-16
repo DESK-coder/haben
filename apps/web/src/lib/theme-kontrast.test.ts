@@ -242,10 +242,10 @@ describe("Nicht-Text-Kontrast der Themes (WCAG 1.4.11)", () => {
     ["--nav-control-border", ["--nav"]],
     ["--brand", ["--nav", "--nav-active"]],
     // Ausgelesene Werte „laut Beleg“ (#1975): gestrichelter Rahmen auf der Karte und auf der eigenen Tönung
-    ["--ausgelesen-line", ["--surface", "--ausgelesen-soft"]],
+    ["--extracted-line", ["--surface", "--extracted-soft"]],
     // Rahmen eines Felds mit Fehler (#2917), auch ausgelesen auf dessen Tönung; die Meldung am Feld sagt den Fehler,
     // die Farbe ergänzt sie (WCAG 1.4.1)
-    ["--danger-ink", [...FLAECHEN, "--ausgelesen-soft"]],
+    ["--danger-ink", [...FLAECHEN, "--extracted-soft"]],
   ];
   for (const farbe of FARBEN)
     for (const dunkel of [false, true])
@@ -399,6 +399,19 @@ describe("Nicht-Text-Kontrast der Themes (WCAG 1.4.11)", () => {
       "border-color": "var(--danger-ink)",
     });
   });
+});
+
+describe("Fundstellen auf dem Beleg (--finding*)", () => {
+  // Sie stehen auf weißem Papier und behalten deshalb auch im dunklen Modus die Akzentwerte des hellen (DESIGN.md › Farben und Themes)
+  for (const theme of FARBEN)
+    for (const dark of [false, true])
+      it(`${theme}${dark ? " dunkel" : ""}: Akzentwerte des hellen Modus, Nummern mindestens 4,5 : 1`, () => {
+        const t = tokens(theme, dark);
+        const light = tokens(theme, false);
+        expect([t["--finding"], t["--finding-ink"], t["--finding-soft"]]).toEqual([light["--accent"], light["--accent-ink"], light["--accent-soft"]]);
+        expect(kontrast(t["--finding-ink"]!, t["--finding-soft"]!), "--finding-ink auf --finding-soft").toBeGreaterThanOrEqual(4.5);
+        expect(kontrast("#fff", t["--finding"]!), "Weiß auf --finding (aktive Nummer)").toBeGreaterThanOrEqual(4.5);
+      });
 });
 
 describe("Farbmuster der Farbschema-Auswahl", () => {

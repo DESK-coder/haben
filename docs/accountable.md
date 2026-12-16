@@ -46,11 +46,14 @@ Kategorie und Zahlungsstatus kommen aus dem Sheet „Ausgaben“ in `Daten.xlsx`
 | 4288 | Miete/Nebenkosten häusliches Arbeitszimmer | Arbeitszimmer, eigene Zeile der Anlage EÜR, siehe unten |
 | 4635 | | Geschenke an Geschäftspartner über 50 €, nicht abziehbar ([Kategorien](belege.md#kategorien)) |
 | 4670 | Öffentliche Verkehrsmittel | Reisekosten: Fahrten |
+| 4710, 6710 | | Verpackungsmaterial |
+| 4730, 6740 | | Ausgangsfrachten (Versand an Kunden) |
 | 4806 | Hosting | Hosting und IT-Dienste |
 | 4909 | Fremdleistungen | Fremdleistungen |
 | 4910 | Briefmarken & Porto | Porto |
 | 4920, 4925 | Telefon, Internet | Telefon bzw. Internet |
 | 4964 | Software-Abo | Software und Lizenzen |
+| 4969, 6859 | | Entsorgung |
 | 4970 | Bankgebühren | Kontoführung und Gebühren |
 | 4985 | Werkzeuge und Kleingeräte | gibt es in Haben nicht: auf 4980 (Sonstiger Betriebsbedarf) umbuchen |
 | anderer Code | | Sonstiger Aufwand, der Code als Hinweis am Lauf |

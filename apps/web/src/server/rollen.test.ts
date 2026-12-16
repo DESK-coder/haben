@@ -73,8 +73,13 @@ const STEUERBERATUNG_LAEDT = [
   "vorschaubild/$art.$id.ts",
 ];
 
-/** API-Routen ohne Sitzung: eigene Anmeldung, API-/OAuth-Token, geheimer Link, Healthcheck oder signierter eBay-Empfang. */
+// Das Webmanifest bleibt auch für bereits installierte Apps unter /manifest.webmanifest erreichbar.
+const MANIFEST = "../manifest[.]webmanifest.ts";
+const MARKENDATEIEN = ["betreiber.$datei.ts", MANIFEST];
+
+/** Ohne Sitzung: eigene Anmeldung, API-/OAuth-Token, geheimer Link, Healthcheck, signierter eBay-Empfang oder öffentliche Marke. */
 const OHNE_SITZUNG = [
+  ...MARKENDATEIEN,
   "auth/$.ts",
   "eingang/ebay-kontoloeschung.ts",
   "fristen/kalender.ts",
@@ -113,7 +118,10 @@ const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []));
 
 function apiRoutes(): { id: string; code: string }[] {
-  return walk(routesApi).map((path) => ({ id: relative(routesApi, path).replaceAll("\\", "/"), code: readFileSync(path, "utf8") }));
+  return [...walk(routesApi), join(routesApi, MANIFEST)].map((path) => ({
+    id: relative(routesApi, path).replaceAll("\\", "/"),
+    code: readFileSync(path, "utf8"),
+  }));
 }
 
 describe("Rechte der Rollen", () => {
@@ -129,6 +137,7 @@ describe("Rechte der Rollen", () => {
   it("die Steuerberatung sieht nur ihre Seiten, keine zum Anlegen oder Einstellen", () => {
     for (const path of [
       "/steuerberatung",
+      "/seiten/betreiber-1",
       "/auswertungen",
       "/auswertungen/bwa",
       "/auswertungen/liquiditaet",
@@ -152,6 +161,7 @@ describe("Rechte der Rollen", () => {
       "/lohn",
       "/darlehen",
       "/konten/abc",
+      "/seiten/0b8f6a52-6d3e-4d43-9a43-3b0c5d1e2f10",
     ]) {
       expect(steuerberatungSieht(path), path).toBe(false);
     }
@@ -197,6 +207,16 @@ describe("Server Functions", () => {
 
 describe("API-Routen", () => {
   const routes = apiRoutes();
+
+  it("die öffentlichen Markendateien und das Manifest bieten nur GET an", () => {
+    for (const id of MARKENDATEIEN) {
+      const code = routes.find((route) => route.id === id)?.code ?? "";
+      expect(
+        [...code.matchAll(/\b([A-Z]+)\s*:/g)].map(([, methode]) => methode),
+        id,
+      ).toEqual(["GET"]);
+    }
+  });
 
   it("keine Route liest die Sitzung an der Rollenprüfung vorbei", () => {
     for (const route of routes) expect(route.code, route.id).not.toMatch(/getSession|auth\(\)\.api/);
@@ -251,10 +271,9 @@ describe("Wo Server-Code steht", () => {
   });
 
   // Ausnahme: OAuth-Metadaten (RFC 8414, RFC 9728) müssen unter /.well-known liegen; öffentlich, ohne Sitzung und ohne Daten
-  it("HTTP-Handler stehen nur in routes/api", () => {
-    const elsewhere = files
-      .filter((f) => /\bhandlers\s*:/.test(f.code) && !f.id.startsWith("routes/api/") && !f.id.startsWith("routes/[.]well-known/"))
-      .map((f) => f.id);
+  it("HTTP-Handler stehen nur in den geprüften Routen oder unter .well-known", () => {
+    const geprueft = new Set(apiRoutes().map(({ id }) => relative(src, join(routesApi, id)).replaceAll("\\", "/")));
+    const elsewhere = files.filter((f) => /\bhandlers\s*:/.test(f.code) && !geprueft.has(f.id) && !f.id.startsWith("routes/[.]well-known/")).map((f) => f.id);
     expect(elsewhere).toEqual([]);
   });
 

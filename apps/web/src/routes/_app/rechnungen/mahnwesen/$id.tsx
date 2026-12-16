@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../../lib/tab-titel.ts";
 import { DUNNING_LEVELS } from "@haben/core";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -19,7 +20,7 @@ import { useDunningForm } from "./-dunning-form.ts";
 
 export const Route = createFileRoute("/_app/rechnungen/mahnwesen/$id")({
   loader: ({ params }) => getDunningDraft({ data: params.id }),
-  head: ({ loaderData }) => ({ meta: [{ title: `Mahnung zu ${loaderData?.invoice.number ?? ""} · Haben` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(`Mahnung zu ${loaderData?.invoice.number ?? ""}`) }] }),
   component: NewDunningPage,
 });
 

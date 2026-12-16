@@ -175,6 +175,7 @@ export const envBlocks = (cfg) => [
   {
     titel: "Betreiber für andere (Name und https://-Links; leer heißt nicht angezeigt)",
     variablen: [
+      ["HABEN_BETREIBER_DIR", ""],
       ["HABEN_BETREIBER_NAME", ""],
       ["HABEN_BETREIBER_SUPPORT_URL", ""],
       ["HABEN_BETREIBER_IMPRESSUM_URL", ""],

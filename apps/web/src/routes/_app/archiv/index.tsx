@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { currentYear } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/mini";
@@ -61,7 +62,7 @@ export const Route = createFileRoute("/_app/archiv/")({
     }
     return { view, year, years, migration } as const;
   },
-  head: () => ({ meta: [{ title: "Archiv · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Archiv") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: ArchivePage,
 });
 

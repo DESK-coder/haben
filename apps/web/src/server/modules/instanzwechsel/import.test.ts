@@ -141,7 +141,7 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
       values ('Testschrift A', 'Regular', 'Haus schrift.ttf', ${Buffer.from(SCHRIFT)}, 'x', false)`;
     const sha256 = await storage.storeFile(PDF);
     await sql`insert into quote_default_attachments(filename, mime_type, sha256, size) values ('AGB.pdf', 'application/pdf', ${sha256}, ${PDF.length})`;
-    await sql`insert into custom_pages(name, url) values ('Wiki', 'https://wiki.example.org/')`;
+    await sql`insert into custom_pages(name, url, position, open_mode) values ('Wiki', 'https://wiki.example.org/', 'before', 'same_tab')`;
     await sql`insert into procedure_details(id, verantwortlich) values (1, 'Erika Mustermann')`;
     await mailEinrichten();
     await sql`update mail_settings set from_name = 'Muster Design', reply_to = 'antworten@muster.example', templates = ${JSON.stringify({ "rechnung:de": { subject: "Rechnung {nummer}", body: "Hallo" } })}::jsonb`;
@@ -227,7 +227,9 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     expect(await sql`select kontenrahmen, account, name, created_by from own_accounts`).toEqual([
       { kontenrahmen: "SKR04", account: "6999", name: "Software-Abos", created_by: actor },
     ]);
-    expect(await sql`select name, url from custom_pages`).toEqual([{ name: "Wiki", url: "https://wiki.example.org/" }]);
+    expect(await sql`select name, url, position, open_mode from custom_pages`).toEqual([
+      { name: "Wiki", url: "https://wiki.example.org/", position: "before", open_mode: "same_tab" },
+    ]);
     expect((await sql`select verantwortlich from procedure_details`)[0]!.verantwortlich).toBe("Erika Mustermann");
   });
 
@@ -648,6 +650,24 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     const alt = withChecksum({ ...inhalt, version: 5, contacts: kontakte });
     await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)) }), HEUTE);
     expect(await sql`select adresszusatz from contacts where id = ${KUNDE}`).toEqual([{ adresszusatz: "" }]);
+  });
+
+  it("übernimmt eigene Seiten der Version 21 hinter der Navigation und behält das Öffnen bei (#3242)", async () => {
+    await testinstanz();
+    const zip = await exportierenUndNeu();
+    const { sha256: _, ...inhalt } = einstellungen(zip);
+    const customPages = [
+      { name: "Lager", url: "https://lager.example/" },
+      { name: "Portal", url: "https://portal.example/", openInNewTab: true },
+      { name: "Wiki", url: "https://wiki.example/", openInNewTab: false },
+    ];
+    const alt = withChecksum({ ...inhalt, version: 21, customPages });
+    await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)) }), HEUTE);
+    expect(await sql`select name, position, open_mode from custom_pages order by name`).toEqual([
+      { name: "Lager", position: "after", open_mode: "frame" },
+      { name: "Portal", position: "after", open_mode: "new_tab" },
+      { name: "Wiki", position: "after", open_mode: "frame" },
+    ]);
   });
 
   it("liest eine Datei der Version 6: E-Mail-Einstellungen ohne Antwortadresse bekommen eine leere (#2045)", async () => {

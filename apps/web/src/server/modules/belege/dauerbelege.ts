@@ -3,7 +3,8 @@
  * ist der Dauerbeleg in Lexware Office (help.lexware.de, „Regelmäßige Buchungen: So legst du Dauerbelege an“): einmal mit
  * Vertragsdokument, Vertragspartner, Kategorie, Intervall und Start erfassen, Änderungen gelten für künftige Belege,
  * deaktivieren hält ihn an. Anders als dort bucht Haben nichts selbst: Jeder Termin wird ein Beleg „Zu prüfen“
- * (dauerbelege-lauf.ts).
+ * (dauerbelege-lauf.ts). Der Vertragsbeginn (`startDate`) ist ein eigenes, optionales Feld für den Vertragszeitraum und
+ * steuert den Lauf nicht (#3274): Termine kommen allein aus `nextDate`, `recurrence` und `endDate`.
  */
 import { mapSevRecurringVoucher, type SevDauerbeleg, type SevVoucher, type SevVoucherPos } from "@haben/import";
 import {
@@ -82,6 +83,8 @@ export const dauerbelegInputSchema = z.object({
   /** Abstand als Dauer nach ISO 8601, etwa P1W oder P1M (#1691) */
   recurrence: z.enum(RECURRENCE_KEYS, { error: "Intervall nicht unterstützt." }),
   nextDate: isoDate,
+  /** Vertragsbeginn (gilt ab), optional: `undefined` heißt unverändert, `null` leer (#3274) */
+  startDate: isoDate.nullable().optional(),
   endDate: isoDate.nullable(),
   dueDays: z.number().int().min(0).max(120).default(0),
 });
@@ -182,7 +185,7 @@ export async function createDauerbeleg(actor: string, input: DauerbelegInput, fi
     const contract = await storeContract(tx, file);
     const [created] = await tx
       .insert(schema.recurringDocuments)
-      .values({ ...row, ...contract, startDate: row.nextDate })
+      .values({ ...row, ...contract, startDate: row.startDate === undefined ? row.nextDate : row.startDate })
       .returning();
     return created!;
   });
@@ -215,6 +218,10 @@ export async function updateDauerbeleg(actor: string, id: string, input: Dauerbe
   const { updated, unused } = await withActor(actor, async (tx) => {
     const previous = await lockVorlage(tx, id);
     if (previous.status === "beendet") throw new DauerbelegError("Ein beendeter Dauerbeleg lässt sich nicht mehr ändern. Lege bei Bedarf einen neuen an.");
+    // Paar-Regel gegen den wirksamen Beginn: `values` kennt nur die Eingabe, nicht den gespeicherten Vertragsbeginn (#3274)
+    const startDate = row.startDate === undefined ? previous.startDate : row.startDate;
+    const probleme = dauerbelegProbleme({ ...row, startDate });
+    if (probleme.length > 0) throw new DauerbelegError(probleme.join(" "));
     await checkSupplier(tx, row.supplierContactId, previous.supplierContactId);
     await checkUnitChange(tx, id, previous.recurrence, row.recurrence);
     const contract = file ? await storeContract(tx, file) : {};
@@ -224,7 +231,7 @@ export async function updateDauerbeleg(actor: string, id: string, input: Dauerbe
     const anchorDay = keepAnchor ? previous.anchorDay : row.anchorDay;
     const [saved] = await tx
       .update(schema.recurringDocuments)
-      .set({ ...row, anchorDay, ...contract, lastError: null })
+      .set({ ...row, startDate, anchorDay, ...contract, lastError: null })
       .where(eq(schema.recurringDocuments.id, id))
       .returning();
     const replaced = file && previous.sha256 && previous.sha256 !== saved!.sha256 ? await unusedFile(tx, previous.sha256) : null;

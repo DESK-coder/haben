@@ -1,4 +1,5 @@
 import { isEinzelunternehmen } from "@haben/core";
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { currentFilingPeriod } from "@haben/core";
 import { Link, redirect, createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -51,7 +52,6 @@ import { SETTINGS_AREAS, settingsAreas, type SettingsArea } from "../../lib/sett
 import { getCompany, getExchangeRates } from "../../server/functions/company.ts";
 import reportStyles from "../../styles/auswertungen.css?url";
 import { getEricStatus } from "../../server/functions/eric.ts";
-import { getCustomPages } from "../../server/functions/eigene-seiten.ts";
 import { getExportArea } from "../../server/functions/export.ts";
 import { getNumbering } from "../../server/functions/invoices.ts";
 import { getInbox } from "../../server/functions/inbox.ts";
@@ -117,7 +117,6 @@ export const Route = createFileRoute("/_app/einstellungen")({
       mcp,
       rates,
       bankConnections,
-      customPages,
       zugaenge,
       extraction,
       quoteDefaultAttachments,
@@ -142,7 +141,6 @@ export const Route = createFileRoute("/_app/einstellungen")({
       getMcpSettings(),
       getExchangeRates(),
       loadBankConnections(deps.bank),
-      getCustomPages(),
       getZugaenge(),
       getExtractionSettings(),
       getQuoteDefaultAttachments(),
@@ -169,7 +167,6 @@ export const Route = createFileRoute("/_app/einstellungen")({
       mcp,
       rates,
       ...bankConnections,
-      customPages,
       zugaenge,
       extraction,
       quoteDefaultAttachments,
@@ -181,7 +178,7 @@ export const Route = createFileRoute("/_app/einstellungen")({
     };
   },
   head: () => ({
-    meta: [{ title: "Einstellungen · Haben" }],
+    meta: [{ title: tabTitel("Einstellungen") }],
     links: [reportStyles, ...verbindungenStyles].map((href) => ({ rel: "stylesheet", href })),
   }),
   // feld: In dieses Feld der Firmendaten geht der Fokus beim Laden, etwa vom Hinweis „In den Firmendaten fehlen …“
@@ -210,7 +207,7 @@ function useAlterFremdwaehrungsAnker() {
 
 function SettingsPage() {
   useAlterFremdwaehrungsAnker();
-  const { oidc, ausgeblendet } = Route.useRouteContext();
+  const { oidc, ausgeblendet, eigeneSeiten } = Route.useRouteContext();
   const {
     company,
     numbering,
@@ -232,7 +229,6 @@ function SettingsPage() {
     rates,
     enableBanking,
     verbindungen,
-    customPages,
     zugaenge,
     extraction,
     quoteDefaultAttachments,
@@ -341,7 +337,7 @@ function SettingsPage() {
             </>
           )}
           {bereich === "konten" && <KontenBereich ownAccounts={ownAccounts} costCenters={costCenters} betriebe={betriebe} company={company} />}
-          {bereich === "seiten" && <EigeneSeitenCard pages={customPages} />}
+          {bereich === "seiten" && <EigeneSeitenCard pages={eigeneSeiten} />}
           {bereich === "waehrung" && (
             <>
               <TageskursCard tageskurs={company.tageskurs} />

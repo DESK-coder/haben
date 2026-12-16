@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { formatCurrency, inCentRange, parseEuroSearchRange } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 
@@ -13,7 +14,7 @@ import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 export const Route = createFileRoute("/_app/angebote/")({
   validateSearch: z.object({ suche: z.optional(textInAdresse(z.string())) }),
   loader: () => getQuotes(),
-  head: () => ({ meta: [{ title: "Angebote · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Angebote") }] }),
   component: QuotesPage,
 });
 

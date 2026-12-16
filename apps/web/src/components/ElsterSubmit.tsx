@@ -20,7 +20,16 @@ export interface ElsterSetup {
 
 export function CertificateStatus({ certificate }: { certificate: ElsterSetup["certificate"] }) {
   return (
-    <div style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 14px", background: "var(--ground)", borderRadius: 10 }}>
+    <div
+      style={{
+        display: "flex",
+        gap: 12,
+        alignItems: "center",
+        padding: "12px 14px",
+        background: "var(--ground)",
+        borderRadius: "calc(var(--card-radius) * 5 / 6)",
+      }}
+    >
       <Icon name={certificate ? "check" : "alert"} />
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         <span style={{ fontWeight: 500 }}>{certificate ? "Zertifikat hinterlegt" : "Kein Zertifikat hinterlegt"}</span>

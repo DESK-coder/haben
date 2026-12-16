@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { gewinnermittlungImJahr, currentYear } from "@haben/core";
 import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -16,7 +17,7 @@ export const Route = createFileRoute("/_app/einrichtung")({
     if (context.user.role !== "inhaber") throw redirect({ to: "/" });
   },
   loader: () => getEinrichtung(),
-  head: () => ({ meta: [{ title: "Einrichtung · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Einrichtung") }] }),
   component: EinrichtungPage,
 });
 

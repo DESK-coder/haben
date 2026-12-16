@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { FORMAT_LABEL, type InvoiceFormat } from "../../../lib/invoice.ts";
@@ -17,7 +18,7 @@ export const Route = createFileRoute("/_app/kontakte/")({
   }),
   loaderDeps: ({ search }) => ({ archived: search.archiv ?? false, role: search.rolle, query: search.suche?.trim().slice(0, 100) }),
   loader: ({ deps }) => getContacts({ data: deps }),
-  head: () => ({ meta: [{ title: "Kontakte · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Kontakte") }] }),
   component: ContactsPage,
 });
 

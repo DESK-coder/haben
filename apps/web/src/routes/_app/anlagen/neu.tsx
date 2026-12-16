@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { currentYear, elektroAvailable, isKapitalgesellschaft } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -9,7 +10,7 @@ import { useAction } from "../../../lib/use-action.ts";
 
 export const Route = createFileRoute("/_app/anlagen/neu")({
   loader: () => getCostCenters(),
-  head: () => ({ meta: [{ title: "Anlage übernehmen · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Anlage übernehmen") }] }),
   component: NewAssetPage,
 });
 

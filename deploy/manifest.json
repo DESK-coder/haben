@@ -273,6 +273,11 @@
         "description": "HTTPS-Adresse des Firmenportals ohne Pfad. Nur mit SSO und ohne HABEN_FIRMEN.",
         "type": "string"
       },
+      "HABEN_BETREIBER_DIR": {
+        "ebene": "betreiber",
+        "description": "Verzeichnis im Container mit Marke, Zeichen, Schrift und Stil des Betreibers.",
+        "type": "string"
+      },
       "HABEN_BETREIBER_NAME": {
         "ebene": "betreiber",
         "description": "Name des Betreibers in der Navigation und auf der Anmeldeseite.",

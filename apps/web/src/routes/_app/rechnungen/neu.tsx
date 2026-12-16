@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { InvoiceEditor } from "../../../components/InvoiceEditor.tsx";
@@ -8,7 +9,7 @@ export const Route = createFileRoute("/_app/rechnungen/neu")({
   /** schluss: Schlussrechnung zu dieser Abschlagsrechnung vorbereiten; kunde: Entwurf für diesen Kunden (Kontaktseite, #1557) */
   validateSearch: z.object({ schluss: z.optional(z.uuid()), kunde: z.optional(z.uuid()) }),
   loader: () => getNewInvoice(),
-  head: () => ({ meta: [{ title: "Neue Rechnung · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Neue Rechnung") }] }),
   component: NewInvoicePage,
 });
 

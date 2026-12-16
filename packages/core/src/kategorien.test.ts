@@ -8,7 +8,7 @@ import { documentPosting, EXPENSE_CATEGORIES, type ExpenseCategory } from "./pos
 /*
  * Weitere Ausgabekategorien (Roadmap Platz 1, #312): Miete, sonstiger Betriebsbedarf, Reparatur sonstiger Anlagen,
  * sonstige Fahrzeugkosten, Berufsgenossenschaft, Versorgungskassen; dazu Miete und Leasing von Geräten und Ausstattung
- * (#2363). Konten nach dem DATEV-Kontenrahmen 2026
+ * (#2363) und Entsorgung (#3301). Konten nach dem DATEV-Kontenrahmen 2026
  * (SKR03 Art.-Nr. 11174, SKR04 Art.-Nr. 11175), GuV nach § 275 Abs. 2 HGB, E-Bilanz nach der Taxonomie 6.10.
  */
 
@@ -21,6 +21,8 @@ const NEU: [ExpenseCategory, string, string, "sonstigeAufwendungen" | "personala
   ["geraeteMiete", "4960", "6835", "sonstigeAufwendungen", `${OC}.leaseMoveable.other`],
   ["geraeteLeasing", "4965", "6840", "sonstigeAufwendungen", `${OC}.leasingAll.moveable.other`],
   ["betriebsbedarf", "4980", "6850", "sonstigeAufwendungen", `${OC}.miscellaneous`],
+  // #3301: Aufwendungen für Abraum- und Abfallbeseitigung, in der E-Bilanz wie der Betriebsbedarf
+  ["entsorgung", "4969", "6859", "sonstigeAufwendungen", `${OC}.miscellaneous`],
   // Kosten der Warenabgabe (#2918): E-Bilanz „Frachten / Verpackung“
   ["verpackung", "4710", "6710", "sonstigeAufwendungen", `${OC}.freight`],
   ["ausgangsfrachten", "4730", "6740", "sonstigeAufwendungen", `${OC}.freight`],

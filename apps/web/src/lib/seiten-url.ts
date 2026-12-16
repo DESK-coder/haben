@@ -1,3 +1,11 @@
+import { z } from "zod";
+
+export const seitenFelder = {
+  /** Kurz, er steht im Menü */
+  name: z.string().trim().min(1, "Name fehlt").max(40, "Der Name darf höchstens 40 Zeichen lang sein."),
+  url: z.string().trim().min(1, "Adresse fehlt").max(2000, "Die Adresse ist zu lang."),
+};
+
 /**
  * Prüft die Adresse einer eigenen Seite (#199), bevor Haben sie im Rahmen zeigt.
  *
@@ -9,7 +17,7 @@
  */
 
 /** Ergebnis als Wert: die bereinigte Adresse oder die Meldung für den Nutzer */
-export type PageUrlResult = { ok: true; url: string } | { ok: false; message: string };
+type PageUrlResult = { ok: true; url: string } | { ok: false; message: string };
 
 export function checkPageUrl(raw: string, habenUrl: string): PageUrlResult {
   const url = URL.parse(raw.trim());

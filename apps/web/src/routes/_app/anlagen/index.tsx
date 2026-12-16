@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { currentYear, ASSET_KINDS, ASSET_METHODS, formatEuro, gewinnermittlungImJahr, nutztHandelsplan, isKapitalgesellschaft } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod/mini";
@@ -23,7 +24,7 @@ export const Route = createFileRoute("/_app/anlagen/")({
     const [anlagen, iab] = await Promise.all([getAssets({ data: deps.year }), getIabFn()]);
     return { ...anlagen, iab };
   },
-  head: () => ({ meta: [{ title: "Anlagen · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Anlagen") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: AssetsPage,
 });
 

@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { currentYear, formatEuro, SPHAEREN_GRUPPEN, vorjahresStand } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod/mini";
@@ -50,7 +51,7 @@ export const Route = createFileRoute("/_app/auswertungen")({
     }
     return { kostenstellen: null, sphaeren: null, betriebe: null, bericht: await getReports({ data: { year, stichtag: deps.stichtag } }) };
   },
-  head: () => ({ meta: [{ title: "Auswertungen · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Auswertungen") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: ReportsPage,
 });
 

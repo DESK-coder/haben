@@ -16,6 +16,33 @@ describe("PDF-Briefpapier", () => {
     expect((await pruefeBriefpapierPdf(await pdf.save())).gruende.join(" ")).toContain("Schrift ist nicht in das PDF eingebettet");
   });
 
+  it("akzeptiert selbst eingebettete Type-3-Schriften ohne FontDescriptor", async () => {
+    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
+    const page = pdf.getPages()[0]!;
+    const charProc = pdf.context.register(pdf.context.stream(new TextEncoder().encode("600 0 d0 0 0 600 700 re f")));
+    const font = pdf.context.register(
+      pdf.context.obj({
+        Type: "Font",
+        Subtype: "Type3",
+        FontBBox: [0, 0, 600, 700],
+        FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
+        CharProcs: { A: charProc },
+        Encoding: { Type: "Encoding", Differences: [65, "A"] },
+        FirstChar: 65,
+        LastChar: 65,
+        Widths: [600],
+        Resources: {},
+      }),
+    );
+    const resources = page.node.Resources()!;
+    const fonts = resources.lookupMaybe(PDFName.of("Font"), PDFDict) ?? pdf.context.obj({});
+    fonts.set(PDFName.of("Type3"), font);
+    resources.set(PDFName.of("Font"), fonts);
+    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3 12 Tf 100 700 Td (A) Tj ET"))));
+
+    expect(await pruefeBriefpapierPdf(await pdf.save())).toEqual({ geeignet: true, gruende: [] });
+  });
+
   it("lehnt nicht eingebettete Schriften in Form-XObjects ab", async () => {
     const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
     const page = pdf.getPages()[0]!;

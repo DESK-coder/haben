@@ -159,8 +159,8 @@ describe("PDF-Briefpapier", () => {
         Subtype: "Type3",
         FontBBox: [0, 0, 600, 700],
         FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
-        CharProcs: { exclamdown: charProc },
-        Encoding: { Type: "Encoding", Differences: [161, "exclamdown"] },
+        CharProcs: { A: charProc, exclamdown: charProc },
+        Encoding: { Type: "Encoding", Differences: [65, "A"] },
         FirstChar: 161,
         LastChar: 161,
         Widths: [600],
@@ -263,6 +263,35 @@ describe("PDF-Briefpapier", () => {
     fonts.set(PDFName.of("Type3MacExpert"), font);
     resources.set(PDFName.of("Font"), fonts);
     page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3MacExpert 12 Tf 100 700 Td (\\276) Tj ET"))));
+
+    expect(await pruefeBriefpapierPdf(await pdf.save())).toEqual({ geeignet: true, gruende: [] });
+  });
+
+  it("erkennt fehlende MacExpert-Glyphen aus der Appendix-Tabelle", async () => {
+    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
+    const page = pdf.getPages()[0]!;
+    const charProc = pdf.context.register(pdf.context.stream(new TextEncoder().encode("600 0 d0 0 0 600 700 re f")));
+    const font = pdf.context.register(
+      pdf.context.obj({
+        Type: "Font",
+        Subtype: "Type3",
+        FontBBox: [0, 0, 600, 700],
+        FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
+        CharProcs: { comma: charProc, colon: charProc, onequarter: charProc, nsuperior: charProc },
+        Encoding: "MacExpertEncoding",
+        FirstChar: 44,
+        LastChar: 246,
+        Widths: Array.from({ length: 203 }, () => 600),
+        Resources: {},
+      }),
+    );
+    const resources = page.node.Resources()!;
+    const fonts = resources.lookupMaybe(PDFName.of("Font"), PDFDict) ?? pdf.context.obj({});
+    fonts.set(PDFName.of("Type3MacExpertLuecken"), font);
+    resources.set(PDFName.of("Font"), fonts);
+    page.node.addContentStream(
+      pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3MacExpertLuecken 12 Tf 100 700 Td <2C3A47F6> Tj ET"))),
+    );
 
     expect(await pruefeBriefpapierPdf(await pdf.save())).toEqual({ geeignet: true, gruende: [] });
   });

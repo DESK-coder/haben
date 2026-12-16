@@ -89,9 +89,7 @@ describe("PDF-Briefpapier", () => {
     const fonts = resources.lookupMaybe(PDFName.of("Font"), PDFDict) ?? pdf.context.obj({});
     fonts.set(PDFName.of("Type3MissingGlyph"), font);
     resources.set(PDFName.of("Font"), fonts);
-    page.node.addContentStream(
-      pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3MissingGlyph 12 Tf 100 700 Td (A) Tj ET"))),
-    );
+    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3MissingGlyph 12 Tf 100 700 Td (A) Tj ET"))));
 
     expect((await pruefeBriefpapierPdf(await pdf.save())).geeignet).toBe(false);
   });

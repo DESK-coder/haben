@@ -1,5 +1,7 @@
 import { inflateSync } from "node:zlib";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFString, type PDFObject, type PDFRef } from "pdf-lib";
+import { hatCmykOperator, parseContent } from "./briefpapier-pdf-inhalt.ts";
+import { hatFehlendenType3CharProc as type3HatFehlendenCharProc } from "./briefpapier-pdf-type3.ts";
 import { hatUnsichereBriefpapierAktion } from "./briefpapier-pdf-aktionen.ts";
 
 export interface BriefpapierPruefung {
@@ -13,93 +15,6 @@ export const MAX_BRIEFPAPIER_PDF_OBJEKTE = 10_000;
 export const MAX_BRIEFPAPIER_PDF_SEITEN = 50;
 export const MAX_STREAM_PRUEFUNG = 8 * 1024 * 1024;
 const lookupDict = (dict: PDFDict | undefined, key: string): PDFDict | undefined => dict?.lookupMaybe(name(key), PDFDict);
-
-/** Erkennt CMYK-Farboperatoren, nicht aber Treffer in Kommentaren, Strings oder Inline-Bilddaten. */
-function hatCmykOperator(content: string): boolean {
-  const operands: string[] = [];
-  // let: Der PDF-Inhaltsparser bewegt den Cursor nur vorwärts durch den Stream.
-  let index = 0;
-  while (index < content.length) {
-    const current = content[index]!;
-    if (/\s|\0/.test(current)) {
-      index++;
-      continue;
-    }
-    if (current === "%") {
-      while (index < content.length && content[index] !== "\n" && content[index] !== "\r") index++;
-      continue;
-    }
-    if (current === "(") {
-      // let: Verschachtelte Klammern und Escape-Zeichen bestimmen das Ende des Textliterals.
-      let depth = 1;
-      for (index++; index < content.length && depth > 0; index++) {
-        if (content[index] === "\\") index++;
-        else if (content[index] === "(") depth++;
-        else if (content[index] === ")") depth--;
-      }
-      operands.push("string");
-      continue;
-    }
-    if (current === "<" && content[index + 1] !== "<") {
-      const end = content.indexOf(">", index + 1);
-      index = end < 0 ? content.length : end + 1;
-      operands.push("string");
-      continue;
-    }
-    if (current === "/") {
-      index++;
-      while (index < content.length && !/[\s\0()[\]<>/%]/.test(content[index]!)) index++;
-      operands.push("name");
-      continue;
-    }
-    if ("[]{}<>".includes(current)) {
-      index++;
-      continue;
-    }
-
-    const start = index;
-    while (index < content.length && !/[\s\0()[\]<>/%]/.test(content[index]!)) index++;
-    const token = content.slice(start, index);
-    if (!token) {
-      index++;
-      continue;
-    }
-    if (
-      (token === "k" || token === "K") &&
-      operands.slice(-4).length === 4 &&
-      operands.slice(-4).every((operand) => /^[-+]?(?:\d*\.\d+|\d+\.?\d*)$/.test(operand))
-    ) {
-      return true;
-    }
-    if (token === "BI") {
-      const id = /(?:^|\s)ID(?:\s|$)/g;
-      id.lastIndex = index;
-      const marker = id.exec(content);
-      if (!marker) return false;
-      const dataStart = id.lastIndex;
-      // let: Die Suche nach dem EI-Delimiter läuft bis zum ersten zulässigen Treffer.
-      let end = content.indexOf("EI", dataStart);
-      while (end >= 0) {
-        const whitespaceBefore = [0, 9, 10, 12, 13, 32].includes(content.charCodeAt(end - 1));
-        const next = content[end + 2];
-        const whitespaceAfter = next === undefined || [0, 9, 10, 12, 13, 32].includes(content.charCodeAt(end + 2));
-        const delimiterAfter = next !== undefined && "()<>[]{}/%".includes(next);
-        if (whitespaceBefore && (whitespaceAfter || delimiterAfter)) break;
-        end = content.indexOf("EI", end + 2);
-      }
-      if (end < 0) return false;
-      index = end + 2;
-      operands.length = 0;
-      continue;
-    }
-    if (/^[-+]?(?:\d*\.\d+|\d+\.?\d*)$/.test(token)) operands.push(token);
-    else {
-      operands.length = 0;
-      if (token !== "true" && token !== "false" && token !== "null") operands.push(token);
-    }
-  }
-  return false;
-}
 
 /** Entpackt nur unterstützte Inhaltsstreams und begrenzt die Gesamtmenge pro PDF. */
 export function streamFuerPruefung(stream: PDFRawStream, verbleibend: number): { bytes: Uint8Array; verbraucht: number } | undefined {
@@ -223,11 +138,16 @@ async function pruefeBriefpapierPdfIntern(bytes: Uint8Array): Promise<Briefpapie
     if (channels !== 3) gruende.add("Das PDF verwendet keinen passenden RGB-Ausgabe-Farbraum.");
   }
 
-  pruefeStreams(objekte, gruende);
+  const gepruefteStreams = pruefeStreams(objekte, gruende);
 
   for (const page of document.getPages()) {
     const resources = page.node.Resources();
-    if (resources && hatNichtEingebetteteSchrift(document, resources)) gruende.add("Mindestens eine Schrift ist nicht in das PDF eingebettet.");
+    if (
+      resources &&
+      (hatNichtEingebetteteSchrift(document, resources) || hatFehlendenType3CharProc(document, page.node.Contents(), resources, gepruefteStreams))
+    ) {
+      gruende.add("Mindestens eine Schrift ist nicht in das PDF eingebettet.");
+    }
 
     const annots = page.node.Annots();
     for (const [, reference] of annots?.asArray().entries() ?? []) {
@@ -258,9 +178,75 @@ async function pruefeBriefpapierPdfIntern(bytes: Uint8Array): Promise<Briefpapie
   return { geeignet: gruende.size === 0, gruende: [...gruende] };
 }
 
-function pruefeStreams(objekte: Array<[PDFRef, PDFObject]>, gruende: Set<string>): void {
+function bytesAlsInhalt(bytes: Uint8Array): string {
+  const teile: string[] = [];
+  for (let index = 0; index < bytes.length; index += 8_192) teile.push(String.fromCharCode(...bytes.subarray(index, index + 8_192)));
+  return teile.join("");
+}
+
+function streamsAusObjekt(document: PDFDocument, contents: PDFObject | undefined): PDFRawStream[] {
+  if (!contents) return [];
+  const objects = contents instanceof PDFArray ? contents.asArray() : [contents];
+  return objects.map((object) => document.context.lookup(object)).filter((object): object is PDFRawStream => object instanceof PDFRawStream);
+}
+
+function enthaeltType3Font(document: PDFDocument, resources: PDFDict): boolean {
+  return [...(lookupDict(resources, "Font")?.entries() ?? [])].some(([, reference]) => {
+    const font = document.context.lookup(reference, PDFDict);
+    return font.lookupMaybe(name("Subtype"), PDFName)?.toString() === "/Type3";
+  });
+}
+
+function untergeordneteInhaltsstreams(document: PDFDocument, resources: PDFDict): Array<{ stream: PDFRawStream; resources: PDFDict }> {
+  const result: Array<{ stream: PDFRawStream; resources: PDFDict }> = [];
+  for (const category of ["XObject", "Pattern"]) {
+    for (const [, reference] of lookupDict(resources, category)?.entries() ?? []) {
+      const object = document.context.lookup(reference);
+      if (!(object instanceof PDFRawStream)) continue;
+      const childResources = lookupDict(object.dict, "Resources");
+      if (childResources) result.push({ stream: object, resources: childResources });
+    }
+  }
+  const graphicsStates = lookupDict(resources, "ExtGState");
+  for (const [, reference] of graphicsStates?.entries() ?? []) {
+    const state = document.context.lookup(reference, PDFDict);
+    const softMaskRef = state.get(name("SMask"));
+    const softMask = softMaskRef ? document.context.lookup(softMaskRef) : undefined;
+    if (!(softMask instanceof PDFDict)) continue;
+    const groupRef = softMask.get(name("G"));
+    const stream = groupRef ? document.context.lookup(groupRef) : undefined;
+    if (!(stream instanceof PDFRawStream)) continue;
+    const childResources = lookupDict(stream.dict, "Resources");
+    if (childResources) result.push({ stream, resources: childResources });
+  }
+  return result;
+}
+
+function hatFehlendenType3CharProc(
+  document: PDFDocument,
+  contents: PDFObject | undefined,
+  resources: PDFDict,
+  streamBytes: ReadonlyMap<PDFRawStream, Uint8Array>,
+  besucht = new Set<PDFRawStream>(),
+): boolean {
+  for (const stream of streamsAusObjekt(document, contents)) {
+    if (besucht.has(stream)) continue;
+    besucht.add(stream);
+    const bytes = streamBytes.get(stream);
+    if (bytes && enthaeltType3Font(document, resources)) {
+      const pruefung = parseContent(bytesAlsInhalt(bytes), (font, chars) => type3HatFehlendenCharProc(document, resources, font, chars));
+      if (pruefung.missingGlyph) return true;
+    }
+  }
+  return untergeordneteInhaltsstreams(document, resources).some(({ stream, resources: childResources }) =>
+    hatFehlendenType3CharProc(document, stream, childResources, streamBytes, besucht),
+  );
+}
+
+function pruefeStreams(objekte: Array<[PDFRef, PDFObject]>, gruende: Set<string>): Map<PDFRawStream, Uint8Array> {
   // let: Alle Streams des PDFs teilen ein Budget, das nach jeder Dekompression sinkt.
   let verbleibendesStreamLimit = MAX_STREAM_PRUEFUNG;
+  const gepruefteStreamBytes = new Map<PDFRawStream, Uint8Array>();
   for (const [, object] of objekte) {
     const streamContent =
       object instanceof PDFRawStream
@@ -278,6 +264,7 @@ function pruefeStreams(objekte: Array<[PDFRef, PDFObject]>, gruende: Set<string>
               return "";
             }
             verbleibendesStreamLimit -= gepruefterStream.verbraucht;
+            gepruefteStreamBytes.set(object, gepruefterStream.bytes);
             return new TextDecoder().decode(gepruefterStream.bytes);
           })()
         : "";
@@ -287,4 +274,5 @@ function pruefeStreams(objekte: Array<[PDFRef, PDFObject]>, gruende: Set<string>
       break;
     }
   }
+  return gepruefteStreamBytes;
 }

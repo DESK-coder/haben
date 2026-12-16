@@ -229,14 +229,16 @@ function hatFehlendenType3CharProc(
   streamBytes: ReadonlyMap<PDFRawStream, Uint8Array>,
   besucht = new Set<PDFRawStream>(),
 ): boolean {
-  for (const stream of streamsAusObjekt(document, contents)) {
-    if (besucht.has(stream)) continue;
-    besucht.add(stream);
-    const bytes = streamBytes.get(stream);
-    if (bytes && enthaeltType3Font(document, resources)) {
-      const pruefung = parseContent(bytesAlsInhalt(bytes), (font, chars) => type3HatFehlendenCharProc(document, resources, font, chars));
-      if (pruefung.missingGlyph) return true;
-    }
+  const streams = streamsAusObjekt(document, contents).filter((stream) => !besucht.has(stream));
+  for (const stream of streams) besucht.add(stream);
+  if (enthaeltType3Font(document, resources)) {
+    const inhalt = streams
+      .map((stream) => streamBytes.get(stream))
+      .filter((bytes): bytes is Uint8Array => bytes !== undefined)
+      .map(bytesAlsInhalt)
+      .join("\n");
+    const pruefung = parseContent(inhalt, (font, chars) => type3HatFehlendenCharProc(document, resources, font, chars));
+    if (pruefung.missingGlyph || pruefung.ungueltig) return true;
   }
   return untergeordneteInhaltsstreams(document, resources).some(({ stream, resources: childResources }) =>
     hatFehlendenType3CharProc(document, stream, childResources, streamBytes, besucht),

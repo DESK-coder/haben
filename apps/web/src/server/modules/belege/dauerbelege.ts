@@ -33,7 +33,7 @@ import { UserError } from "../../errors.ts";
 import { sha256Of, sniff, storeFile } from "../../storage.ts";
 import { contactRoleProblem } from "../stammdaten/index.ts";
 import { pruefeBelegKostenstellen } from "./beleg-kostenstellen.ts";
-import { documentFileProblem } from "./documents.ts";
+import { documentFileProblem } from "./belegdatei.ts";
 
 export type Dauerbeleg = typeof schema.recurringDocuments.$inferSelect;
 

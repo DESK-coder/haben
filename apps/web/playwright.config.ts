@@ -50,13 +50,13 @@ if (gewaehlt("abzug") && !gewaehlt("ablauf") && !ausAbzug) {
 
 const chromium = { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } };
 
-/** Datenbank leeren, migrieren, Server starten; je Durchlauf (e2e/durchlaeufe.ts) ein eigener */
+/** Server starten, je Durchlauf (e2e/durchlaeufe.ts) ein eigener; Datenbank leeren und migrieren übernimmt e2e/vorbereiten.ts */
 function webServer(durchlauf?: Durchlauf) {
   const serverPort = portFuer(durchlauf);
   const suffix = durchlauf ? `-${durchlauf}` : "";
   const serverURL = `http://localhost:${serverPort}`;
   return {
-    command: "bun e2e/reset-db.ts && bun run db:migrate && bun e2e/start-server.ts",
+    command: "bun e2e/start-server.ts",
     url: `${serverURL}/login`,
     timeout: 180_000,
     reuseExistingServer: false,
@@ -253,6 +253,27 @@ const ausAufruf = projekteAusAufruf();
 const mitAufruf = ausAufruf && mitAbhaengigkeiten(projekte, ausAufruf);
 const mitServer = (projekt: Projekt) => gewaehlt(projekt) && (!mitAufruf || mitAufruf.has(projekt));
 
+/**
+ * Playwright startet die Server nacheinander und wartet auf jeden. Der erste setzt deshalb vorher die Datenbanken aller
+ * zurück und migriert sie gleichzeitig (e2e/vorbereiten.ts); die übrigen starten danach nur noch.
+ */
+function mitVorbereitung(server: ReturnType<typeof webServer>[]) {
+  const [erster, ...weitere] = server;
+  if (!erster) return [];
+  const datenbanken = server.map(({ env }) => ({ DATABASE_URL: env.DATABASE_URL, MIGRATION_DATABASE_URL: env.MIGRATION_DATABASE_URL }));
+  return [
+    {
+      ...erster,
+      command: `bun e2e/vorbereiten.ts && ${erster.command}`,
+      // Das Zeitlimit gilt bis zur ersten Antwort, also auch für das Vorbereiten: ein lokaler Volllauf mit allen
+      // Durchläufen brauchte dafür über 150 s
+      timeout: erster.timeout + datenbanken.length * 5_000,
+      env: { ...erster.env, E2E_VORBEREITEN: JSON.stringify(datenbanken) },
+    },
+    ...weitere,
+  ];
+}
+
 export default defineConfig({
   testDir: "e2e",
   testMatch: "**/*.spec.ts",
@@ -283,5 +304,5 @@ export default defineConfig({
     },
   },
   projects: projekte,
-  webServer: [...(HAUPTPROJEKTE.some(mitServer) ? [webServer()] : []), ...durchlaeufe.filter(mitServer).map(webServer)],
+  webServer: mitVorbereitung([...(HAUPTPROJEKTE.some(mitServer) ? [webServer()] : []), ...durchlaeufe.filter(mitServer).map(webServer)]),
 });

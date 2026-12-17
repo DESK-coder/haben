@@ -118,6 +118,8 @@ export {
   addImportedCashEntries,
   cashBook,
   cashBookCsv,
+  cashBookFile,
+  cashBookFiles,
   cashInputSchema,
   checkCashReversal,
   createCashEntry,

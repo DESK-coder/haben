@@ -7,7 +7,7 @@ description: >-
 
 # Umzug aus MOCO
 
-Haben übernimmt deine Rechnungen, Angebote, Kontakte und wiederkehrenden Zusatzleistungen aus MOCO, damit du für Rechnungen nur noch Haben nutzt und MOCO kündigen oder nur noch für Projekte und Zeiten behalten kannst. Den Ablauf, der für jeden Umzug gilt (Stichtag, offene Posten, Exporte, Abgleich je Jahr, Checkliste), beschreibt [Umzug nach Haben](umzug.md); hier steht, was bei MOCO anders ist. Unter **Archiv › Umzug** wählst du unter **Bisherige Buchhaltung** „MOCO“.
+Haben übernimmt deine Rechnungen, Angebote, Kontakte und wiederkehrenden Zusatzleistungen aus MOCO, damit du für Rechnungen nur noch Haben nutzt und MOCO kündigen oder nur noch für Projekte und Zeiten behalten kannst. Den Ablauf, der für jeden Umzug gilt (Stichtag, offene Posten, Exporte, Abgleich je Jahr, Checkliste), beschreibt [Umzug nach Haben](umzug.md); hier steht, was bei MOCO anders ist. Unter **Einstellungen › Import** wählst du unter **Bisherige Buchhaltung** „MOCO“ und klickst **Import starten**.
 
 MOCO schreibt Rechnungen, führt aber keine Buchhaltung: Buchungen und Bankumsätze liefert die API nicht, Eingangsrechnungen übernimmt Haben noch nicht ([Schritt 3 bis 5](#schritt-3-bis-5)). <a id="was-nicht-übernommen-wird"></a>Projekte, nicht abrechenbare Zeiten, Zahlungspläne von Festpreisprojekten, schon erzeugte und noch nicht abgerechnete Zusatzleistungen, Leads und Deals, Planung und Spesen kommen nicht mit.
 

@@ -478,6 +478,8 @@ Gebucht wird erst mit **Buchen** oder [**… bestätigen**](#vorschläge-bestät
 
 Für Umsätze ohne Rechnung oder Beleg klickst du **Direkt buchen**, wählst unter **Buchen als** die Art und klickst **Buchen**. Die Konten jeder Art stehen unter [Buchungssätze](buchhaltung-buchungssaetze.md#bankumsätze-ohne-rechnung-oder-beleg).
 
+Bei Direktbuchungen auf eine Kategorie sowie bei Bank- und Mahngebühren, Verzugszinsen und Zinserträgen kannst du [KOST1 und KOST2](buchhaltung.md#kostenstellen) wählen. Unter **Name und Zweck** legst du die Vorbelegung je Bank- oder Zahlungsdienstleisterkonto fest, etwa für einen Stripe-Shop. Du kannst sie beim Buchen und je Teil einer Aufteilung ändern oder **Ohne Kostenstelle** wählen. Nur die Erlös- oder Aufwandszeile erhält die Kennung. Zahlungen auf bereits gebuchte Rechnungen und Belege übernehmen keine eigene Kontovorgabe.
+
 - **Privat (Entnahme oder Einlage)**, in der GbR mit Auswahl des Gesellschafters; in GmbH und UG stattdessen **Gesellschafter (Verrechnungskonto)**.
 - **Spende (privat, Sonderausgabe)**, nur im Einzelunternehmen, siehe unten.
 - **Geldtransit (eigenes Konto)**.

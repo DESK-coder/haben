@@ -7,7 +7,7 @@ description: >-
 
 # Umzug aus Accountable
 
-Accountable bietet keinen API-Zugang an (Stand November 2026). Haben liest deshalb den DATEV-Export: den Buchungsstapel, die Belege und die Verknüpfung zwischen beiden. Den Ablauf, der für jeden Umzug gilt (Stichtag, offene Posten, Exporte, Abgleich je Jahr, Checkliste), beschreibt [Umzug nach Haben](umzug.md); hier steht, was bei Accountable anders ist. Unter **Archiv › Umzug** wählst du unter **Bisherige Buchhaltung** „Accountable“.
+Accountable bietet keinen API-Zugang an (Stand November 2026). Haben liest deshalb den DATEV-Export: den Buchungsstapel, die Belege und die Verknüpfung zwischen beiden. Den Ablauf, der für jeden Umzug gilt (Stichtag, offene Posten, Exporte, Abgleich je Jahr, Checkliste), beschreibt [Umzug nach Haben](umzug.md); hier steht, was bei Accountable anders ist. Unter **Einstellungen › Import** wählst du unter **Bisherige Buchhaltung** „Accountable“ und klickst **Import starten**.
 
 > [!WARNING]
 > Der Import ist gegen echte Exporte (Stand November 2026) gebaut und damit getestet. Accountable kann Aufbau und Belegnamen ohne Ankündigung ändern. Prüfe nach dem Hochladen den Punkt „Jeder Beleg hat eine Datei“ und kündige erst, wenn der Abgleich für jedes Jahr aufgeht.

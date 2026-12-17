@@ -19,7 +19,7 @@ Den Menüpunkt **Artikel** blendest du unter [Einstellungen › Bereiche](einric
 - Ein Klick in die Bezeichnung einer Position zeigt den Katalog. Wählst du einen Treffer, übernimmt die Position Text, Artikelnummer, Einheit, Preis und Steuersatz; die Menge bleibt. Ohne Auswahl bleibt die Bezeichnung freier Text.
 - Unten in der Liste legst du mit **Neuen Artikel anlegen** bzw. **„…“ als neuen Artikel anlegen** einen Artikel an, ohne den Entwurf zu verlassen.
 - **Als Artikel speichern** im Menü `⋯` einer Position legt sie im Katalog an.
-- **CSV importieren** übernimmt Artikel aus einer Datei, etwa aus Lexware Office ([CSV-Import](csv-import.md#artikel)).
+- **Einstellungen › Import** übernimmt Artikel aus einer Datei (**Was importieren?** „Artikel“), etwa aus Lexware Office ([CSV-Import](csv-import.md#artikel)).
 - Änderungen am Katalog wirken nur auf neue Positionen. Nicht mehr gebrauchte Artikel archivierst du. Über der Liste suchst du nach Bezeichnung, Nummer oder Text. **Archiviert** zeigt die abgelegten Artikel.
 
 Wiederkehrende Rechnungen nutzen den Katalog nicht; die Artikelnummer trägst du dort je Position ein.

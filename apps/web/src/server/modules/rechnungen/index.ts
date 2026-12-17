@@ -7,11 +7,13 @@
  */
 export {
   addInvoiceAttachment,
+  addPostInvoiceAttachment,
   attachmentFileIssue,
   attachmentFileProblem,
   listInvoiceAttachments,
   loadInvoiceAttachment,
   removeInvoiceAttachment,
+  uploadInvoiceAttachment,
   type InvoiceAttachment,
 } from "./attachments.ts";
 export { MAX_INVOICE_ATTACHMENTS } from "./attachment-limit.ts";
@@ -29,6 +31,7 @@ export {
   confirmationFromQuoteSchema,
   confirmationQuotePreview,
   createOrderConfirmation,
+  createOrderConfirmationInTransaction,
   directConfirmationSchema,
   getOrderConfirmation,
   listOrderConfirmations,
@@ -154,7 +157,7 @@ export { quoteDraftInputOf } from "./quote-draft-input.ts";
 export { abschlagFromPlan, PlanError, quotePlanOverview, type PlanRowOverview } from "./quote-plan.ts";
 export { setQuoteDecision } from "./quote-decision.ts";
 export { quoteDraftSchema } from "./quote-draft-schema.ts";
-export { createQuoteDraft, deleteQuoteDraft, newQuoteDefaults, updateQuoteDraft } from "./quote-drafts.ts";
+export { createQuoteDraft, createQuoteDraftInTransaction, deleteQuoteDraft, newQuoteDefaults, updateQuoteDraft } from "./quote-drafts.ts";
 export { QuoteError } from "./quote-error.ts";
 export { findQuoteIdByReference, getQuote, listQuotes, quoteStatus, type QuoteListStatus } from "./quotes-read.ts";
 export { copyQuote, finalizeQuote, loadQuotePdf, quoteIssues, quoteToInvoice } from "./quotes.ts";
@@ -203,6 +206,7 @@ export {
   type ForeignInvoiceProposal,
 } from "./fremdrechnung.ts";
 export { adoptForeignCancellationFile, foreignCancellationSchema, type ForeignCancellationInput } from "./fremdstorno.ts";
+export { adoptForeignCorrectionFile, foreignCorrectionSchema, type ForeignCorrectionInput } from "./fremdkorrektur-uebernommen.ts";
 export {
   adoptKorrekturVorStartFile,
   korrekturVorStartSchema,

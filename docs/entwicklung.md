@@ -302,7 +302,7 @@ E2E_DATABASE_URL=postgres://haben@localhost:5432/haben_e2e bun run e2e
 bun run e2e barrierefreiheit  # eine Datei
 ```
 
-Playwright startet selbst die Server ab Port 3100 (`E2E_PORT`), leert vorher die Datenbanken und spielt die Migrationen ein; lokal ist das der Entwicklungsserver, in der CI der gebaute (`E2E_SERVER_COMMAND`). Die Datenbanken der eigenen Durchläufe legt `e2e/reset-db.ts` neben der genannten an; dafür braucht der Benutzer `CREATEDB`. Chromium kommt einmalig mit `bun --bun playwright install chromium` in `apps/web`, oder ein vorhandenes über `PLAYWRIGHT_CHROMIUM_EXECUTABLE`.
+Playwright startet selbst die Server ab Port 3100 (`E2E_PORT`), nacheinander; vor dem ersten leert `e2e/vorbereiten.ts` die Datenbanken aller und spielt die Migrationen ein, mehrere gleichzeitig; lokal ist das der Entwicklungsserver, in der CI der gebaute (`E2E_SERVER_COMMAND`). Die Datenbanken der eigenen Durchläufe legt `e2e/reset-db.ts` neben der genannten an; dafür braucht der Benutzer `CREATEDB`. Chromium kommt einmalig mit `bun --bun playwright install chromium` in `apps/web`, oder ein vorhandenes über `PLAYWRIGHT_CHROMIUM_EXECUTABLE`.
 
 Für den vollständigen Browserlauf mit getrennten App-Rollen braucht die eigene Testinstanz `max_connections=400`; die CI setzt dies bei der Initialisierung. Jeder Durchlauf startet einen eigenen Server mit bis zu elf Verbindungen (Pool und Sperre), dazu kommen zusätzliche Server für Beenden und verzögerte Anfragen. Diese Einstellung betrifft nur die Testdatenbank.
 

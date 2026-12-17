@@ -106,6 +106,7 @@ export async function kategoriebuchung(
   bank: { bookingDate: string; counterpartyName: string },
   eingabe: z.infer<typeof kategorieAngabeSchema>,
   amount: Cents,
+  kostenstellen?: Pick<PostingLine, "kost1" | "kost2">,
 ): Promise<Kategoriebuchung> {
   // Eigenes Aufwandskonto (#270): geprüft an einer Stelle (Kontenrahmen, Elternkategorie, Archivstand), dann aufgelöst —
   // ohne stilles Zurückfallen auf das Konto der Kategorie
@@ -141,7 +142,7 @@ export async function kategoriebuchung(
     throw new KategorieError("Ein Leistungsdatum ist hier nur für steuerfreie Erlöse vorgesehen.");
   }
   return {
-    lines: kategoriePosting(angabe, amount, kontenrahmen),
+    lines: kategoriePosting(angabe, amount, kontenrahmen, kostenstellen),
     description: `${bank.counterpartyName || "Bankumsatz"} · ${kategorieText(angabe)}`,
     target,
   };

@@ -178,57 +178,66 @@ export async function createOrderConfirmation(
   today: string,
   key: { reference: ExternalReference } | { id: string; selection?: number[] },
 ) {
-  return withActor(actor, async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('haben.auftragsbestaetigungen'))`);
-    const match = "reference" in key ? byReference(key.reference) : eq(table.id, key.id);
-    const [existing] = await tx.select(summaryColumns).from(table).where(match);
-    if (existing) return { confirmation: existing, created: false };
+  return withActor(actor, (tx) => createOrderConfirmationInTransaction(tx, input, today, key));
+}
 
-    const issueDate = input.issueDate ?? today;
-    const quoteId = "quoteId" in input ? input.quoteId : null;
-    const company = await loadCompany(tx);
-    const issues = sellerIssues(company, false);
-    if (issues.length > 0) throw new OrderConfirmationError(`Firmendaten: ${issues.join(" · ")}.`);
-    const { content, contactId } =
-      "quoteId" in input
-        ? await quoteContent(tx, company, input.quoteId, issueDate, "reference" in key ? undefined : key.selection)
-        : { content: await directContent(tx, company, await standardTexte("auftragsbestaetigung", tx), input), contactId: input.contactId };
-    if (content.lines.length === 0) throw new OrderConfirmationError("Keine Positionen bestätigt.");
-    if (content.totals.gross < 0) throw new OrderConfirmationError("Die Auftragssumme darf nicht negativ sein.");
+/** Für die atomare Übernahme eines archivierten Angebots ohne neues Angebot im Nummernkreis. */
+export async function createOrderConfirmationInTransaction(
+  tx: Tx,
+  input: OrderConfirmationInput,
+  today: string,
+  key: { reference: ExternalReference } | { id: string; selection?: number[] },
+  archivedQuote?: ConfirmationContent["quoteReference"],
+) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('haben.auftragsbestaetigungen'))`);
+  const match = "reference" in key ? byReference(key.reference) : eq(table.id, key.id);
+  const [existing] = await tx.select(summaryColumns).from(table).where(match);
+  if (existing) return { confirmation: existing, created: false };
 
-    const numberYear = Number(issueDate.slice(0, 4));
-    const [last] = await tx
-      .select({ counter: table.numberCounter })
-      .from(table)
-      .where(eq(table.numberYear, numberYear))
-      .orderBy(desc(table.numberCounter))
-      .limit(1);
-    const numberCounter = (last?.counter ?? 0) + 1;
-    const number = `AB-${issueDate.slice(0, 4)}-${String(numberCounter).padStart(3, "0")}`;
-    const document = bestaetigungMitPlatzhaltern({ ...content, issueDate, number });
-    const pdf = await withCustomLayout(
-      "auftragsbestaetigung",
-      await loadLetterhead(tx),
-      (letterhead) => buildNumberedConfirmationPdf({ ...document, ...letterhead }),
-      tx,
-    );
-    const pdfSha256 = await storeGeneratedPdf(tx, pdf);
-    const [confirmation] = await tx
-      .insert(table)
-      .values({
-        ...("reference" in key ? key.reference : { id: key.id }),
-        number,
-        numberYear,
-        numberCounter,
-        issueDate,
-        contactId,
-        quoteId,
-        document,
-        pdfSha256,
-      })
-      .returning(summaryColumns);
-    return { confirmation: confirmation!, created: true };
-  });
+  const issueDate = input.issueDate ?? today;
+  const quoteId = "quoteId" in input ? input.quoteId : null;
+  const company = await loadCompany(tx);
+  const issues = sellerIssues(company, false);
+  if (issues.length > 0) throw new OrderConfirmationError(`Firmendaten: ${issues.join(" · ")}.`);
+  const { content, contactId } =
+    "quoteId" in input
+      ? await quoteContent(tx, company, input.quoteId, issueDate, "reference" in key ? undefined : key.selection)
+      : { content: await directContent(tx, company, await standardTexte("auftragsbestaetigung", tx), input), contactId: input.contactId };
+  if (content.lines.length === 0) throw new OrderConfirmationError("Keine Positionen bestätigt.");
+  if (content.totals.gross < 0) throw new OrderConfirmationError("Die Auftragssumme darf nicht negativ sein.");
+
+  const numberYear = Number(issueDate.slice(0, 4));
+  const [last] = await tx
+    .select({ counter: table.numberCounter })
+    .from(table)
+    .where(eq(table.numberYear, numberYear))
+    .orderBy(desc(table.numberCounter))
+    .limit(1);
+  const numberCounter = (last?.counter ?? 0) + 1;
+  const number = `AB-${issueDate.slice(0, 4)}-${String(numberCounter).padStart(3, "0")}`;
+  const document = bestaetigungMitPlatzhaltern({ ...content, ...(archivedQuote ? { quoteReference: archivedQuote } : {}), issueDate, number });
+  const pdf = await withCustomLayout(
+    "auftragsbestaetigung",
+    await loadLetterhead(tx),
+    (letterhead) => buildNumberedConfirmationPdf({ ...document, ...letterhead }),
+    tx,
+  );
+  const pdfSha256 = await storeGeneratedPdf(tx, pdf);
+  const [confirmation] = await tx
+    .insert(table)
+    .values({
+      ...("reference" in key ? key.reference : { id: key.id }),
+      number,
+      numberYear,
+      numberCounter,
+      issueDate,
+      contactId,
+      quoteId,
+      document,
+      pdfSha256,
+    })
+    .returning(summaryColumns);
+  return { confirmation: confirmation!, created: true };
 }
 
 export async function getOrderConfirmation(id: string) {

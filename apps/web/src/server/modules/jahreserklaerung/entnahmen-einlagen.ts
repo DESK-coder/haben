@@ -36,9 +36,14 @@ export async function privateMovements(year: number) {
   // Private Steuern vom Geschäftskonto (Privatsteuern, steuerzahlung.ts) sind Entnahmen, ihre Erstattungen mindern sie.
   // Übersteigen die Erstattungen die Zahlungen, ist der Rest eine Einlage: Die Anlage EÜR kennt keine negativen Entnahmen.
   const privatsteuern = saldo((kr) => STEUER_KONTEN[kr].privatsteuern);
+  // Private Spenden (Zuwendungen, Spenden) sind Entnahmen wie jede andere
+  const entnahmen = saldo((kr) => ACCOUNTS[kr].privatentnahmen) + saldo((kr) => ACCOUNTS[kr].spenden) + Math.max(0, privatsteuern);
+  const einlagen = -saldo((kr) => ACCOUNTS[kr].privateinlagen) + Math.max(0, -privatsteuern);
+  // Ebenso, wenn Stornos von Buchungen aus dem Vorjahr überwiegen: Der Rest zählt auf der anderen Seite. Sind beide Seiten
+  // negativ, verrechnen sie sich dabei
+  const einlagenMitRest = einlagen + Math.max(0, -entnahmen);
   return {
-    // Private Spenden (Zuwendungen, Spenden) sind Entnahmen wie jede andere
-    entnahmen: saldo((kr) => ACCOUNTS[kr].privatentnahmen) + saldo((kr) => ACCOUNTS[kr].spenden) + Math.max(0, privatsteuern),
-    einlagen: -saldo((kr) => ACCOUNTS[kr].privateinlagen) + Math.max(0, -privatsteuern) || 0,
+    entnahmen: Math.max(0, entnahmen) + Math.max(0, -einlagenMitRest),
+    einlagen: Math.max(0, einlagenMitRest),
   };
 }

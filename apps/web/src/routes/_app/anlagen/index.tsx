@@ -12,6 +12,7 @@ import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { JahrAuswahl, Zeitraumwahl } from "../../../components/Zeitraumwahl.tsx";
 import { ERSTES_JAHR, LETZTES_JAHR, jahrSchritt } from "../../../lib/jahre.ts";
 import styles from "../../../styles/auswertungen.css?url";
+import { MoreActionsMenu } from "../../../components/MoreActionsMenu.tsx";
 
 import { GeleasteFahrzeuge } from "./-fahrzeuge.tsx";
 import { IabAnlagen } from "./-iab.tsx";
@@ -67,9 +68,6 @@ function AssetsPage() {
           >
             <JahrAuswahl jahr={year} jahre={years} onWahl={(jahr) => void navigate({ to: "/anlagen", search: { jahr } })} />
           </Zeitraumwahl>
-          <Link to="/csv-import" search={{ art: "anlagen" }} className="btn">
-            CSV importieren
-          </Link>
           <Link to="/anlagen/neu" className="btn">
             Anlage übernehmen
           </Link>
@@ -79,6 +77,7 @@ function AssetsPage() {
               {buchenTitel}
             </button>
           )}
+          <MoreActionsMenu label="Aktionen für Anlagen" items={[{ key: "csv", label: "CSV importieren", href: "/csv-import?art=anlagen" }]} />
         </div>
       </div>
       <p className="muted small" style={{ margin: 0, maxWidth: 760 }}>

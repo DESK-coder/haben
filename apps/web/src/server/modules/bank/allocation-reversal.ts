@@ -203,7 +203,15 @@ async function reverseOne(tx: Tx, allocation: typeof schema.allocations.$inferSe
       lines: reverseLinesIn(
         entry.kontenrahmen as Kontenrahmen,
         books.kontenrahmen,
-        lines.map((l) => ({ account: l.account, debit: l.debit, credit: l.credit, taxCode: l.taxCode as PostingLine["taxCode"], basis: l.basis })),
+        lines.map(({ account, debit, credit, taxCode, basis, kost1, kost2 }) => ({
+          account,
+          debit,
+          credit,
+          taxCode: taxCode as PostingLine["taxCode"],
+          basis,
+          kost1,
+          kost2,
+        })),
       ),
       reversesId: entry.id,
     });

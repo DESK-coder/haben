@@ -201,6 +201,7 @@ export const FELDER = {
       "sevdeskId",
       "fastbillId",
       "mocoId",
+      "papierkramId",
       "debitorNr",
       "kreditorNr",
       "hourlyRateCents",

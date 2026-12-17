@@ -116,31 +116,37 @@ export async function setCostCenterArchived(actor: string, id: string, archived:
   });
 }
 
+type CostCenterLookup = { allowArchived?: boolean; previous?: CostCenterAssignment };
+type CostCenterLoad = CostCenterLookup & {
+  /** false: nur lesen, etwa für die Vorschau „So wird gebucht“ in einer Transaktion ohne Schreibrecht (#1975) */
+  sperren?: boolean;
+};
+
 /** Ist-Zuordnungen bleiben auflösbar. Bei einem neuen Bezug darf eine Kostenstelle nicht archiviert sein. */
-export async function loadCostCenterCodes(
-  q: Db | Tx,
-  { kost1Id, kost2Id }: CostCenterAssignment,
-  {
-    allowArchived = false,
-    previous,
-    sperren = true,
-  }: {
-    allowArchived?: boolean;
-    previous?: CostCenterAssignment;
-    /** false: nur lesen, etwa für die Vorschau „So wird gebucht“ in einer Transaktion ohne Schreibrecht (#1975) */
-    sperren?: boolean;
-  } = {},
-): Promise<CostCenterCodes> {
-  const codes: CostCenterCodes = { kost1: null, kost2: null };
-  const ids = [kost1Id, kost2Id].filter((id): id is string => id != null);
-  if (ids.length === 0) return codes;
+export async function loadCostCenterCodes(q: Db | Tx, assignment: CostCenterAssignment, { sperren, ...options }: CostCenterLoad = {}) {
+  return (await prepareCostCenterCodes(q, [assignment], sperren))(assignment, options);
+}
+
+/** Alle verwendeten Kostenstellen geordnet und vor dem ersten Audit-Eintrag der Buchung sperren. */
+export async function prepareCostCenterCodes(q: Db | Tx, assignments: readonly CostCenterAssignment[], sperren = true) {
+  const ids = [...new Set(assignments.flatMap(({ kost1Id, kost2Id }) => [kost1Id, kost2Id]).filter((id): id is string => id != null))];
   const auswahl = q.select(columns).from(t).where(inArray(t.id, ids)).orderBy(asc(t.id));
-  const rows = sperren ? await auswahl.for("share") : await auswahl;
+  const rows = ids.length ? (sperren ? await auswahl.for("share") : await auswahl) : [];
+  const centers = new Map(rows.map((center) => [center.id, center]));
+  return (assignment: CostCenterAssignment, options?: CostCenterLookup) => costCenterCodes(centers, assignment, options);
+}
+
+function costCenterCodes(
+  centers: ReadonlyMap<string, CostCenter>,
+  { kost1Id, kost2Id }: CostCenterAssignment,
+  { allowArchived = false, previous }: CostCenterLookup = {},
+): CostCenterCodes {
+  const codes: CostCenterCodes = { kost1: null, kost2: null };
   const assignments = { kost1: kost1Id, kost2: kost2Id };
   for (const dimension of COST_CENTER_DIMENSIONS) {
     const id = assignments[dimension];
     if (!id) continue;
-    const center = rows.find((row) => row.id === id);
+    const center = centers.get(id);
     if (!center) throw new CostCenterError("Kostenstelle nicht gefunden.");
     if (center.dimension !== dimension) throw new CostCenterError(`Die Kostenstelle gehört zu ${center.dimension.toUpperCase()}.`);
     if (center.archivedAt !== null && !allowArchived && previous?.[`${dimension}Id`] !== id)

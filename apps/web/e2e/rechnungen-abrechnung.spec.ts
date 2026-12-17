@@ -258,6 +258,35 @@ test("Anhänge an der Rechnung: PDF hochladen, entfernen, festschreiben und beim
   await page.reload();
   await warteAufHydrierung(page);
   await expect(page.getByRole("region", { name: "Per E-Mail" })).toContainText(new RegExp(`Anhang: Rechnung-${number}\\.pdf(?!, )`));
+
+  // Nachreichen direkt in der Karte „Anhänge“: dauerhaft gespeichert, kein Entfernen-Knopf
+  await anhaenge.locator('input[type="file"]').setInputFiles([{ name: "nachtrag.pdf", mimeType: "application/pdf", buffer: attachmentPdf("Nachtrag") }]);
+  await expect(anhaenge.getByText("nachtrag.pdf: angehängt.")).toBeVisible();
+  await expect(anhaenge.getByRole("link", { name: "nachtrag.pdf (öffnet in neuem Tab)", exact: true })).toBeVisible();
+  await expect(anhaenge.getByRole("button", { name: /entfernen/ })).toHaveCount(0);
+
+  // Nachreichen im Dialog „Per E-Mail“: versehentliche Datei vor dem Senden wieder entfernen, andere mit versenden
+  await page.getByRole("region", { name: "Per E-Mail" }).getByRole("button", { name: "Rechnung senden" }).click();
+  const drittes = page.getByRole("form", { name: "Rechnung per E-Mail senden" });
+  await drittes.locator('input[type="file"]').setInputFiles([
+    { name: "versehen.pdf", mimeType: "application/pdf", buffer: attachmentPdf("Versehen") },
+    { name: "abnahme-neu.pdf", mimeType: "application/pdf", buffer: attachmentPdf("Abnahme neu") },
+  ]);
+  await expect(drittes.getByText("versehen.pdf")).toBeVisible();
+  await expect(drittes.getByText("abnahme-neu.pdf")).toBeVisible();
+  await drittes.getByRole("button", { name: "versehen.pdf vor dem Senden entfernen" }).click();
+  await expect(drittes.getByText("versehen.pdf")).toHaveCount(0);
+  await drittes.getByLabel("An", { exact: true }).fill("buchhaltung@alpenblick.example");
+  await drittes.getByRole("button", { name: "Jetzt senden" }).click();
+  await expect(drittes.getByRole("alert")).toContainText("Nicht gesendet");
+  // Nach dem fehlgeschlagenen Versand ist abnahme-neu.pdf bereits gespeichert (Checkbox, kein Entfernen) und pendingFiles leer
+  await expect(drittes.getByRole("checkbox", { name: "abnahme-neu.pdf" })).toBeChecked();
+  await expect(drittes.getByRole("button", { name: /vor dem Senden entfernen/ })).toHaveCount(0);
+  await expect(anhaenge.getByRole("link", { name: "abnahme-neu.pdf (öffnet in neuem Tab)", exact: true })).toBeVisible();
+  await expect(anhaenge.getByRole("button", { name: /entfernen/ })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Per E-Mail" })).toContainText(
+    `Anhang: Rechnung-${number}.pdf, stundenzettel.pdf, nachtrag.pdf, abnahme-neu.pdf`,
+  );
 });
 
 test("Anhänge in die E-Rechnung: im Entwurf einschalten, beim Festschreiben stehen sie im XML (#1279)", async () => {

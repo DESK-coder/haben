@@ -14,7 +14,7 @@ import { allocateIn } from "../bank/index.ts";
 import { gbrPartnerNumberSchema } from "../stammdaten/index.ts";
 import { betraegeJeSatz } from "./belegbetraege.ts";
 import { DauerbelegError, type Dauerbeleg } from "./dauerbelege.ts";
-import { bookDocumentIn } from "./documents.ts";
+import { bookDocumentIn } from "./beleg-buchen.ts";
 import { schreibePositionen, sperreKostenstellen } from "./positionen.ts";
 
 /** Wer die Belege eines Laufs im Audit-Log angelegt hat */

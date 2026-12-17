@@ -87,11 +87,40 @@ export const istVorlagegrundlage = (zustand: BelegZustand) => zustand === "abgel
 /** Hinweis am Beleg: Vorlagegrundlagen werden über den Dauerbeleg gebucht, nie selbst (#3298) */
 export const VORLAGE_HINWEIS = "Vorlagegrundlage — wird über den Dauerbeleg gebucht.";
 
+/** Hinweis am gesperrten Buchen-Knopf bei „Abgelegt“ (#3298): ohne Dauerbeleg, nur nicht buchen */
+export const ABGELEGT_HINWEIS = "Abgelegt als kein Buchungsbeleg — wird nicht gebucht.";
+
+/** Titel am gesperrten Buchen-Knopf je Zustand (#3298): nur „In Vorlage übernommen“ hängt am Dauerbeleg */
+export function buchenHinweis(zustand: BelegZustand): string | null {
+  if (zustand === "in_vorlage") return VORLAGE_HINWEIS;
+  if (zustand === "abgelegt") return ABGELEGT_HINWEIS;
+  return null;
+}
+
 /** Meldung der Buchungsreife für eine Vorlagegrundlage (#3298, Entscheidung 4) */
 export const VORLAGE_BUCHEN_TEXT = "Dieser Beleg ist eine Vorlagegrundlage und wird nicht gebucht.";
 
 /** Fester Wert in `documents.abgelegt_grund`; ein Freitext des Nutzers wird mit „: “ angehängt (#3298) */
 export const ABLEGEN_GRUND = "kein_buchungsbeleg";
+
+/**
+ * „Als Vorlage anlegen“ (#3298): nur ein offenes Original mit dem Hinweis „angekündigter Abschlag“ oder „Laut KI kein
+ * Beleg“ (etwa ein Vertrag), das an keiner Vorlage hängt — wer abgelegt oder in eine Vorlage übernommen ist, ist kein
+ * offenes Original mehr.
+ */
+export function alsVorlageAnlegenMoeglich(
+  doc: { status: "neu" | "gebucht" | "wartend"; recurringDocumentId: string | null; abgelegtAm?: string | Date | null },
+  hinweise: { angekuendigterAbschlag: boolean; keinBeleg?: boolean },
+  vorlagen: readonly unknown[] = [],
+): boolean {
+  return (
+    doc.status === "neu" &&
+    doc.recurringDocumentId === null &&
+    !doc.abgelegtAm &&
+    (hinweise.angekuendigterAbschlag || hinweise.keinBeleg === true) &&
+    vorlagen.length === 0
+  );
+}
 
 type Zustand = {
   status: "neu" | "gebucht" | "wartend";

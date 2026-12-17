@@ -282,6 +282,11 @@ export async function bankVerbinden(page: Page, weg: string): Promise<void> {
   await expect(dialog).toHaveCount(0);
 }
 
+/** Im Dialog des Umzugs (Einstellungen › Import) zu einem Schritt wechseln; er zeigt immer nur einen */
+export async function umzugSchritt(page: Page, titel: string): Promise<void> {
+  await page.getByRole("navigation", { name: "Schritte des Umzugs" }).getByRole("button", { name: titel, exact: true }).click();
+}
+
 export async function bestaetigen(page: Page, aktion: string): Promise<void> {
   await page.getByRole("dialog").getByRole("button", { name: aktion, exact: true }).click();
 }

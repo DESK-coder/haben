@@ -52,6 +52,7 @@ export { buildLohnabrechnungPdf, lohnabrechnungPdfData, type LohnabrechnungDocum
 export { buildLohnkontoPdf, lohnkontoPdfData, type LohnkontoDocument } from "./lohnkonto.ts";
 export { arbeitszimmerAufstellungPdfData, buildArbeitszimmerAufstellungPdf } from "./arbeitszimmer-aufstellung.ts";
 export { buildBwaPdf, bwaPdfData } from "./bwa.ts";
+export { buildCashBookPdf, cashBookPdfData } from "./cash-book.ts";
 export { buildLstbAusdruckPdf, lstbAusdruckPdfData, type LstbAusdruckDocument } from "./lohnsteuerbescheinigung.ts";
 export { buildDunningDraftPdf, buildDunningPdf, dunningDraftPdfData, dunningPdfData, type DunningDocument } from "./dunning.ts";
 export { buildHinterlegungPdf, hinterlegungPdfData } from "./hinterlegung.ts";

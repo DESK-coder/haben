@@ -13,6 +13,11 @@ const laden = async () => new Uint8Array([1]);
 const PNG = [0x89, 0x50, 0x4e, 0x47];
 const JPEG = [0xff, 0xd8, 0xff];
 
+// Wie im Server kommen die Fehler des Lesers aus einer zweiten Kopie des PDF-Bausteins.
+beforeAll(() => {
+  vi.resetModules();
+});
+
 /** Ein PdfError, wie ihn der Baustein wirft, ohne dessen Prozess */
 async function pdfFehler(code: string): Promise<never> {
   const { PdfError } = await import("@speicherstadt/pdf");
@@ -29,6 +34,7 @@ function zaehlend(scheitern: Record<string, string | undefined> = {}) {
       return { pages: 3, sizes: [{ width: 595, height: 842 }] };
     },
     async pageImage({ key }, page, width) {
+      if (typeof width !== "number") throw new Error("Die Belegansicht gibt die Breite in Pixeln vor.");
       aufrufe.push(`bild:${key}:${page}:${width}`);
       if (scheitern[key]) return pdfFehler(scheitern[key]);
       return { bytes: new Uint8Array([...PNG, page]), type: "image/png", width, height: width };
@@ -139,9 +145,9 @@ describe("Seiten eines PDF-Belegs: was der Leser schon gelesen hat, bleibt (#215
       info: () => Promise.reject(new Error("unbenutzt")),
       pageText: () => Promise.reject(new Error("unbenutzt")),
       search: () => Promise.reject(new Error("unbenutzt")),
-      async pageImage(_quelle, page, width) {
+      async pageImage(_quelle, page) {
         gerechnet.push(page);
-        return { bytes: new Uint8Array(24 * 1024 * 1024), type: "image/png", width, height: width };
+        return { bytes: new Uint8Array(24 * 1024 * 1024), type: "image/png", width: 10, height: 10 };
       },
     })("test");
     await seiten.bild("a", laden, 1, 600);

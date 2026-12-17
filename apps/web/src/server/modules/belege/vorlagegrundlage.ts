@@ -1,7 +1,7 @@
 import type { Cents } from "@haben/core";
 import { asc, eq } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
-import { inVorlageSql, vorlagegrundlageSql } from "../../db/vorlagegrundlage.ts";
+import { angekuendigterAbschlagSql, inVorlageSql, vorlagegrundlageSql } from "../../db/vorlagegrundlage.ts";
 import { ABLEGEN_GRUND, belegZustand, VORLAGE_BUCHEN_TEXT, VORLAGE_HINWEIS, type BelegZustand } from "../../../lib/belegliste.ts";
 import { decimalToCentsGerundet } from "./betrag-lesen.ts";
 
@@ -11,6 +11,8 @@ export {
   inVorlageRaw,
   inVorlageSql,
   inVorlageText,
+  keinBelegSql,
+  keinBelegText,
   vorlagegrundlageSql,
   vorlagegrundlageText,
 } from "../../db/vorlagegrundlage.ts";
@@ -26,20 +28,35 @@ export async function inVorlageLautKi(id: string, q: Db | Tx = db): Promise<bool
   return row?.inVorlage ?? false;
 }
 
+/** Hinweis „angekündigter Abschlag“ und abgeleitete Übernahme in einer Abfrage, für die Detailseite (#3298) */
+export async function vorlageHinweiseLautKi(id: string, q: Db | Tx = db): Promise<{ inVorlage: boolean; angekuendigterAbschlag: boolean }> {
+  const [row] = await q
+    .select({ inVorlage: inVorlageSql(schema.documents), angekuendigterAbschlag: angekuendigterAbschlagSql(schema.documents) })
+    .from(schema.documents)
+    .where(eq(schema.documents.id, id));
+  return { inVorlage: row?.inVorlage ?? false, angekuendigterAbschlag: row?.angekuendigterAbschlag ?? false };
+}
+
 /** Der wirksame Zustand eines Belegs; `abgelegt` geht vor `in_vorlage` (#3298) */
 export function zustandVon(doc: { status: "neu" | "gebucht" | "wartend"; abgelegtAm?: Date | string | null }, inVorlage: boolean): BelegZustand {
   const abgelegtAm = doc.abgelegtAm ? (doc.abgelegtAm instanceof Date ? doc.abgelegtAm.toISOString() : doc.abgelegtAm) : null;
   return belegZustand({ status: doc.status, abgelegtAm, inVorlage });
 }
 
-/** Wirksamer Zustand, Dauerbelege und Abschlagzeilen für die Beleg-Detailseite (#3298) */
+/** Wirksamer Zustand, Hinweis, Dauerbelege und Abschlagzeilen für die Beleg-Detailseite (#3298) */
 export async function detailVorlage(
   id: string,
   doc: { status: "neu" | "gebucht" | "wartend"; abgelegtAm: Date | null },
   extraction: Record<string, unknown> | null,
 ) {
-  const inVorlage = await inVorlageLautKi(id);
-  return { inVorlage, zustand: zustandVon(doc, inVorlage), vorlagen: await vorlagenZumBeleg(id), abschlag: abschlagZeilenAus(extraction) };
+  const { inVorlage, angekuendigterAbschlag } = await vorlageHinweiseLautKi(id);
+  return {
+    inVorlage,
+    angekuendigterAbschlag,
+    zustand: zustandVon(doc, inVorlage),
+    vorlagen: await vorlagenZumBeleg(id),
+    abschlag: abschlagZeilenAus(extraction),
+  };
 }
 
 /** Dauerbelege, deren Datei dieselbe ist wie die dieses Belegs; mehrere möglich (#3298) */

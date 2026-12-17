@@ -6,7 +6,7 @@ import { type DocumentPreview, PreviewButton } from "../../../components/Documen
 import { DocumentStatus } from "../../../components/DocumentStatus.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "../../../components/MoreActionsMenu.tsx";
-import { istVorlagegrundlage, VORLAGE_HINWEIS } from "../../../lib/belegliste.ts";
+import { alsVorlageAnlegenMoeglich, buchenHinweis, istVorlagegrundlage } from "../../../lib/belegliste.ts";
 import { useKuerzelText } from "../../../lib/tastatur.ts";
 import { BUCHEN_KUERZEL } from "../../../lib/tastenkuerzel.ts";
 import type { BelegFormApi } from "./-beleg-aktionen.tsx";
@@ -74,7 +74,7 @@ export function BelegHead({
               type="button"
               className="btn btn-primary"
               disabled={gesperrt || vorlage}
-              title={vorlage ? VORLAGE_HINWEIS : bookTitle}
+              title={buchenHinweis(data.zustand) ?? bookTitle}
               onClick={() => headState.api.current?.book()}
             >
               Buchen
@@ -117,7 +117,7 @@ export function BelegActionBar({ data, headState, preview }: { data: Detail; hea
             type="button"
             className="btn btn-primary"
             disabled={gesperrt || vorlage}
-            title={vorlage ? VORLAGE_HINWEIS : undefined}
+            title={buchenHinweis(data.zustand) ?? undefined}
             onClick={() => headState.api.current?.book()}
           >
             Buchen
@@ -131,10 +131,19 @@ export function BelegActionBar({ data, headState, preview }: { data: Detail; hea
 /** `⋯` mit allem Seltenen: Anlage, Original, Duplizieren, neu Auslesen und Löschen */
 function BelegMenu({ data, headState }: { data: Detail; headState: BelegHeadState }) {
   const navigate = useNavigate();
-  return <MoreActionsMenu items={belegMenuItems(data, headState, (id) => void navigate({ to: "/anlagen/$id", params: { id } }))} />;
+  return (
+    <MoreActionsMenu
+      items={belegMenuItems(
+        data,
+        headState,
+        (id) => void navigate({ to: "/anlagen/$id", params: { id } }),
+        (id) => void navigate({ to: "/dauerbelege/neu", search: { beleg: id } }),
+      )}
+    />
+  );
 }
 
-export function belegMenuItems(data: Detail, headState: BelegHeadState, zurAnlage: (id: string) => void): ActionMenuItem[] {
+export function belegMenuItems(data: Detail, headState: BelegHeadState, zurAnlage: (id: string) => void, zurVorlage: (id: string) => void): ActionMenuItem[] {
   const { document: doc, assetId, aiAvailable } = data;
   const offen = istOffen(data, headState.inhaber);
   const gesperrt = headState.busy || laeuft(doc);
@@ -150,6 +159,9 @@ export function belegMenuItems(data: Detail, headState: BelegHeadState, zurAnlag
     },
     ...(headState.inhaber && !laeuft(doc)
       ? [{ key: "duplizieren", label: "Beleg duplizieren", disabled: headState.duplizieren.busy, onSelect: headState.duplizieren.waehlen }]
+      : []),
+    ...(headState.inhaber && alsVorlageAnlegenMoeglich(doc, { angekuendigterAbschlag: data.angekuendigterAbschlag, keinBeleg: data.keinBeleg }, data.vorlagen)
+      ? [{ key: "vorlage", label: "Als Vorlage anlegen", disabled: gesperrt, onSelect: () => zurVorlage(doc.id) }]
       : []),
     ...(headState.inhaber && original && !doc.abgelegtAm && !data.inVorlage
       ? [{ key: "ablegen", label: "Ablegen — kein Buchungsbeleg", disabled: gesperrt, onSelect: () => headState.api.current?.ablegen() }]

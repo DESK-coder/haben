@@ -163,9 +163,9 @@ export const contactQuerySchema = z
 // ── Rechnungen ────────────────────────────────────────────────────────────────
 
 const draftFields = draftSchema.shape;
-// Rabatte bleiben der Oberfläche vorbehalten, wie Abschlags- und Schlussrechnung
+// Positionsrabatte und Kostenstellen bleiben der Oberfläche vorbehalten, wie Abschlags- und Schlussrechnung
 // Den Bezug zur Auftragsbestätigung setzt nur POST /auftragsbestaetigungen/{id}/rechnung (#2828)
-const { discount: _discount, confirmationPosition: _confirmationPosition, ...lineFields } = draftFields.lines.element.shape;
+const lineFields = draftFields.lines.element.omit({ discount: true, confirmationPosition: true, kost1Id: true, kost2Id: true }).shape;
 
 export const lineInputSchema = z
   .object({

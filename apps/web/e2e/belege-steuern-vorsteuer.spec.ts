@@ -1020,8 +1020,8 @@ test("Dauerbeleg: Kostenstellen je Position bleiben nach dem Speichern erhalten 
     await page.reload();
     await warteAufHydrierung(page);
     await abschnitt.click();
-    await expect(kost1).toHaveText("MIETE Büromiete");
-    await expect(kost2).toHaveText("NORD Standort Nord");
+    await expect(kost1).toHaveText("MIETE Büromiete (archiviert)");
+    await expect(kost2).toHaveText("NORD Standort Nord (archiviert)");
     await kost1.click();
     const miete = (await optionList(kost1)).getByRole("option", { name: "MIETE Büromiete", exact: true });
     await expect(miete).toHaveAttribute("aria-disabled", "true");

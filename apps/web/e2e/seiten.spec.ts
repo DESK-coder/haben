@@ -238,7 +238,7 @@ test("Jahreswechsler der Auswertungen: jedes Jahr höchstens einmal, Vor- und Fo
 
 test("Jahr im Seitenkopf: Auswahl und Pfeile wechseln das Jahr, Neu laden und Zurück behalten es (#2112)", async ({ page }) => {
   const kopf = page.locator(".page-head");
-  const auswahl = kopf.getByRole("navigation", { name: "Jahr wählen" }).getByLabel("Jahr", { exact: true });
+  const auswahl = kopf.getByRole("navigation", { name: "Zeitraum wählen" }).getByLabel("Jahr", { exact: true });
   await gehe(page, "/kasse");
   await expect(auswahl).toHaveValue(String(YEAR));
   await auswahl.selectOption(String(YEAR - 1));

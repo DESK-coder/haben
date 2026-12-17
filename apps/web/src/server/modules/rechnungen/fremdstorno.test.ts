@@ -37,7 +37,7 @@ describe("Storno aus dem Fremdsystem prüfen", () => {
 
   it("lehnt Teilbeträge, fehlenden Bezug, Fremdwährung und abweichende Angaben ab", () => {
     expect(cancellationMismatch(xml({ taxes: [{ rate: 1900, category: "S", base: -100_000, tax: -19_000 }] }), rechnung, input)).toMatch(
-      /nicht genau auf .*nur das volle Storno/,
+      /nicht genau auf .*als Korrektur/,
     );
     expect(cancellationMismatch(xml({ precedingInvoices: [{ number: "2026-033" }] }), rechnung, input)).toMatch(/nennt die Rechnung 2026-034 nicht/);
     expect(cancellationMismatch(xml({ precedingInvoices: undefined }), rechnung, input)).toMatch(/BT-25/);
@@ -217,7 +217,7 @@ describe.skipIf(!testDatabaseUrl)("Storno aus dem Fremdsystem übernehmen (Postg
     expect(beleg).toEqual({ buyer_order_reference: "PO-77812", seller_order_reference: "AU-1042", payment_reference: "" });
   }, 60_000);
 
-  it("lehnt ab, wenn die Rechnung eine Korrektur hat, und ohne übernommene Rechnung gibt es keinen Vorschlag", async () => {
+  it("lehnt ab, wenn die Rechnung eine Korrektur hat; ohne übernommene Rechnung gibt es keinen Vorschlag, ein Teilstorno ist eine Korrektur", async () => {
     const contactId = await company("SKR03", "soll");
     // Ohne übernommene Rechnung: kein Storno, nur der Hinweis auf die Gutschrift
     const ohne = await foreign.foreignInvoiceProposal(datei(stornoPdf, "2026-035.pdf"));
@@ -227,10 +227,10 @@ describe.skipIf(!testDatabaseUrl)("Storno aus dem Fremdsystem übernehmen (Postg
     ]);
 
     const { id: rechnungId } = await rechnungUebernehmen(contactId);
-    // Ein Teilstorno erkennt der Vorschlag, meldet aber schon beim Einlesen, dass Haben es nicht übernimmt
+    // Ein Teilstorno ist kein Storno, sondern eine Korrektur der Rechnung (#3108, fremdkorrektur-uebernommen.test.ts)
     const teil = await foreign.foreignInvoiceProposal(datei(teilstornoPdf, "teil.pdf"));
-    expect(teil.cancels).toMatchObject({ number: "2026-034" });
-    expect(teil.cancels!.problem).toMatch(/nur das volle Storno/);
+    expect(teil.cancels).toBeNull();
+    expect(teil.korrigiert).toMatchObject({ number: "2026-034", problem: null });
     const korrektur = await invoices.createCorrection(actor, rechnungId, "2026-10-05");
     // Nicht die ganze unbezahlte Rechnung aufheben, das ist seit #2037 ein Storno: Entwurf kürzen
     await kuerzeKorrektur(invoices, actor, korrektur.id);

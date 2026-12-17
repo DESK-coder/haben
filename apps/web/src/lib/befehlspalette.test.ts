@@ -179,6 +179,7 @@ describe("Befehlspalette-Ergebnisse (#617)", () => {
       "waehrung",
       "ki",
       "seiten",
+      "import",
       "export",
       "betrieb",
     ]);

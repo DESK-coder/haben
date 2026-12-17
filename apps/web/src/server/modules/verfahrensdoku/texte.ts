@@ -58,6 +58,20 @@ function bank(s: InstanzStand): string[] {
   ];
 }
 
+/** Nur was Haben selbst tut; wer zählt und vertritt, weiß Haben nicht und prüft auch nicht, ob es beschrieben ist */
+function kasse(s: InstanzStand): string {
+  if (!s.kasse) return "";
+  return [
+    "Das Kassenbuch führt der Betrieb in Haben: Jede Einnahme, Ausgabe, Einlage und Entnahme und jeder Geldtransit bekommt beim Eintragen eine fortlaufende Nummer, wird sofort gebucht und ist damit festgeschrieben.",
+    "Einen bar bezahlten Beleg trägt Haben beim Buchen des Belegs ein.",
+    "Das Kassenbuch nennt neben dem Datum der Bewegung den Tag der Erfassung, so bleibt ein späterer Eintrag erkennbar (GoBD Rz. 85).",
+    s.kasse.uebernommen ? "Bei Kassenbewegungen aus einem früheren Programm ist das der Tag der Übernahme." : "",
+    "Ein Storno ist eine Gegenzeile mit eigener Nummer. Eine Zeile, mit der der Bestand am Ende eines Tages negativ würde, lehnt Haben ab.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 function elster(s: InstanzStand): string {
   const gesendet = s.voranmeldungenGesendet ? ` Bisher sind ${s.voranmeldungenGesendet} Voranmeldungen gesendet oder als außerhalb abgegeben vermerkt.` : "";
   if (s.company?.kleinunternehmer) return `Als Kleinunternehmer gibt der Betrieb keine Voranmeldung ab.${gesendet}`;
@@ -80,6 +94,7 @@ export function anwender(s: InstanzStand, angaben: ProcedureDetails): Verfahrens
         : "",
       ...papier.absaetze,
       ...bank(s),
+      kasse(s),
       elster(s),
       c?.datevBeraterNr && c.datevMandantNr
         ? `Für die Steuerberatung erzeugt Haben den DATEV-Buchungsstapel (Beraternummer ${c.datevBeraterNr}, Mandantennummer ${c.datevMandantNr}).`

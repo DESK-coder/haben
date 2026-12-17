@@ -1461,6 +1461,8 @@ export const contacts = pgTable(
     fastbillId: text("fastbill_id").unique(),
     /** Herkunft aus dem MOCO-Import (id der Firma) */
     mocoId: text("moco_id").unique(),
+    /** Herkunft aus dem Papierkram-Import (Subdomain und Kontakt-ID) */
+    papierkramId: text("papierkram_id").unique(),
     /**
      * DATEV-Personenkonten für den Buchungsstapel (#327), getrennt von Kunden- und Lieferantennummer; beide an einem
      * Kontakt möglich. Bereiche bei vierstelligen Sachkonten nach DATEV-Kontenrahmen SKR 03/04 2026, S. 36.
@@ -1814,6 +1816,9 @@ export const invoices = pgTable(
     status: invoiceStatusEnum("status").notNull().default("draft"),
     /** Erst beim Festschreiben vergeben */
     number: text("number").unique(),
+    /** Vorbelegung neuer Rechnungspositionen. Die Buchung liest die tatsächliche Zuordnung an der Position. */
+    defaultKost1Id: uuid("default_kost1_id").references(() => costCenters.id),
+    defaultKost2Id: uuid("default_kost2_id").references(() => costCenters.id),
     /** Kreis des Zählers: Jahr des Belegdatums, 0 = durchlaufender Zähler (counterCircle) */
     numberYear: smallint("number_year"),
     numberCounter: integer("number_counter"),
@@ -2057,6 +2062,9 @@ export const invoiceLines = pgTable(
     net: bigint("net", { mode: "number" }).$type<Cents>().notNull(),
     /** Schlussrechnung: Abzug dieser Abschlagsrechnung; erzeugt Haben, nicht der Editor */
     deductionOf: uuid("deduction_of").references(() => invoices.id),
+    /** Interne Kostenstellen der Erlösposition */
+    kost1Id: uuid("kost1_id").references(() => costCenters.id),
+    kost2Id: uuid("kost2_id").references(() => costCenters.id),
     /** Positionsrabatt wie eingegeben: Prozent oder fester Betrag im Preismodus; net ist nach Rabatt */
     discountPercent: integer("discount_percent").$type<BasisPoints>(),
     discountAmount: bigint("discount_amount", { mode: "number" }).$type<Cents>(),
@@ -2124,6 +2132,26 @@ export const invoiceAttachments = pgTable(
     // Für die Frage, ob eine Datei im Speicher noch gebraucht wird
     index("invoice_attachments_sha256").on(t.sha256),
   ],
+);
+
+/**
+ * Nachgereichte PDF-Anhänge an einer festgeschriebenen Rechnung (§ 147 Abs. 1 Nr. 3 AO). Nur anhängen, weder
+ * änderbar noch löschbar; Rechnung und ihr Siegel bleiben unverändert.
+ */
+export const invoicePostAttachments = pgTable(
+  "invoice_post_attachments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    invoiceId: uuid("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "no action" }),
+    filename: text("filename").notNull(),
+    mimeType: text("mime_type").notNull(),
+    sha256: text("sha256").notNull(),
+    size: integer("size").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("invoice_post_attachments_file").on(t.invoiceId, t.sha256), index("invoice_post_attachments_sha256").on(t.sha256)],
 );
 
 /**
@@ -3433,6 +3461,9 @@ export const bankAccounts = pgTable(
     closedOn: date("closed_on", { mode: "string" }),
     /** Spaltenzuordnung für die CSV einer Bank, die Haben nicht kennt (#1275); gilt für Dateien mit genau dieser Kopfzeile */
     csvMapping: jsonb("csv_mapping").$type<BankCsvMapping>(),
+    /** Vorbelegung bei direkt gebuchten Einnahmen und Ausgaben (#2521). */
+    defaultKost1Id: uuid("default_kost1_id").references(() => costCenters.id),
+    defaultKost2Id: uuid("default_kost2_id").references(() => costCenters.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -4759,6 +4790,18 @@ export const mocoConnection = pgTable(
   (t) => [check("moco_connection_single_row", sql`${t.id} = 1`)],
 );
 
+/** Zugang zur Papierkram-API für die Subdomain des Quellkontos. Der API-Schlüssel bleibt verschlüsselt. */
+export const papierkramConnection = pgTable(
+  "papierkram_connection",
+  {
+    id: smallint("id").primaryKey().default(1),
+    domain: text("domain").notNull(),
+    ciphertext: bytea("ciphertext").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("papierkram_connection_single_row", sql`${t.id} = 1`)],
+);
+
 /**
  * Ausgabenbelege aus FastBill, die die API nicht herausgibt (DOCUMENT_URL nur mit Anmeldung im Browser). Der Abruf
  * merkt eine solche Ausgabe als „wartet“ vor, statt sie ohne Datei zu archivieren; das Browser-Skript lädt die Datei
@@ -4799,6 +4842,7 @@ export const LEGACY_SOURCES = [
   "sevdesk-export",
   "moco",
   "papierkram-export",
+  "papierkram",
 ] as const;
 export type LegacySource = (typeof LEGACY_SOURCES)[number];
 
@@ -4938,6 +4982,8 @@ export type LexofficeImportProgress = {
   mocoOffers?: { imported: number; known: number; withoutPdf: number };
   /** Umzug aus MOCO: übernommene Vorlagen aus wiederkehrenden Zusatzleistungen, schon bekannte und beendete Zusatzleistungen */
   mocoRecurring?: { imported: number; known: number; ended: number };
+  /** Papierkram: Angebote im Auftragsarchiv und ihr Dateistand */
+  papierkramEstimates?: { imported: number; known: number; withoutPdf: number; pdfNachgeholt: number };
   /** sevDesk: Artikel aus GET /Part, in diesem Lauf neu angelegt, mit vorhandenen verknüpft und schon früher übernommen */
   sevdeskArticles?: { imported: number; linked: number; known: number };
   /** sevDesk: Dateistand der Belege dieses Laufs nach den Zuständen in legacy_file_states (#345) */
@@ -5027,6 +5073,19 @@ export const legacyOrderDocuments = pgTable(
 );
 
 /** Manuell nachgereichte Original-PDFs; jeder Dateistand bleibt erhalten. */
+/** Entscheidung in Haben zu einem offen übernommenen Angebot; die Archivkopie bleibt unverändert. */
+export const legacyQuoteDecisions = pgTable(
+  "legacy_quote_decisions",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .references(() => legacyOrderDocuments.id),
+    decision: text("decision", { enum: ["accepted", "declined"] }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("legacy_quote_decisions_decision", sql`${t.decision} in ('accepted', 'declined')`)],
+);
+
 export const legacyOrderFiles = pgTable(
   "legacy_order_files",
   {
@@ -5038,7 +5097,7 @@ export const legacyOrderFiles = pgTable(
     mimeType: text("mime_type").notNull(),
     sha256: text("sha256").notNull(),
     size: integer("size").notNull(),
-    origin: text("origin", { enum: ["sevdesk", "fastbill", "moco", "manuell", "import"] }).notNull(),
+    origin: text("origin", { enum: ["sevdesk", "fastbill", "moco", "papierkram", "manuell", "import"] }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("legacy_order_files_unique").on(t.orderId, t.sha256)],
@@ -5256,7 +5315,7 @@ export const legacyVoucherPayments = pgTable(
 );
 
 /**
- * Bankumsätze der bisherigen Buchhaltung (sevDesk: GET /CheckAccountTransaction), alle Konten, auch ohne Zuordnung zu einem
+ * Bankumsätze der bisherigen Buchhaltung (sevDesk und Papierkram), alle Konten, auch ohne Zuordnung zu einem
  * Beleg. Nur Archiv: keine Buchung und kein Umsatz im Bankabgleich (#472). Nur anhängen; jeder Umsatz kommt einmal an, ein
  * späterer Abruf ergänzt nur neue.
  */

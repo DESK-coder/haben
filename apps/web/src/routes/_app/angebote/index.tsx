@@ -5,6 +5,8 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { FilterLeiste, FilterSuche, textInAdresse, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
 import { QuoteStatus } from "../../../components/QuoteStatus.tsx";
+import { Status } from "../../../components/Status.tsx";
+import { ORDER_STATUSES } from "../../../lib/auftraege.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { useTextTreffer } from "../../../lib/use-text-treffer.ts";
 import { getQuoteTextHits, getQuotes } from "../../../server/functions/quotes.ts";
@@ -33,11 +35,11 @@ function QuotesPage() {
     ? quotes.filter(
         (quote) =>
           nachText.has(quote.id) ||
-          (range !== null && inCentRange(range, quote.gross)) ||
-          [quote.number, quote.customer, quote.contactName].some((v) => v?.toLowerCase().includes(needle)),
+          (range !== null && quote.gross !== null && (!quote.imported || quote.currency === "EUR") && inCentRange(range, quote.gross)) ||
+          [quote.number, quote.customer, quote.imported ? null : quote.contactName].some((v) => v?.toLowerCase().includes(needle)),
       )
     : quotes;
-  const offen = quotes.filter((q) => q.listStatus === "offen");
+  const offen = quotes.flatMap((q) => (!q.imported && q.listStatus === "offen" ? [q] : []));
   // Je Währung eine Summe, ohne Umrechnung: Ein Angebot in CHF zählt nicht in die Euro-Summe (#2063)
   const offenSummen = [...new Set(offen.map((q) => q.currency))].sort().map((currency) =>
     formatCurrency(
@@ -102,23 +104,38 @@ function QuotesPage() {
               <div className="num">Brutto</div>
               <div>Status</div>
             </div>
-            {shown.map((quote) => (
-              <Link key={quote.id} to="/angebote/$id" params={{ id: quote.id }} className="table-row invoice-cols">
-                <div className="mono small">{quote.number ?? "–"}</div>
-                <div>{quote.customer}</div>
-                <div className="muted small">{formatDate(quote.validUntil)}</div>
-                <div className="num">{formatCurrency(quote.gross, quote.currency)}</div>
-                <div>
-                  <QuoteStatus quote={quote} />
-                  {quote.mailed && (
-                    <span className="small muted mail-mark" title="per E-Mail versendet">
-                      <Icon name="mail" size={14} />
-                      <span className="visually-hidden"> per E-Mail versendet</span>
-                    </span>
-                  )}
-                </div>
-              </Link>
-            ))}
+            {shown.map((quote) =>
+              quote.imported ? (
+                <Link key={`import:${quote.id}`} to="/archiv/auftrag/$id" params={{ id: quote.id }} className="table-row invoice-cols">
+                  <div className="small">
+                    <div className="mono">{quote.number || "–"}</div>
+                    <div className="muted">{formatDate(quote.issueDate)}</div>
+                  </div>
+                  <div>{quote.customer || "–"}</div>
+                  <div className="muted small">{quote.validUntil ? formatDate(quote.validUntil) : "–"}</div>
+                  <div className="num">{quote.gross === null ? "–" : formatCurrency(quote.gross, quote.currency)}</div>
+                  <div>
+                    <Status detail="Importiert">{ORDER_STATUSES[quote.status] ?? quote.status}</Status>
+                  </div>
+                </Link>
+              ) : (
+                <Link key={quote.id} to="/angebote/$id" params={{ id: quote.id }} className="table-row invoice-cols">
+                  <div className="mono small">{quote.number ?? "–"}</div>
+                  <div>{quote.customer}</div>
+                  <div className="muted small">{formatDate(quote.validUntil)}</div>
+                  <div className="num">{formatCurrency(quote.gross, quote.currency)}</div>
+                  <div>
+                    <QuoteStatus quote={quote} />
+                    {quote.mailed && (
+                      <span className="small muted mail-mark" title="per E-Mail versendet">
+                        <Icon name="mail" size={14} />
+                        <span className="visually-hidden"> per E-Mail versendet</span>
+                      </span>
+                    )}
+                  </div>
+                </Link>
+              ),
+            )}
           </div>
         )}
       </section>

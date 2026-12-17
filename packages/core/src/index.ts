@@ -161,6 +161,7 @@ export * from "./ueberzahlung.ts";
 export * from "./direkt-kategorie.ts";
 export * from "./konto-angebot.ts";
 export * from "./bareinnahme.ts";
+export * from "./cash-book.ts";
 export * from "./kleinunternehmer-stand.ts";
 export * from "./kleinunternehmer-umsatz.ts";
 export * from "./leistung.ts";

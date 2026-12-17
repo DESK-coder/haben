@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { testClient } from "../src/server/test-db-client.ts";
-import { firstLink } from "./daten.ts";
+import { day, firstLink } from "./daten.ts";
 import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
 import { statusBleibtSichtbar } from "./kopfzeile.ts";
 import { axeVerstoesse, bestaetigen, durchlaufSeite, editorMenue, kundeWaehlen, neuenKontaktOeffnen, ohneAxeVerstoesse } from "./einrichtung.ts";
@@ -1326,6 +1326,56 @@ test("Positionsgruppen: Alternative bleibt bei ihrer Hauptposition, auch wenn di
 
 test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {
   await ohneAxeVerstoesse(page, ["/angebote", "/einstellungen?bereich=email", "/rechnungen"]);
+});
+
+test("Archivangebot: angenommenes Angebot über Auftragsbestätigung abrechnen (#3273)", async () => {
+  const number = "AN-ARCHIV-WEITER";
+  const customer = "Nordwerk Software GmbH";
+  const externalId = "e2e-archivangebot-angenommen";
+  const positions = [
+    { description: "Archivleistung", quantity: 1000, unit: "Stk.", unitPrice: 100_000, taxRate: 1900, kind: null },
+    { description: "Beauftragte Option", quantity: 1000, unit: "Stk.", unitPrice: 20_000, taxRate: 1900, kind: "optional" },
+    { description: "Ungewählte Option", quantity: 1000, unit: "Stk.", unitPrice: 10_000, taxRate: 1900, kind: "optional" },
+  ];
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  try {
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e', true)`;
+      const [run] = await tx`insert into lexoffice_imports (source, status, progress)
+        values ('import', 'fertig', '{"phase":"fertig","contacts":0,"contactsLinked":0,"listed":1,"imported":1,"skipped":0,"files":0,"failed":[]}') returning id`;
+      const [order] = await tx`insert into legacy_order_documents (external_id, source, import_id, kind, number, date, status, contact_id, contact_name,
+          currency, net, tax, gross, raw)
+        values (${externalId}, 'import', ${run!.id}, 'AN', ${number}, ${day(-1)}, 'accepted',
+          (select id from contacts where name=${customer}), ${customer}, 'EUR', 100000, 19000, 119000, ${tx.json({ positions, relatedObjects: [] })})
+        returning id`;
+      await tx`insert into external_imports (source, external_id, kind, payload_hash, order_document_id, payload)
+        values ('e2e-archivangebote', ${externalId}, 'quote', ${"0".repeat(64)}, ${order!.id}, '{}')`;
+    });
+  } finally {
+    await sql.end();
+  }
+
+  await go("/angebote");
+  const offer = page.getByRole("link").filter({ hasText: number });
+  await expect(offer).toHaveCount(1);
+  await expect(offer).toContainText("Angenommen");
+  await offer.click();
+  const work = page.getByRole("region", { name: "Angebot weiterbearbeiten" });
+  await work.getByRole("button", { name: "Auftragsbestätigung erstellen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Auftragsbestätigung festschreiben?" });
+  await dialog.getByRole("checkbox", { name: /Beauftragte Option/ }).check();
+  const unselected = dialog.getByRole("checkbox", { name: /Ungewählte Option/ });
+  await expect(unselected).toBeVisible();
+  await expect(unselected).not.toBeChecked();
+  await dialog.getByRole("button", { name: "Auftragsbestätigung festschreiben" }).click();
+  await page.waitForURL(/\/auftragsbestaetigungen\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: /^Auftragsbestätigung AB-/, level: 1 })).toBeVisible();
+
+  await page.getByRole("button", { name: "Rechnung erstellen", exact: true }).click();
+  await page.waitForURL(/\/rechnungen\/[0-9a-f-]{36}$/);
+  await expect(bezeichnungFeld(page, 1)).toHaveValue("Archivleistung");
+  await expect(bezeichnungFeld(page, 2)).toHaveValue("Beauftragte Option");
+  await expect(page.getByLabel(alleBezeichnungsfelder)).toHaveCount(2);
 });
 
 test("Keine Fehler im Browser", async () => {

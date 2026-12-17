@@ -16,7 +16,7 @@ import { isPaused, type RequestGate } from "./extraction-limits.ts";
 import { enqueue, isRunning, kick, requeueInterrupted, SYSTEM_ACTOR } from "./extraction-queue.ts";
 import { loadFile, sniff } from "../../storage.ts";
 import type { DocumentReference } from "./external-reference.ts";
-import { MAX_DOCUMENT_SIZE, type FileProblem } from "../../grenzen.ts";
+import { documentFileProblem } from "./belegdatei.ts";
 import { detectOwnInvoiceFor, ownInvoiceHint, ownInvoiceRecord, partiesOfEInvoice, partiesOfExtraction } from "./own-invoice.ts";
 import { pdfTextLines } from "./pdf-text.ts";
 import { textebeneNachUpload } from "./textebene.ts";
@@ -44,18 +44,8 @@ export function extractedAt(extraction: Record<string, unknown> | null): string 
   return typeof value === "string" ? value : null;
 }
 
-export { pageBookingIssues, bookingIssueList, bookingIssues, type BookingIssue } from "./buchungsreife.ts";
-export { applyPublishedRates } from "./kurs.ts";
-export { euroAmounts } from "./belegbetraege.ts";
-
 export type Document = typeof schema.documents.$inferSelect;
 export type DocumentAmount = typeof schema.documentAmounts.$inferSelect;
-
-export { MAX_DOCUMENT_SIZE };
-
-// Weiter über documents.ts erreichbar für dauerbelege-lauf.ts und buchungsvorschau.ts, deren Importzeilen #2825 und #2826 berühren
-export { bookDocumentIn };
-export { documentInputSchema, type DocumentInput } from "./beleg-schema.ts";
 
 /**
  * Kategorie und Bezahlung aus den gebuchten Belegen desselben Lieferanten gehen vor (#295), sonst die der Auslesung;
@@ -235,16 +225,6 @@ async function extractQueued(id: string, gate: RequestGate): Promise<void> {
     if (isPaused(error)) await setExtractionState(SYSTEM_ACTOR, id, "wartet", null);
     else await setExtractionState(SYSTEM_ACTOR, id, "fehler", describeExtractionError(error));
   }
-}
-
-export type { UploadResult };
-
-/** Was gegen die Datei als Beleg spricht, oder null; dieselben Regeln für Upload, E-Mail und REST-API */
-export function documentFileProblem(file: { bytes: Uint8Array; filename: string }): FileProblem | null {
-  if (file.bytes.byteLength === 0) return { kind: "leer", message: `${file.filename}: Die Datei ist leer.` };
-  if (file.bytes.byteLength > MAX_DOCUMENT_SIZE) return { kind: "zu_gross", message: `${file.filename}: größer als 20 MB.` };
-  if (!sniff(file.bytes)) return { kind: "format", message: `${file.filename}: Erlaubt sind PDF, JPEG, PNG, WebP, HEIC und E-Rechnungs-XML.` };
-  return null;
 }
 
 /**

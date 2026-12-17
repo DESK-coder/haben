@@ -98,7 +98,7 @@ async function* yearFiles(year: number, now: Date): AsyncGenerator<ArchiveFile> 
   yield* orderConfirmationFiles(year, problems);
   yield* deliveryNoteFiles(year, problems);
   const documentPaths = yield* documentFiles(year, company, problems, invoiceNumbers);
-  yield* bookingFiles(year, company?.rechtsform === "gbr");
+  yield* bookingFiles(year, company?.rechtsform === "gbr", problems, today(now));
   const accounts = yield* bankFiles(year, invoiceNumbers, documentPaths, problems);
   yield* vatFiles(year, problems);
   // GbR: Gewinnanteile, Einlagen und Entnahmen je Gesellschafter für die Feststellung (#639), nach dem Vermerk der

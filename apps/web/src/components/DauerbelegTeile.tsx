@@ -2,7 +2,7 @@ import { ownerLabels, RECURRENCE_KEYS, RECURRENCES, type Recurrence, type Rechts
 import type { RefObject } from "react";
 import { ContactCombobox, type ContactChoice } from "./ContactCombobox.tsx";
 import { type SteuerNachweis, SteuerNachweisFeld, VertragFeld } from "./DauerbelegDokument.tsx";
-import type { DauerbelegValues } from "./DauerbelegForm.tsx";
+import type { DauerbelegValues } from "../lib/dauerbeleg.ts";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { EditorHeaderGrid } from "./EditorHeaderGrid.tsx";
 import { Field } from "./Field.tsx";
@@ -49,6 +49,8 @@ export function DauerbelegDaten(
     dokument: {
       isNew: boolean;
       withoutFile: boolean;
+      /** Die Datei eines Belegs (#3298): steht fest, kein Hochladen */
+      datei?: { href: string; name: string; groesse: string } | null;
       fileRef: RefObject<HTMLInputElement | null>;
       setHasFile: (has: boolean) => void;
       nachweis: SteuerNachweis;
@@ -116,6 +118,7 @@ export function DauerbelegDaten(
           isNew={dokument.isNew}
           withoutFile={dokument.withoutFile}
           aktuell={dokument.aktuell}
+          datei={dokument.datei ?? null}
           fileRef={dokument.fileRef}
           setHasFile={dokument.setHasFile}
         />

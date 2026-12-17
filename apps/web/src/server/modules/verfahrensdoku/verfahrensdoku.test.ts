@@ -111,6 +111,22 @@ describe.skipIf(!testDatabaseUrl)("Verfahrensdokumentation aus der Instanz (Post
     expect(md).toContain("ELSTER-Zertifikat ist hinterlegt, gültig bis 31.03.2028");
   });
 
+  it("beschreibt das Kassenbuch, sobald es Zeilen hat (#3363)", async () => {
+    await seed();
+    const erfassung = async () =>
+      doku
+        .buildProcedureDocument(await doku.readInstanzStand(now), { ...DETAILS }, now)
+        .abschnitte.find((a) => a.titel.startsWith("2."))!
+        .absaetze.join("\n");
+    expect(await erfassung()).not.toContain("Kassenbuch");
+    const { createCashEntry } = await import("../bank/index.ts");
+    await createCashEntry("inhaber-1", { kind: "einlage", date: "2026-11-02", amount: 10_000 }, "2026-11-16");
+    expect(await erfassung()).not.toContain("Tag der Übernahme");
+    expect(await erfassung()).toMatch(/Das Kassenbuch führt der Betrieb in Haben: .*sofort gebucht und ist damit festgeschrieben.*den Tag der Erfassung/);
+    await sql`insert into cash_entries (number, date, amount, kind, text) values (2, '2026-01-05', 5000, 'import', 'Übernommene Kassenbewegung')`;
+    expect(await erfassung()).toContain("Bei Kassenbewegungen aus einem früheren Programm ist das der Tag der Übernahme.");
+  });
+
   it("nennt bei einem Postfach in Microsoft 365 den Dienst statt eines Servers", async () => {
     await seed();
     await sql`update inbox_settings set transport = 'graph', host = null, port = null, secure = null, ciphertext = null, username = 'rechnungen@example.com'`;

@@ -14,6 +14,7 @@ import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { neuParam, useNeuAusAdresse } from "../../../lib/use-neu-aus-adresse.ts";
 import { FilterLeiste, FilterSuche, textInAdresse, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
 import { z } from "zod/mini";
+import { MoreActionsMenu } from "../../../components/MoreActionsMenu.tsx";
 
 export const Route = createFileRoute("/_app/artikel/")({
   // neu=1: „Neuer Artikel“ aus der Schnellsuche (#1052)
@@ -75,10 +76,8 @@ function ArticlesPage() {
         </div>
         {!formOpen && (
           <div className="actions">
-            <Link to="/csv-import" search={{ art: "artikel" }} className="btn">
-              CSV importieren
-            </Link>
             {newButton}
+            <MoreActionsMenu label="Aktionen für Artikel" items={[{ key: "csv", label: "CSV importieren", href: "/csv-import?art=artikel" }]} />
           </div>
         )}
       </div>

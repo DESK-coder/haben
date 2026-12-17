@@ -205,7 +205,7 @@ export function StartFrage({
           { value: false, label: "Ich fange neu an" },
           { value: true, label: "Ich wechsle von einem anderen Programm" },
         ]}
-        hinweis="Haben speichert diese Antwort nicht. Den Umzug startest du jederzeit im Archiv unter „Umzug“."
+        hinweis="Haben speichert diese Antwort nicht. Den Umzug startest du jederzeit unter Einstellungen › Import."
         wert={wechsel}
         onChange={setWechsel}
         unbekannt="Später entscheiden"
@@ -213,8 +213,11 @@ export function StartFrage({
       {wechsel && (
         <div className="stack einrichtung-umzug">
           <p>
-            Rechnungen, Belege, Kontakte und Buchungen aus Lexware Office, sevDesk, BuchhaltungsButler, Accountable oder WISO übernimmst du im{" "}
-            <Link to="/archiv">Archiv unter „Umzug“</Link>. Haben beginnt dann mit dem Tag, ab dem du hier buchst.
+            Rechnungen, Belege, Kontakte und Buchungen aus Lexware Office, sevDesk, BuchhaltungsButler, Accountable oder WISO übernimmst du unter{" "}
+            <Link to="/einstellungen" search={{ bereich: "import" }}>
+              Einstellungen › Import
+            </Link>
+            . Haben beginnt dann mit dem Tag, ab dem du hier buchst.
           </p>
           {euer && (
             <p className="small muted">

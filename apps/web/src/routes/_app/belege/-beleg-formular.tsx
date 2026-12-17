@@ -16,7 +16,7 @@ import { checkSameInvoiceNumber } from "../../../server/functions/documents.ts";
 import { type BelegFormApi, useBelegAktionen, useBelegFormApi } from "./-beleg-aktionen.tsx";
 import { steuerSaetze } from "./-beleg-wort.ts";
 import { Belegdaten } from "./-beleg-belegdaten.tsx";
-import { AbschlagLautSchreiben, VorlageHinweise } from "./-beleg-vorlagegrundlage.tsx";
+import { OhnePositionen, VorlageHinweise } from "./-beleg-vorlagegrundlage.tsx";
 import { Positionen } from "./-beleg-positionen-tabelle.tsx";
 import { SteuerSatzHinweis, steuerHinweiseAmBeleg } from "./-beleg-steuer-satz.tsx";
 import { type Aufgeklappt, SoWirdGebucht } from "./-beleg-so-wird-gebucht.tsx";
@@ -77,7 +77,7 @@ export function DocumentForm({
       <Belegdaten f={f} data={data} />
 
       {/* Vorlagegrundlagen haben keine Buchungspositionen: Splits bleiben gespeichert, werden aber ausgeblendet (#3298) */}
-      {vorlage ? <AbschlagLautSchreiben doc={data.document} zeilen={data.abschlag} /> : <Positionen f={f} data={data} />}
+      {vorlage ? <OhnePositionen zustand={data.zustand} doc={data.document} zeilen={data.abschlag} /> : <Positionen f={f} data={data} />}
       {/* Seltenes eingeklappt in einer Karte unter den Positionen, wie in Rechnung und Angebot (#355) */}
       <Accordion>
         <SteuerUndWaehrung f={f} data={data} />

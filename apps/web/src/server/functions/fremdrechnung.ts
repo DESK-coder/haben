@@ -9,9 +9,11 @@ import { archiveKorrekturVorStart } from "../modules/archiv/index.ts";
 import { voranmeldungDesTags } from "../modules/umsatzsteuer/index.ts";
 import {
   adoptForeignCancellationFile,
+  adoptForeignCorrectionFile,
   adoptForeignInvoiceFile,
   adoptKorrekturVorStartFile,
   type ForeignCancellationInput,
+  type ForeignCorrectionInput,
   foreignInvoiceProposal,
   type ForeignInvoiceInput,
   UmsatzgrenzeError,
@@ -121,6 +123,21 @@ export const adoptForeignCancellationFn = createServerFn({ method: "POST" })
     return adoptForeignCancellationFile(
       context.user.id,
       data.parsed as ForeignCancellationInput,
+      { bytes, filename: data.file.name, mimeType: data.file.type },
+      erledigen(context.user.id, data.postfach),
+    );
+  });
+
+/** Übernimmt die Korrektur einer übernommenen Fremdsystem-Rechnung (#3108): Datei als Original, Rechnung, Nummer und Datum als JSON im Feld `korrektur` */
+export const adoptForeignCorrectionFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((data: unknown) => ({ ...fileWithJson(data, "korrektur"), postfach: postfachOf(data) }))
+  .handler(async ({ data, context }) => {
+    const bytes = new Uint8Array(await data.file.arrayBuffer());
+    if (data.postfach) await assertOutgoingOpen(data.postfach);
+    return adoptForeignCorrectionFile(
+      context.user.id,
+      data.parsed as ForeignCorrectionInput,
       { bytes, filename: data.file.name, mimeType: data.file.type },
       erledigen(context.user.id, data.postfach),
     );

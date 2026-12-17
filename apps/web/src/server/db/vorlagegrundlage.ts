@@ -74,6 +74,7 @@ export function vorlagegrundlageText(tabelle = "documents"): string {
 
 /** Für den Query-Builder: dieselbe Regel mit dem Tabellennamen `documents` */
 export const angekuendigterAbschlagSql = (_d: typeof documents): SQL<boolean> => sql<boolean>`${sql.raw(angekuendigterAbschlagText("documents"))}`;
+export const keinBelegSql = (_d: typeof documents): SQL<boolean> => sql<boolean>`${sql.raw(keinBelegText("documents"))}`;
 export const inVorlageSql = (_d: typeof documents): SQL<boolean> => sql<boolean>`${sql.raw(inVorlageText("documents"))}`;
 export const vorlagegrundlageSql = (_d: typeof documents): SQL<boolean> => sql<boolean>`${sql.raw(vorlagegrundlageText("documents"))}`;
 

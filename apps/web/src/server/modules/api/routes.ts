@@ -152,10 +152,14 @@ export const API_ROUTES: ApiRoute[] = [
     scope: "rechnungen:entwuerfe",
     tag: "Rechnungen",
     summary: "Rechnungsentwurf ändern",
-    description: "Nur solange Entwurf. Nur die genannten Felder ändern sich; lines ersetzt alle Positionen. Die externe Referenz bleibt.",
+    description:
+      "Nur solange Entwurf. Nur die genannten Felder ändern sich. lines ersetzt alle Positionen, sofern Rechnung und Positionen keine Kostenstellenzuordnung haben. Ohne lines bleiben die Zuordnungen erhalten. Die externe Referenz bleibt.",
     requestBody: "InvoiceDraftPatch",
     responses: { 200: { schema: "Invoice", description: "Der geänderte Entwurf" } },
-    errors: { 409: "Die Rechnung ist festgeschrieben" },
+    errors: {
+      409: "Die Rechnung ist festgeschrieben oder die Belegart lässt sich nur in Haben ändern",
+      422: "Ungültige Eingabe (z. B. unbekannter Kontakt oder lines bei einem Entwurf mit Kostenstellen)",
+    },
     handler: updateInvoiceHandler,
   },
   {

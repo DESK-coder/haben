@@ -126,6 +126,14 @@ Bei größeren Aufträgen rechnest du das Angebot in Teilen ab ([Abschlags- und 
 
 Unter **Rechnungen zu diesem Angebot** stehen alle Abschläge und die Schlussrechnung mit Status, darunter wie viel schon abgerechnet ist.
 
+## Importierte Angebote
+
+Angebote aus dem [lokalen JSON-Import](belegimport.md) stehen unter **Verkauf › Angebote**. Öffne eine als **Importiert** gekennzeichnete Zeile für das Original-PDF. Bei offenen Angeboten erfassen **Annehmen** und **Ablehnen** die Kundenantwort für die Liste. Im Archiv steht der ursprüngliche Status.
+
+**Auftragsbestätigung erstellen** steht bei offenen oder angenommenen Angeboten mit eindeutig übernehmbaren Positionen zur Verfügung. Wähle die beauftragten Optionen aus und ordne bei Bedarf einen Kunden zu. Angebote mit Alternativpositionen oder verknüpfter Rechnung sind von der Aktion ausgenommen. Haben schreibt die Bestätigung mit Bezug zur ursprünglichen Angebotsnummer fest und erfasst bei einem offenen Angebot die Annahme. Den [Rechnungsentwurf erstellst du an der Auftragsbestätigung](#rechnungen-zur-auftragsbestätigung).
+
+Mit **Als Entwurf übernehmen** legst du ein neues Angebot auf Basis des Originals an. Es ersetzt die importierte Zeile in der Angebotsliste. Das Original bleibt im Archiv. Setze den Vorgang am Entwurf oder an der bereits erstellten Auftragsbestätigung fort. Sind die Positionen nicht eindeutig übernehmbar, beginnt der Entwurf ohne Positionen.
+
 ## Auftragsbestätigung und Lieferschein
 
 Eine **festgeschriebene Auftragsbestätigung** hat eine eigene Nummer in der festen Form `AB-JJJJ-NNN` und ein gespeichertes PDF. Sie bucht nichts und erzeugt keine Rechnung. Du legst sie an:

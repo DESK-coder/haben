@@ -36,6 +36,21 @@ describe.skipIf(!testDatabaseUrl)("Belegimport: zweite unabhängige Reviewrunde 
       values (1,'Erfundener Reviewbetrieb',true,'einzelunternehmen','SKR03','NI')`;
   });
 
+  it("nennt im Kassenbuch das Steuerkonto einer übernommenen Bareinnahme, deren Satz Haben nicht kennt (#3363)", async () => {
+    const lines = [
+      { account: "1000", debit: 11_900, credit: 0 },
+      { account: "8400", debit: 0, credit: 10_000 },
+      { account: "1776", debit: 0, credit: 1_900 },
+    ];
+    const entry = { kind: "journal" as const, externalId: "bar-19", date: "2026-01-05", description: "Tageseinnahme", lines };
+    await imports.runExternalImport(
+      "review-user",
+      { version: 2, source: "erfundener-kassenexport", kontenrahmen: "SKR03", entries: [entry] },
+      async () => new Uint8Array(),
+    );
+    expect(await cash.cashBookCsv(2026)).toContain(';"";;"1776 und 8400";');
+  });
+
   for (const chart of ["SKR03", "SKR04"] as const)
     for (const tax of ["ist", "soll"] as const)
       it(`hält nach übernommener Bareinnahme Kassenbuch und Kassenkonto gleich für ${chart}/${tax}`, async () => {

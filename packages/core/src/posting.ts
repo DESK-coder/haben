@@ -1,52 +1,26 @@
 import type { BasisPoints, Cents } from "./money.ts";
 import { formatRate, type InvoiceTotals, type TaxRate } from "./invoice.ts";
+import { invoiceRevenueShares, type Erloeswaehrung, type InvoiceRevenuePosition } from "./invoice-revenue.ts";
 import { fixedRate, STEUERFREI_NACH_LEISTUNG, type TaxTreatment } from "./treatment.ts";
 import { anlagenverkaufKonto } from "./anlagenverkauf.ts";
 import type { ReverseChargeIn } from "./reverse-charge-in.ts";
 import { ACCOUNTS, type Kontenrahmen, type Versteuerung } from "./kontenplan.ts";
 import { paidTaxShares, type TaxShare } from "./steueranteile.ts";
 import { CUSTOM_RATE_MAX, CUSTOM_RATE_MIN } from "./tax-rate.ts";
+import type { TaxCode } from "./posting-tax-code.ts";
 
 export * from "./kontenplan.ts";
+export type { TaxCode } from "./posting-tax-code.ts";
+export {
+  invoiceRevenueShares,
+  schlussErloesPositionen,
+  type Erloeswaehrung,
+  type InvoiceRevenuePosition,
+  type KostenstellenBetrag,
+} from "./invoice-revenue.ts";
 export * from "./steueranteile.ts";
 export * from "./direktbuchung.ts";
 export * from "./eroeffnungsbuchung.ts";
-
-/**
- * Steuerschlüssel einer Buchungszeile, mit Kennzahl der Voranmeldung: USt19 (Kz 81), USt7 (86), frei,
- * RC (21), RC13bBau (60, Bauleistung im Inland als Leistender), Drittland (45), Steuerfrei (48), KU (Kleinunternehmer), VSt19/VSt7 (66), keineVSt,
- * RC13bEU (46/47), RC13bDrittland (84/85), RC13bInland (84/85, Bauleistung im Inland als Empfänger), VSt13b (67), IGL (41, innergemeinschaftliche Lieferung),
- * Ausfuhr (43), SteuerfreiVSt (43, § 4 Nr. 2 bis 7), IGE19/IGE7 (89/93, innergemeinschaftlicher Erwerb), VStIGE (61), EUSt (62, Einfuhrumsatzsteuer),
- * VSt16/VSt5 (66, Vorsteuer 1.7.–31.12.2020, § 28 UStG), VStAndere (66, Vorsteuer zu einem eigenen Satz am Eingangsbeleg,
- * #696; je Beleg höchstens ein solcher Satz)
- */
-export type TaxCode =
-  | "USt19"
-  | "USt7"
-  | "frei"
-  | "RC"
-  | "RC13bBau"
-  | "Drittland"
-  | "NichtSteuerbar"
-  | "Steuerfrei"
-  | "KU"
-  | "VSt19"
-  | "VSt7"
-  | "VSt16"
-  | "VSt5"
-  | "VStAndere"
-  | "keineVSt"
-  | "RC13bEU"
-  | "RC13bDrittland"
-  | "RC13bInland"
-  | "VSt13b"
-  | "IGL"
-  | "Ausfuhr"
-  | "SteuerfreiVSt"
-  | "IGE19"
-  | "IGE7"
-  | "VStIGE"
-  | "EUSt";
 
 export { REVERSE_CHARGE_IN, type ReverseChargeIn } from "./reverse-charge-in.ts";
 
@@ -144,13 +118,19 @@ export function invoicePosting(
   versteuerung: Versteuerung,
   treatment: TaxTreatment = "regulaer",
   assetDisposal = false,
+  positionen?: readonly InvoiceRevenuePosition[],
+  waehrung?: Erloeswaehrung,
 ): PostingLine[] {
   const accounts = ACCOUNTS[kontenrahmen];
   const lines: PostingLine[] = [side(accounts.forderungen, totals.gross, true, null)];
-  for (const { rate, base, tax } of totals.taxes) {
+  const kostenstellen = positionen?.some(({ kost1, kost2 }) => kost1 || kost2) ? invoiceRevenueShares(positionen, totals.taxes, waehrung) : undefined;
+  for (const [index, { rate, base, tax }] of totals.taxes.entries()) {
     const code = revenueTaxCode(rate, treatment);
     const revenue = revenueAccount(kontenrahmen, treatment, rate, assetDisposal);
-    if (base !== 0) lines.push(side(revenue, base, false, code));
+    const erloese = kostenstellen?.get(rate) ?? [{ betrag: base }];
+    for (const { betrag, ...kennung } of erloese) {
+      if (betrag !== 0) lines.push({ ...side(revenue, betrag, false, code), ...kennung, ...(erloese.length > 1 ? { euerGruppierung: index } : {}) });
+    }
     if (tax !== 0) {
       const taxAccounts = versteuerung === "ist" ? accounts.ustNichtFaellig : accounts.ust;
       lines.push(side(taxAccounts[vatRate(rate)], tax, false, code));

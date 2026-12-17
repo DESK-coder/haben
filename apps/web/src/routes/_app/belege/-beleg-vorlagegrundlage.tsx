@@ -80,6 +80,23 @@ export function VorlageHinweise({ data, inhaber, busy, onRueckgaengig }: { data:
   return verweis;
 }
 
+/*
+ * Was statt der Positionsliste einer Vorlagegrundlage steht (#3298): bei „In Vorlage übernommen“ der Abschlag laut
+ * Schreiben, bei „Abgelegt“ nur der Hinweis, dass der Beleg nicht gebucht wird. Ablegen trifft jedes offene Original,
+ * auch ohne Abschlag und ohne Dauerbeleg; „Abschlag laut Schreiben“ und „gebucht wird über den Dauerbeleg“ gelten dort
+ * nicht.
+ */
+export function OhnePositionen({ zustand, doc, zeilen }: { zustand: Detail["zustand"]; doc: Detail["document"]; zeilen: Detail["abschlag"] }) {
+  if (zustand === "in_vorlage") return <AbschlagLautSchreiben doc={doc} zeilen={zeilen} />;
+  return (
+    <section className="card stack" aria-label="Abgelegt">
+      <p className="small muted" style={{ margin: 0 }}>
+        Keine Buchungspositionen: Der Beleg wird nicht gebucht.
+      </p>
+    </section>
+  );
+}
+
 /** Brutto einer Belegzeile aus Netto und Steuersatz in Basispunkten */
 function zeilenBrutto(z: { netto: Cents; satz: BasisPoints }): Cents {
   return z.netto + taxOf(z.netto, z.satz);

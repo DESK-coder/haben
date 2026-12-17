@@ -1,6 +1,6 @@
-import { FORM01_ZEILEN, FORM43_ZEILEN, bwaZeitraum, currentYear, type Vergleich, type Zeitraum } from "@haben/core";
+import { FORM01_ZEILEN, FORM43_ZEILEN, currentYear, type Vergleich, type Zeitraum } from "@haben/core";
 import { z } from "zod/mini";
-import { ERSTES_JAHR, LETZTES_JAHR } from "./jahre.ts";
+import { ERSTES_JAHR, LETZTES_JAHR, tageZuArt } from "./jahre.ts";
 
 /*
  * Auswahl der BWA (#1380, #1635) in der Adresse, für die Seite und den Export (/api/auswertungen/bwa/<format>) gleich: Jahr,
@@ -35,9 +35,7 @@ export function auswahl(s: BwaSuche): BwaWahl {
   const art = s.zeitraum ?? `m${new Date().getMonth() + 1}`;
   const vergleich = s.vergleich ?? "vorjahr";
   if (art === "frei" && s.von && s.bis) return { jahr, art, zeitraum: { von: s.von, bis: s.bis }, vergleich };
-  if (art.startsWith("q")) return { jahr, art, zeitraum: bwaZeitraum("quartal", jahr, Number(art.slice(1))), vergleich };
-  if (art.startsWith("m")) return { jahr, art, zeitraum: bwaZeitraum("monat", jahr, Number(art.slice(1))), vergleich };
-  return { jahr, art: art === "frei" ? "jahr" : art, zeitraum: bwaZeitraum("jahr", jahr), vergleich };
+  return { jahr, art: art === "frei" ? "jahr" : art, zeitraum: tageZuArt(jahr, art), vergleich };
 }
 
 /**

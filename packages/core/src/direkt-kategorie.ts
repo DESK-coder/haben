@@ -211,27 +211,35 @@ export function aufwandskonto(angabe: KategorieAngabe, kontenrahmen: Kontenrahme
  * brutto an Bank. Die Gegenrichtung (Erstattung) dreht die Seiten.
  * Prüft die Angabe nicht gegen den Kleinunternehmer-Stand; das macht der Aufrufer mit kategorieFehler.
  */
-export function kategoriePosting(angabe: KategorieAngabe, amount: Cents, kontenrahmen: Kontenrahmen): PostingLine[] {
+export function kategoriePosting(
+  angabe: KategorieAngabe,
+  amount: Cents,
+  kontenrahmen: Kontenrahmen,
+  kostenstellen?: Pick<PostingLine, "kost1" | "kost2">,
+): PostingLine[] {
   const accounts = ACCOUNTS[kontenrahmen];
   const fehler = kategorieFehler(angabe, angabe.kategorie === "erloese" && angabe.steuersatz === 0);
   if (fehler) throw new RangeError(fehler);
   const lines: PostingLine[] = [side(accounts.bank, amount, true, null)];
+  // KOST1 und KOST2 gehören auf die Erfolgszeile. Der DATEV-Buchungsstapel führt sie getrennt in Feld 37 und 38.
+  // https://developer.datev.de/de/file-formats/details/datev-format/format-description/booking-batch
+  const erfolg = (...args: Parameters<typeof side>) => ({ ...side(...args), ...kostenstellen });
   if (!istEinnahme(angabe.kategorie)) {
     // Das eigene Aufwandskonto ersetzt nur die Kontonummer; Betrag und fehlende Vorsteuer bleiben wie bei der Kategorie
-    lines.push(side(aufwandskonto(angabe, kontenrahmen), -amount, true, "keineVSt"));
+    lines.push(erfolg(aufwandskonto(angabe, kontenrahmen), -amount, true, "keineVSt"));
   } else if (angabe.kategorie === "nichtSteuerbar") {
-    lines.push(side(accounts.schadenersatz, amount, false, null));
+    lines.push(erfolg(accounts.schadenersatz, amount, false, null));
   } else if (angabe.kategorie === "kartenCashback") {
-    lines.push(side(accounts.kartenCashback, amount, false, null));
+    lines.push(erfolg(accounts.kartenCashback, amount, false, null));
   } else if (angabe.kategorie === "steuerfrei") {
-    lines.push(side(accounts.erloeseSonder.steuerfrei, amount, false, "Steuerfrei"));
+    lines.push(erfolg(accounts.erloeseSonder.steuerfrei, amount, false, "Steuerfrei"));
   } else if (angabe.steuersatz === 0) {
-    lines.push(side(accounts.erloeseSonder.kleinunternehmer, amount, false, "KU"));
+    lines.push(erfolg(accounts.erloeseSonder.kleinunternehmer, amount, false, "KU"));
   } else {
     const rate = angabe.steuersatz as (typeof DIREKT_STEUERSAETZE)[number];
     const { base, tax } = kategorieAnteil(angabe, amount);
     const code = rate === 1900 ? "USt19" : "USt7";
-    lines.push(side(accounts.erloese[rate], base, false, code), side(accounts.ust[rate], tax, false, code));
+    lines.push(erfolg(accounts.erloese[rate], base, false, code), side(accounts.ust[rate], tax, false, code));
   }
   return lines.filter((line) => line.debit !== 0 || line.credit !== 0);
 }

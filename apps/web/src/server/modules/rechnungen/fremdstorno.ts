@@ -1,5 +1,5 @@
 import { readEInvoice, type IncomingInvoice } from "@haben/dokumente";
-import { cancellationMismatch } from "./fremdstorno-pruefung.ts";
+import { cancellationMismatch, hebtGanzAuf } from "./fremdstorno-pruefung.ts";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
@@ -22,8 +22,8 @@ import { versteuerungIssues } from "./versteuerung-pruefung.ts";
  * Storno einer aus dem Fremdsystem übernommenen Rechnung (#1900): Das Fremdsystem hat die Rechnung storniert und eine
  * E-Rechnung darüber verschickt, die sich mit BT-25 auf die Rechnung bezieht. Haben legt dazu ein festgeschriebenes Storno
  * an, mit Nummer, PDF und XML aus dem Fremdsystem, und bucht es wie ein Storno in Haben (postInvoice, zum Datum der
- * Gutschrift). Nur das volle Storno: Netto und Steuer je Satz heben die Rechnung genau auf; Teilbeträge und Dateien ohne
- * E-Rechnung kommen später (Umfang laut Maintainer im Issue).
+ * Gutschrift). Nur das volle Storno: Netto und Steuer je Satz heben die Rechnung genau auf; Teilbeträge übernimmt Haben
+ * als Korrektur (#3108, fremdkorrektur-uebernommen.ts), Dateien ohne E-Rechnung nicht.
  *
  * Quellen: Berichtigung der Steuer bei Änderung der Bemessungsgrundlage nach § 17 Abs. 1 UStG (im Zeitraum der Änderung),
  * vorausgegangene Rechnung BG-3 (BT-25, BT-26) und Gutschrift UNTDID 1001 Code 381 nach EN 16931,
@@ -62,7 +62,7 @@ export async function cancelledForeignInvoice(preceding: IncomingInvoice["preced
 }
 
 /** Steuer je Satz einer festgeschriebenen Rechnung */
-const taxesOf = (q: Db | Tx, id: string) =>
+export const taxesOf = (q: Db | Tx, id: string) =>
   q
     .select({ rate: schema.invoiceTaxes.rate, base: schema.invoiceTaxes.base, tax: schema.invoiceTaxes.tax })
     .from(schema.invoiceTaxes)
@@ -76,11 +76,10 @@ const taxesOf = (q: Db | Tx, id: string) =>
 export async function cancellationProposal(xml: IncomingInvoice, q: Db | Tx = db) {
   const invoice = await cancelledForeignInvoice(xml.precedingInvoices, q);
   if (!invoice) return null;
-  const problem = cancellationMismatch(
-    xml,
-    { number: invoice.number!, issueDate: invoice.issueDate, taxes: await taxesOf(q, invoice.id) },
-    { number: xml.number, issueDate: xml.issueDate },
-  );
+  const taxes = await taxesOf(q, invoice.id);
+  // Hebt die Datei die Rechnung nur teilweise auf, ist sie eine Korrektur (#3108, correctionProposal)
+  if (!hebtGanzAuf(xml.taxes, taxes)) return null;
+  const problem = cancellationMismatch(xml, { number: invoice.number!, issueDate: invoice.issueDate, taxes }, { number: xml.number, issueDate: xml.issueDate });
   return {
     invoiceId: invoice.id,
     number: invoice.number!,

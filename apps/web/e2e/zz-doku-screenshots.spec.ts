@@ -341,7 +341,8 @@ test("Umsatzsteuer, Auswertungen und Archiv", async () => {
   await shotBeide("umsatzsteuer");
   await go("/auswertungen");
   await shotBeide("auswertungen");
-  await go("/archiv");
+  // Der Umzug unter Einstellungen › Import; die Dateinamen bleiben, weil die Doku sie seit dem Archiv nutzt
+  await go("/einstellungen?bereich=import");
   // Der obere Teil für die Startseite der Doku; die ganze Seite für die übrigen Seiten
   await shotBeide("archiv-oben", "archiv-mobil");
   await shot("archiv", true);

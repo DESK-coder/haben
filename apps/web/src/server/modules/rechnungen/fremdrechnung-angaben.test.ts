@@ -20,6 +20,7 @@ const leer: ForeignInvoiceProposal = {
   buyerName: null,
   warnings: ["Die Datei enthält keine E-Rechnung; die Angaben bitte von Hand eintragen."],
   cancels: null,
+  korrigiert: null,
   vorStart: null,
   buyerOrderReference: "",
   sellerOrderReference: "",

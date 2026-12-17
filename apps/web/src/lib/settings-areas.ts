@@ -36,6 +36,14 @@ export const SETTINGS_AREAS = [
   },
   { id: "seiten", gruppe: "erweitert", label: "Eigene Seiten", hint: "Eigene Werkzeuge im Menü" },
   {
+    id: "import",
+    gruppe: "erweitert",
+    label: "Import",
+    hint: "Umzug aus einem anderen Programm, CSV-Listen",
+    keywords:
+      "Umzug Wechsel Lexoffice Lexware Office sevDesk FastBill MOCO Accountable BuchhaltungsButler WISO DATEV CSV Excel Stammdaten übernehmen offene Posten Stichtag",
+  },
+  {
     id: "export",
     gruppe: "erweitert",
     label: "Export",

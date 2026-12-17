@@ -126,6 +126,10 @@ const VOIDED_ISSUE = "Original storniert; keine offene Forderung oder Verbindlic
 
 /** Ohne belegte Einzelzahlungen enthalten auch Altimporte nur den Gesamtbetrag am letzten Zahldatum. */
 export function paymentHistoryIssue(voucher: PaymentSource): string | null {
+  if (voucher.source === "papierkram") {
+    if (voucher.status === "voided") return "Papierkram meldet Storno, aber kein Stornodatum. Der Stand am Stichtag ist ungeklärt.";
+    return "Papierkram liefert keine Einzelzahlungen. Der offene Betrag am Stichtag und die Zahlungstage müssen geprüft werden.";
+  }
   if (voucher.source === "import") {
     const payment = voucher.payment;
     if (voucher.status === "voided") return VOIDED_ISSUE;
@@ -154,6 +158,7 @@ export function paymentHistoryIssue(voucher: PaymentSource): string | null {
  * Originaldaten, nicht aus `payment.paidDate`: Altimporte setzten dort ohne payDate ersatzweise das Belegdatum.
  */
 export function settledOn(voucher: PaymentSource): string | null {
+  if (voucher.source === "papierkram") return voucher.payment?.status === "balanced" ? voucher.payment.paidDate : null;
   if (voucher.source === "import")
     return voucher.payment?.status === "balanced" && !paymentHistoryIssue(voucher)
       ? (voucher.payment.items

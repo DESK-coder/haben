@@ -4,7 +4,7 @@ import { db, schema, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { loadFile, sha256Of, sniff, storeFile } from "../../storage.ts";
 import { DocumentError } from "./document-error.ts";
-import { documentFileProblem } from "./documents.ts";
+import { documentFileProblem } from "./belegdatei.ts";
 
 /**
  * Ausgangsrechnungen, die auf das Übernehmen warten: aus dem Ordner für Ausgangsrechnungen des Postfachs (#660) oder über die

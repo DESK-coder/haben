@@ -1370,7 +1370,7 @@ test("CSV-Import: Kontakte, Artikel und Anlagen mit Vorschau, Zuordnung und Dubl
     "K-902;Öko-Druck eG;Feldweg 1;34117;Kassel;Deutschland;druck@oeko.example;DE89 3704 0044 0532 0130 01",
     "K-903;Weinhaus Ahr GmbH;Ahrstraße 7;53474;Bad Neuenahr;276;;",
   ].join("\r\n");
-  await go("/kontakte");
+  await go("/einstellungen?bereich=import");
   await page.getByRole("link", { name: "CSV importieren" }).click();
   await page.waitForURL(/\/csv-import\?art=kontakte$/);
   // Die Arten sind Reiter mit eigener Adresse, der gewählte trägt aria-current (#2112)
@@ -1417,7 +1417,8 @@ test("CSV-Import: Kontakte, Artikel und Anlagen mit Vorschau, Zuordnung und Dubl
     'CSV-1,Datenmigration,Tag,"1.150,00",19',
     'CSV-2,Fachbuch Steuern,Stück,"39,90",7',
   ].join("\n");
-  await go("/artikel");
+  await go("/einstellungen?bereich=import");
+  await pickOption(page.getByRole("combobox", { name: "Was importieren?" }), "Artikel");
   await page.getByRole("link", { name: "CSV importieren" }).click();
   await page.waitForURL(/art=artikel$/);
   await page.getByLabel("CSV-Datei").setInputFiles([{ name: "artikel.csv", mimeType: "text/csv", buffer: Buffer.from(artikel) }]);
@@ -1430,6 +1431,8 @@ test("CSV-Import: Kontakte, Artikel und Anlagen mit Vorschau, Zuordnung und Dubl
 
   // Ein zweiter Import kann den extern gepflegten Artikelstamm über die Artikelnummer aktualisieren
   const aktualisierung = ["Artikelnummer,Bezeichnung,Einheit,Nettopreis,Umsatzsteuer", 'CSV-1,Datenmigration aktualisiert,Tag,"1.200,00",19'].join("\n");
+  await go("/einstellungen?bereich=import");
+  await pickOption(page.getByRole("combobox", { name: "Was importieren?" }), "Artikel");
   await page.getByRole("link", { name: "CSV importieren" }).click();
   await page.waitForURL(/art=artikel$/);
   await page.getByLabel("Vorhandene Artikel").selectOption("aktualisieren");
@@ -1447,7 +1450,8 @@ test("CSV-Import: Kontakte, Artikel und Anlagen mit Vorschau, Zuordnung und Dubl
     `Lastenrad;Fahrzeug;01.04.${YEAR - 2};4.800,00;6;3.600,00;RAD-1`,
     `Neuer Monitor;Computer;02.01.${YEAR};900,00;;900,00;`,
   ].join("\n");
-  await go("/anlagen");
+  await go("/einstellungen?bereich=import");
+  await pickOption(page.getByRole("combobox", { name: "Was importieren?" }), "Anlagen");
   await page.getByRole("link", { name: "CSV importieren" }).click();
   await page.waitForURL(/art=anlagen$/);
   await page.getByLabel("Erster Tag in Haben").fill(`${YEAR}-01-01`);

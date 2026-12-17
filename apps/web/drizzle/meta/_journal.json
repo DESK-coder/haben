@@ -3669,6 +3669,62 @@
       "when": 1797503788770,
       "tag": "0523_ki_zugaenge",
       "breakpoints": true
+    },
+    {
+      "idx": 524,
+      "version": "7",
+      "when": 1797504651502,
+      "tag": "0524_bank_kostenstellen_vorgabe",
+      "breakpoints": true
+    },
+    {
+      "idx": 525,
+      "version": "7",
+      "when": 1797505553903,
+      "tag": "0525_archiv_angebot_entscheidung",
+      "breakpoints": true
+    },
+    {
+      "idx": 526,
+      "version": "7",
+      "when": 1797505857114,
+      "tag": "0526_archiv_angebot_entscheidung_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 527,
+      "version": "7",
+      "when": 1797507030763,
+      "tag": "0527_papierkram_api",
+      "breakpoints": true
+    },
+    {
+      "idx": 528,
+      "version": "7",
+      "when": 1797507048993,
+      "tag": "0528_papierkram_api_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 529,
+      "version": "7",
+      "when": 1797509220929,
+      "tag": "0529_invoice_post_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 530,
+      "version": "7",
+      "when": 1797509223596,
+      "tag": "0530_invoice_post_attachments_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 531,
+      "version": "7",
+      "when": 1797510283511,
+      "tag": "0531_rechnungsposition_kostenstelle",
+      "breakpoints": true
     }
   ]
 }

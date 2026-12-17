@@ -5,6 +5,7 @@
  * Öffentliche Schnittstelle des Moduls: Andere Module, Server Functions und Routen importieren nur von hier
  * (Modulgrenzen, scripts/modulgrenzen/regel.ts).
  */
+export { datevKostenstellenProblem } from "./datev-kostenstellen.ts";
 export { reverseLinesIn } from "./gegenbuchung.ts";
 export {
   assetInputSchema,

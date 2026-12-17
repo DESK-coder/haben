@@ -26,6 +26,7 @@ import {
   kundeWaehlen,
   rechnungFestschreiben,
   lieferantWaehlen,
+  umzugSchritt,
 } from "./einrichtung.ts";
 import { receiptJpeg } from "./belegbild.ts";
 import { nettoEintragen } from "./beleg-positionen.ts";
@@ -1178,8 +1179,13 @@ function webBackupZip(): Uint8Array {
 }
 
 test("Umzug ohne Public API: Skript abrufen, Sicherung hochladen und übernehmen", async () => {
-  await go("/archiv");
+  await go("/einstellungen?bereich=import");
+  await page.getByRole("button", { name: "Import starten" }).click();
+  // Ohne Antwort auf die Frage nach der Public API zeigt der Umzug noch keinen Weg
   const card = page.getByRole("region", { name: "Ohne Public API: Sicherung aus der Web-Oberfläche" });
+  await expect(card).toHaveCount(0);
+  await page.getByRole("radio", { name: "Nein oder weiß ich nicht" }).check();
+  await umzugSchritt(page, "Sicherung aus der Web-Oberfläche");
   await expect(card.getByRole("button", { name: "Skript kopieren" })).toBeVisible();
   const script = await page.request.get((await card.getByRole("link", { name: "Skript ansehen" }).getAttribute("href"))!);
   expect(script.status()).toBe(200);
@@ -1193,6 +1199,7 @@ test("Umzug ohne Public API: Skript abrufen, Sicherung hochladen und übernehmen
   const step2 = page.getByRole("region", { name: "Kontakte, Rechnungen und Belege abrufen" });
   await expect(step2).toContainText("Fertig am");
   // Die überfällige Ausgabe steht als offener Posten bereit
+  await umzugSchritt(page, "Offene Posten übernehmen");
   const offen = page.getByRole("region", { name: "Offene Posten übernehmen" });
   await expect(offen).toContainText("2025-4711");
   // Stichtag: letzter Tag der alten Buchhaltung; im Einzelunternehmen wählbar, gebucht wird am Tag danach.
@@ -1218,6 +1225,7 @@ test("Umzug ohne Public API: Skript abrufen, Sicherung hochladen und übernehmen
   await expect(offen).toContainText(`Stichtag 30.12.${YEAR - 1}`);
   await expect(offen).toContainText(`Die ersten offenen Posten sind zum 31.12.${YEAR - 1} übernommen`);
   // Die Privateinlage ist weder Einnahme noch Ausgabe; der Abgleich weist sie getrennt aus statt sie wegzulassen
+  await umzugSchritt(page, "Abgleich je Jahr");
   await expect(page.getByRole("table", { name: "Weder Einnahme noch Ausgabe 2026" })).toContainText("Privat und Geldtransit");
 });
 

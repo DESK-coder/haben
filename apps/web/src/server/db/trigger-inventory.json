@@ -2052,6 +2052,34 @@
       "function": "public.haben_reject_truncate()"
     },
     {
+      "table": "public.invoice_post_attachments",
+      "name": "invoice_post_attachments_append_only",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER invoice_post_attachments_append_only BEFORE DELETE OR UPDATE ON public.invoice_post_attachments FOR EACH ROW EXECUTE FUNCTION public.haben_append_only()",
+      "function": "public.haben_append_only()"
+    },
+    {
+      "table": "public.invoice_post_attachments",
+      "name": "invoice_post_attachments_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER invoice_post_attachments_audit AFTER INSERT ON public.invoice_post_attachments FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.invoice_post_attachments",
+      "name": "invoice_post_attachments_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER invoice_post_attachments_no_truncate BEFORE TRUNCATE ON public.invoice_post_attachments FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
+      "table": "public.invoice_post_attachments",
+      "name": "invoice_post_attachments_require_locked",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER invoice_post_attachments_require_locked BEFORE INSERT ON public.invoice_post_attachments FOR EACH ROW EXECUTE FUNCTION public.haben_require_locked_invoice_post_attachment()",
+      "function": "public.haben_require_locked_invoice_post_attachment()"
+    },
+    {
       "table": "public.invoice_settlements",
       "name": "invoice_settlements_append_only",
       "enabled": "O",
@@ -2542,6 +2570,27 @@
       "function": "public.haben_reject_truncate()"
     },
     {
+      "table": "public.legacy_quote_decisions",
+      "name": "legacy_quote_decisions_append_only",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER legacy_quote_decisions_append_only BEFORE DELETE OR UPDATE ON public.legacy_quote_decisions FOR EACH ROW EXECUTE FUNCTION public.haben_append_only()",
+      "function": "public.haben_append_only()"
+    },
+    {
+      "table": "public.legacy_quote_decisions",
+      "name": "legacy_quote_decisions_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER legacy_quote_decisions_audit AFTER INSERT ON public.legacy_quote_decisions FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.legacy_quote_decisions",
+      "name": "legacy_quote_decisions_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER legacy_quote_decisions_no_truncate BEFORE TRUNCATE ON public.legacy_quote_decisions FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
       "table": "public.legacy_vat_report_files",
       "name": "legacy_vat_report_files_append_only",
       "enabled": "O",
@@ -2896,6 +2945,20 @@
       "name": "own_accounts_no_truncate",
       "enabled": "O",
       "definition": "CREATE TRIGGER own_accounts_no_truncate BEFORE TRUNCATE ON public.own_accounts FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
+      "table": "public.papierkram_connection",
+      "name": "papierkram_connection_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER papierkram_connection_audit AFTER INSERT OR DELETE OR UPDATE ON public.papierkram_connection FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.papierkram_connection",
+      "name": "papierkram_connection_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER papierkram_connection_no_truncate BEFORE TRUNCATE ON public.papierkram_connection FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
       "function": "public.haben_reject_truncate()"
     },
     {
@@ -4472,8 +4535,8 @@
       "config": [],
       "language": "sql",
       "securityDefiner": false,
-      "sourceHash": "30dfdfe3ea98a800a324862f30542a3212fc3aacc6e1b0a7239d3f14b362109d",
-      "definitionHash": "0e9891747a95318053bb45b3b2a1cde13738a84f595dca1c118a79daf7ea0465"
+      "sourceHash": "8d13af244a45a46758fa7a81e022bb25fc0c62fd04a3c3c407aa5f7b291ad019",
+      "definitionHash": "744deab4f6732ff7bc1275a0dfff62a779f34d4f03039a46b7dd979732501bb3"
     },
     {
       "name": "public.haben_bank_duplicate(umsatz_id uuid)",
@@ -5036,6 +5099,14 @@
       "definitionHash": "1fa854f7846aa4e255e4e6ef9d13e2615be2856af5c5bea11d059549cccd9297"
     },
     {
+      "name": "public.haben_doc_invoices_4(rid uuid)",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "definitionHash": "1dd35876ee36baa2a83e9b9d8dd18f25c182c775acaadd08e257ac653e44a656"
+    },
+    {
       "name": "public.haben_doc_journal_entries_0(rid uuid)",
       "config": [],
       "language": "sql",
@@ -5402,6 +5473,14 @@
       "securityDefiner": false,
       "sourceHash": "da9ce1c3dee14331d21d615d8558213e7ab571438f8ce243bef3be34a9326c3d",
       "definitionHash": "52bdf2c99b5b25ce6ce35d429cd4de4aaf4d47ee310c435c2dc153cd645a64ab"
+    },
+    {
+      "name": "public.haben_require_locked_invoice_post_attachment()",
+      "config": ["search_path=public, pg_temp"],
+      "language": "plpgsql",
+      "securityDefiner": false,
+      "sourceHash": "135202d7effd55fc514d1755ece9ec984792c33db401e98e668c3b566343dcda",
+      "definitionHash": "55a6c4562456af6f42d6d0b3ec9b5c7a30e653261136f1694f7606e6a3d2513e"
     },
     {
       "name": "public.haben_require_transition_complete()",

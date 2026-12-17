@@ -11,17 +11,20 @@ import {
   vorschauTermine,
 } from "@haben/core";
 import type { SteuerNachweis } from "../components/DauerbelegDokument.tsx";
-import type { DauerbelegValues } from "../components/DauerbelegForm.tsx";
 import { parseIso } from "./date-input.ts";
 import { aendereBetragszeile, betragszeileAus, type Betragszeile } from "./betragszeile.ts";
+import type { DauerbelegValues } from "./dauerbeleg-werte.ts";
 import { formatDate } from "./format.ts";
 import { flaecheAlsAllocation, LEERE_FLAECHE, type FlaecheText } from "./flaeche.ts";
 import { type PlaceholderGroup, placeholderGroups } from "./placeholders.ts";
 
-/** Vorlage als JSON und Vertrag als Datei für die Server Function saveDauerbeleg */
-export function dauerbelegFormData(id: string | null, values: DauerbelegValues, file: File | null): FormData {
+export type { DauerbelegValues } from "./dauerbeleg-werte.ts";
+
+/** Vorlage als JSON und Vertrag als Datei für die Server Function saveDauerbeleg; `beleg`: Vorlage aus diesem Beleg (#3298) */
+export function dauerbelegFormData(id: string | null, values: DauerbelegValues, file: File | null, beleg: string | null = null): FormData {
   const data = new FormData();
   if (id) data.set("id", id);
+  if (beleg) data.set("beleg", beleg);
   data.set("vorlage", JSON.stringify(values));
   if (file) data.set("datei", file);
   return data;

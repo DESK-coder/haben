@@ -74,6 +74,7 @@ function documentFundstelle(query: string) {
     const position = db
       .select({ fund: sql`json_build_object('art', 'position', 'text', ${splits.description})` })
       .from(splits)
+      // Der Query-Builder rendert `documents` unbenannt; `vorlagegrundlageSql` setzt den Tabellennamen ein
       .where(and(eq(splits.documentId, d.id), unaccentIlike(splits.description, pattern), sql`not ${vorlagegrundlageSql(d)}`))
       .orderBy(splits.position)
       .limit(1);

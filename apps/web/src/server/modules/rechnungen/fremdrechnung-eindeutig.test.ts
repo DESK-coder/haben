@@ -24,6 +24,7 @@ const vorschlag = (over: Partial<ForeignInvoiceProposal> = {}): ForeignInvoicePr
   buyerName: "Webshop-Kunden",
   warnings: [],
   cancels: null,
+  korrigiert: null,
   vorStart: null,
   buyerOrderReference: "",
   sellerOrderReference: "",
@@ -140,6 +141,11 @@ describe("Eindeutige Ausgangsrechnung aus dem Fremdsystem", () => {
       grund: "Ein Storno oder eine Rechnungskorrektur übernimmst du einzeln.",
     });
     expect(eindeutigeAngaben(vorschlag(), datei([{ category: "S", rate: 1900 }], true), regulaer)).toEqual({
+      grund: "Ein Storno oder eine Rechnungskorrektur übernimmst du einzeln.",
+    });
+    // Korrektur zu einer übernommenen Rechnung (#3108), auch als 384 mit negativem Betrag statt Gutschrift
+    const korrektur = vorschlag({ korrigiert: { invoiceId: KUNDE } as unknown as ForeignInvoiceProposal["korrigiert"] });
+    expect(eindeutigeAngaben(korrektur, datei([{ category: "S", rate: 1900 }]), regulaer)).toEqual({
       grund: "Ein Storno oder eine Rechnungskorrektur übernimmst du einzeln.",
     });
     const vorStart = vorschlag({ vorStart: { number: "SHOP-1042" } as unknown as ForeignInvoiceProposal["vorStart"] });

@@ -15,11 +15,13 @@ export const BELEGLISTE_GRENZE = 500;
 /** Auswahl der REST-API und des KI-Assistenten; jede Angabe muss genau passen */
 export interface DocumentListFilter {
   status?: "neu" | "gebucht" | "wartend";
+  /** Bezahlung am Beleg, für den Hinweis der Kasse auf ungebuchte Barbelege (#3363) */
+  payment?: "kasse";
   externalSource?: string;
   externalId?: string;
 }
 
-const listFilter = ({ status, externalSource, externalId }: DocumentListFilter) =>
+const listFilter = ({ status, payment, externalSource, externalId }: DocumentListFilter) =>
   and(
     // Unter `neu` („Zu prüfen“) stehen keine Vorlagegrundlagen: abgelegt oder in Vorlage übernommen (#3298)
     status
@@ -28,6 +30,7 @@ const listFilter = ({ status, externalSource, externalId }: DocumentListFilter) 
           status === "neu" ? sql`${schema.documents.abgelegtAm} is null and not ${inVorlageSql(schema.documents)}` : undefined,
         )
       : undefined,
+    payment ? eq(schema.documents.payment, payment) : undefined,
     externalSource ? eq(schema.documents.externalSource, externalSource) : undefined,
     externalId ? eq(schema.documents.externalId, externalId) : undefined,
   );

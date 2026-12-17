@@ -9,6 +9,7 @@ import {
   bookAndAllocateDauerbeleg,
   bookAndAllocateSchema,
   createDauerbeleg,
+  createDauerbelegAusBeleg,
   DAUERBELEG_AKTIONEN,
   dauerbelegInputSchema,
   deleteDauerbeleg,
@@ -18,6 +19,7 @@ import {
   runDueDauerbelege,
   setDauerbelegStatus,
   updateDauerbeleg,
+  vorlageAusBeleg,
 } from "../modules/belege/index.ts";
 import { listCostCenters } from "../modules/kostenstellen/index.ts";
 import { listContactChoices, loadCompany } from "../modules/stammdaten/index.ts";
@@ -43,9 +45,17 @@ export const getDauerbelegList = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async () => ({ items: await listDauerbelege(), categories: categoryOptions((await loadCompany()).kontenrahmen), today: today() }));
 
+/**
+ * Angaben fürs Formular; mit `beleg` die Vorbelegung aus einem Beleg (#3298), ungültige oder unpassende id → keine.
+ * Kein Längenrand: Vorlagegrundlage ist nur eine UUID (`vorlageAusBeleg`), alles andere ergibt das leere Formular
+ */
 export const getDauerbelegForm = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(() => formContext());
+  .validator(z.object({ beleg: z.string().nullable().optional() }).optional())
+  .handler(async ({ data }) => ({
+    ...(await formContext()),
+    vorlage: data?.beleg ? await vorlageAusBeleg(data.beleg, today()) : null,
+  }));
 
 export const getDauerbelegDetail = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -56,7 +66,10 @@ export const getDauerbelegDetail = createServerFn({ method: "GET" })
     return { ...result, ...(await formContext()) };
   });
 
-/** FormData: „vorlage“ als JSON, „id“ beim Ändern, „datei“ mit Vertrag oder Dauerrechnung (beim Anlegen Pflicht) */
+/**
+ * FormData: „vorlage“ als JSON, „id“ beim Ändern, „datei“ mit Vertrag oder Dauerrechnung (beim Anlegen Pflicht) und
+ * „beleg“ für eine Vorlage aus einem Beleg (#3298): Dann wird die Datei des Belegs aus dem Speicher geladen, kein Upload
+ */
 export const saveDauerbeleg = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((data: unknown) => {
@@ -71,13 +84,19 @@ export const saveDauerbeleg = createServerFn({ method: "POST" })
     const vorlage = dauerbelegInputSchema.parse(raw);
     const file = data.get("datei");
     const datei = file instanceof File && file.size > 0 ? file : null;
-    if (!id && !datei) throw new UserError("Vertrag oder Dauerrechnung fehlt. Ohne Dokument kein Beleg.");
+    const rohBeleg = data.get("beleg");
+    const beleg = typeof rohBeleg === "string" && z.uuid().safeParse(rohBeleg).success ? rohBeleg : null;
+    if (!id && !datei && !beleg) throw new UserError("Vertrag oder Dauerrechnung fehlt. Ohne Dokument kein Beleg.");
     if (datei && datei.size > MAX_DOCUMENT_SIZE) throw new UserError(`${datei.name}: größer als 20 MB.`);
-    return { id, vorlage, datei };
+    return { id, vorlage, datei, beleg };
   })
   .handler(async ({ data, context }) => {
     const file = data.datei ? { bytes: new Uint8Array(await data.datei.arrayBuffer()), filename: data.datei.name } : null;
-    const saved = data.id ? await updateDauerbeleg(context.user.id, data.id, data.vorlage, file) : await createDauerbeleg(context.user.id, data.vorlage, file!);
+    const saved = data.id
+      ? await updateDauerbeleg(context.user.id, data.id, data.vorlage, file)
+      : data.beleg
+        ? await createDauerbelegAusBeleg(context.user.id, data.beleg, data.vorlage)
+        : await createDauerbeleg(context.user.id, data.vorlage, file!);
     return { id: saved.id };
   });
 

@@ -4,7 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import { FORM01 } from "@haben/core";
-import { bestaetigen, faktenZeigen, kundeWaehlen } from "./einrichtung.ts";
+import { bestaetigen, faktenZeigen, kundeWaehlen, umzugSchritt } from "./einrichtung.ts";
 import { currentDay, currentYear } from "./daten.ts";
 import { ericSenden, vermerkKarte } from "./elster-senden.ts";
 import { amHandy, perTastaturBisSpalte } from "./handy-tabelle.ts";
@@ -505,7 +505,9 @@ test("Archiv: Abschluss eines alten Jahres aus dem DATEV-Stapel", async () => {
     `1190,00;"S";"EUR";;;;1800;4400;"";1503;"RE-1";"";;"Rechnung RE-1"`,
   ].join("\r\n");
 
-  await go("/archiv");
+  await go("/einstellungen?bereich=import");
+  await page.getByRole("button", { name: "Import starten" }).click();
+  await umzugSchritt(page, "Exporte ablegen");
   await page.getByLabel("Dateien für das Archiv").setInputFiles({ name: `EXTF_Buchungsstapel_${year}.csv`, mimeType: "text/csv", buffer: Buffer.from(csv) });
   await page.getByRole("button", { name: "Ins Archiv legen" }).click();
   await expect(page.getByText(`EXTF_Buchungsstapel_${year}.csv: archiviert, 3 Buchungen übernommen.`)).toBeVisible();
@@ -557,7 +559,9 @@ test("Archiv: ein Jahr aus der Kanzlei in einem Upload, auch wenn sich die Stape
     await page.getByRole("button", { name: "Ins Archiv legen" }).click();
   };
 
-  await go("/archiv");
+  await go("/einstellungen?bereich=import");
+  await page.getByRole("button", { name: "Import starten" }).click();
+  await umzugSchritt(page, "Exporte ablegen");
   await hochladen(februar, januar, lohn);
   await expect(page.getByText("DTVF_SV_02.csv: archiviert, 2 Buchungen übernommen.")).toBeVisible();
   await expect(page.getByText("DTVF_SV_01.csv: archiviert, 1 Buchung übernommen.")).toBeVisible();
@@ -587,7 +591,9 @@ test("Eröffnung aus der Schlussbilanz des DATEV-Stapels: prüfen, bestätigen, 
     `300,00;"S";"EUR";;;;9000;3510;"";0101;"";"";;"Eröffnung Gesellschafter"`,
     `1190,00;"S";"EUR";;;;10000;4400;"";1503;"RE-7";"";;"Rechnung RE-7"`,
   ].join("\r\n");
-  await go("/archiv");
+  await go("/einstellungen?bereich=import");
+  await page.getByRole("button", { name: "Import starten" }).click();
+  await umzugSchritt(page, "Exporte ablegen");
   await page.getByLabel("Dateien für das Archiv").setInputFiles({ name: `EXTF_Buchungsstapel_${schluss}.csv`, mimeType: "text/csv", buffer: Buffer.from(csv) });
   await page.getByRole("button", { name: "Ins Archiv legen" }).click();
   await expect(page.getByText(`EXTF_Buchungsstapel_${schluss}.csv: archiviert, 5 Buchungen übernommen.`)).toBeVisible();

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatEuro } from "@haben/core";
 import {
+  alsVorlageAnlegenMoeglich,
   BELEG_SUCHE_HOECHSTENS,
   belegZustand,
   belegeImZeitraum,
@@ -261,5 +262,35 @@ describe("standardFilter", () => {
 
   it("öffnet mit „Alle“, wenn keiner wartet", () => {
     expect(standardFilter(0)).toBe("alle");
+  });
+});
+
+describe("alsVorlageAnlegenMoeglich (#3298)", () => {
+  const offen = { status: "neu" as const, recurringDocumentId: null, abgelegtAm: null };
+  const abschlag = { angekuendigterAbschlag: true };
+  const keinBeleg = { angekuendigterAbschlag: false, keinBeleg: true };
+
+  it("bietet die Aktion am offenen Original mit Hinweis auf einen angekündigten Abschlag an", () => {
+    expect(alsVorlageAnlegenMoeglich(offen, abschlag)).toBe(true);
+  });
+
+  it("bietet sie auch am offenen Original mit „Laut KI kein Beleg“ an (Vertrag, Mietvertrag)", () => {
+    expect(alsVorlageAnlegenMoeglich(offen, keinBeleg)).toBe(true);
+  });
+
+  it("bietet sie ohne Hinweis nicht an", () => {
+    expect(alsVorlageAnlegenMoeglich(offen, { angekuendigterAbschlag: false })).toBe(false);
+  });
+
+  it("bietet sie nicht an, wenn eine Vorlage mit derselben Datei besteht", () => {
+    expect(alsVorlageAnlegenMoeglich(offen, abschlag, [{ id: "vorlage-1", name: "Abschlag" }])).toBe(false);
+    expect(alsVorlageAnlegenMoeglich(offen, keinBeleg, [{ id: "vorlage-1", name: "Miete" }])).toBe(false);
+  });
+
+  it("bietet sie bei abgelegten, gebuchten und Termin-Belegen nicht an", () => {
+    expect(alsVorlageAnlegenMoeglich({ ...offen, abgelegtAm: "2026-12-16T10:00:00Z" }, abschlag)).toBe(false);
+    expect(alsVorlageAnlegenMoeglich({ ...offen, status: "gebucht" }, abschlag)).toBe(false);
+    expect(alsVorlageAnlegenMoeglich({ ...offen, status: "wartend" }, abschlag)).toBe(false);
+    expect(alsVorlageAnlegenMoeglich({ ...offen, recurringDocumentId: "vorlage-1" }, abschlag)).toBe(false);
   });
 });

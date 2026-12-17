@@ -68,6 +68,7 @@ export function InvoiceAttachments({
   ownerId,
   attachments,
   editable,
+  canAdd = editable,
   aufklappen,
   stand,
 }: {
@@ -76,6 +77,8 @@ export function InvoiceAttachments({
   ownerId?: string;
   attachments: AttachmentRow[];
   editable: boolean;
+  /** Ob neue PDFs angehängt werden dürfen (bei festgeschriebenen Rechnungen nur anhängen, nie entfernen) */
+  canAdd?: boolean;
   aufklappen?: Aufklappen;
   /** Im Editor der Stand, den er zeigt: Eigene Änderungen an den Anhängen führen ihn weiter, nicht die eines anderen Tabs (draft-version.ts) */
   stand?: EntwurfsStand;
@@ -137,7 +140,7 @@ export function InvoiceAttachments({
       return [{ tone: "ok", text: `${row.filename}: entfernt.` }];
     });
 
-  if (!editable && attachments.length === 0) return null;
+  if (!editable && !canAdd && attachments.length === 0) return null;
 
   return (
     <Rahmen id={headingId} titel={text.heading} kurz={anhaengeKurz(attachments.length)} aufklappen={aufklappen}>
@@ -182,22 +185,17 @@ export function InvoiceAttachments({
           {text.empty}
         </p>
       )}
-      {editable ? (
-        <>
-          <p id={hintId} className="small muted" style={{ margin: 0 }}>
-            {text.examples}: nur PDF, bis 20 MB je Datei.{kind === "standard" ? "" : " Beim Versand per E-Mail wählst du, welche mitgehen."} {text.lockHint}
-          </p>
-          <div className="actions">
-            <UploadButton multiple accept="application/pdf,.pdf" disabled={busy} inputLabel="PDF-Anhänge auswählen" aria-describedby={hintId} onFiles={send}>
-              {busy ? "Wird hochgeladen …" : "PDF anhängen"}
-            </UploadButton>
-          </div>
-        </>
-      ) : (
-        <p className="small muted" style={{ margin: 0 }}>
-          {text.locked}
-        </p>
-      )}
+      <AttachmentFooter
+        editable={editable}
+        canAdd={canAdd}
+        busy={busy}
+        hintId={hintId}
+        examples={text.examples}
+        lockHint={text.lockHint}
+        locked={text.locked}
+        showEmailHint={kind !== "standard"}
+        onFiles={send}
+      />
       {messages.length > 0 && (
         <ul className="upload-messages" role="status">
           {messages.map((m, i) => (
@@ -208,6 +206,63 @@ export function InvoiceAttachments({
         </ul>
       )}
     </Rahmen>
+  );
+}
+
+/** Fußbereich der Anhang-Karte: Upload im Entwurf, Nachreichen bei festgeschriebener Rechnung oder reiner Sperr-Hinweis */
+function AttachmentFooter({
+  editable,
+  canAdd,
+  busy,
+  hintId,
+  examples,
+  lockHint,
+  locked,
+  showEmailHint,
+  onFiles,
+}: {
+  editable: boolean;
+  canAdd: boolean;
+  busy: boolean;
+  hintId: string;
+  examples: string;
+  lockHint: string;
+  locked: string;
+  showEmailHint: boolean;
+  onFiles: (files: File[]) => void;
+}) {
+  if (editable) {
+    return (
+      <>
+        <p id={hintId} className="small muted" style={{ margin: 0 }}>
+          {examples}: nur PDF, bis 20 MB je Datei.{showEmailHint ? " Beim Versand per E-Mail wählst du, welche mitgehen." : ""} {lockHint}
+        </p>
+        <div className="actions">
+          <UploadButton multiple accept="application/pdf,.pdf" disabled={busy} inputLabel="PDF-Anhänge auswählen" aria-describedby={hintId} onFiles={onFiles}>
+            {busy ? "Wird hochgeladen …" : "PDF anhängen"}
+          </UploadButton>
+        </div>
+      </>
+    );
+  }
+  if (canAdd) {
+    return (
+      <>
+        <p id={hintId} className="small muted" style={{ margin: 0 }}>
+          {locked} Nachgereichte PDF-Anhänge werden dauerhaft gespeichert und lassen sich nicht mehr löschen.
+        </p>
+        <div className="actions">
+          <UploadButton multiple accept="application/pdf,.pdf" disabled={busy} inputLabel="PDF-Anhänge auswählen" aria-describedby={hintId} onFiles={onFiles}>
+            {busy ? "Wird hochgeladen …" : "PDF anhängen"}
+          </UploadButton>
+        </div>
+      </>
+    );
+  }
+  return (
+    <p className="small muted" style={{ margin: 0 }}>
+      {locked}
+    </p>
   );
 }
 

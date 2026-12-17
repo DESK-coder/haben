@@ -83,6 +83,47 @@ test("Kassenbuch: Einlage, Entnahme über Bestand abgelehnt, Storno", async () =
   await bestaetigen(page, "Stornieren");
   await expect(page.getByRole("status").filter({ hasText: "Storniert mit Nr. 2" })).toBeVisible();
   await expect(liste).toContainText("Storno Nr. 1: Wechselgeld");
+  // Nur ein nachgetragener Eintrag nennt den Tag der Erfassung (#3363); diese beiden sind von heute
+  await expect(liste).not.toContainText("erfasst am");
+});
+
+test("Kasse: nennt bar bezahlte Belege, die noch nicht gebucht sind, und führt zu ihnen (#3363)", async () => {
+  const hinweis = page.getByRole("link", { name: "1 bar bezahlten Beleg", exact: true });
+  await go("/kasse");
+  await expect(hinweis).toHaveCount(0);
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  try {
+    await sql`insert into documents (filename, mime_type, size, sha256, supplier_name, payment)
+      values ('parkschein.pdf', 'application/pdf', 1, 'e2e-kasse-ungebucht', 'Parkhaus Altstadt', 'kasse')`;
+    await go("/kasse");
+    await hinweis.click();
+    await expect(page).toHaveURL(/\/belege\?status=pruefen/);
+    await expect(page.getByText("Parkhaus Altstadt").first()).toBeVisible();
+  } finally {
+    await sql`delete from documents where sha256 = 'e2e-kasse-ungebucht'`;
+    await sql.end();
+  }
+});
+
+test("Kassenbuch je Monat: Auswahl, Blättern, Datum im Formular, Download als PDF und CSV (#3363)", async () => {
+  await go("/kasse?jahr=2025&zeitraum=m12");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kassenbuch Dezember 2025");
+  await expect(page.getByText("Keine Einträge im gewählten Zeitraum")).toBeVisible();
+  const datum = page.getByRole("form", { name: "Kassenbuchung eintragen" }).getByLabel("Datum");
+  await expect(datum).toHaveValue("31.12.2025");
+  const zeitraum = page.getByRole("navigation", { name: "Zeitraum wählen" });
+  await zeitraum.getByRole("link", { name: "Vormonat November 2025" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kassenbuch November 2025");
+  await expect(datum).toHaveValue("30.11.2025");
+  await zeitraum.getByRole("combobox", { name: "Zeitraum" }).selectOption("q4");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kassenbuch 4. Quartal 2025");
+  for (const [name, datei] of [
+    ["PDF", /^Kassenbuch-2025-Q4.*\.pdf$/],
+    ["CSV", /^Kassenbuch-2025-Q4.*\.csv$/],
+  ] as const) {
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name, exact: true }).click()]);
+    expect(download.suggestedFilename()).toMatch(datei);
+  }
 });
 
 test("Kasse: Rechnung bar bezahlt, erst ein Teil, dann der Rest von der Rechnung aus, Storno der Bareinnahme", async ({ browser }) => {
@@ -400,6 +441,11 @@ test("Kasse: Bareinnahme ohne Rechnung aus einem Monat, in dem noch § 19 galt, 
   await form.getByLabel("Notiz").fill("Flohmarkt, Tagessumme");
   await form.getByRole("button", { name: "Buchen" }).click();
   await expect(page.getByRole("status").filter({ hasText: "gebucht: Bareinnahme über 25,00 €, Kleinunternehmer (§ 19 UStG)." })).toBeVisible();
+  // Nachgetragen: Die Zeile nennt den Tag der Erfassung (#3363)
+  await go(`/kasse?jahr=${datum.slice(0, 4)}`);
+  await expect(
+    page.getByRole("region", { name: "Kassenbuch" }).getByText(/^Bareinnahme · Kleinunternehmer .* · erfasst am \d{2}\.\d{2}\.\d{4}$/),
+  ).toBeVisible();
 });
 
 test("Rechnung per SEPA-Lastschrift: Mandat wählen, festschreiben, Vorabankündigung und Zahlungsart 59 in der E-Rechnung (#445)", async () => {

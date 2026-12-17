@@ -319,6 +319,46 @@ test("Storno aus dem Fremdsystem: E-Rechnung mit Bezug (BT-25) auf eine übernom
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Stornorechnung\s+SHOP-S1/);
 });
 
+test("Korrektur aus dem Fremdsystem: Teilgutschrift zu einer übernommenen Rechnung, steht danach unter Korrekturen (#3108)", async () => {
+  // Der Shop schreibt eine Gutschrift über die Reisekosten mit Bezug auf die Rechnung (BT-25); Buchung und Grenzen prüft
+  // fremdkorrektur-uebernommen.test.ts
+  const leistung = { issueDate: day(-20), dueDate: day(-6), serviceFrom: day(-20), serviceTo: day(-20) };
+  const rechnung = { ...sampleDocument({ number: "SHOP-R3" }), ...leistung };
+  const reisekosten = [{ description: "Reisekosten Hamburg", quantity: 1000, unit: "Psch.", unitPrice: 18990, taxRate: 1900 as const }];
+  const gutschrift = {
+    ...sampleDocument({ kind: "korrektur", number: "SHOP-G3", lines: reisekosten }),
+    ...leistung,
+    issueDate: day(-4),
+    corrects: { number: "SHOP-R3", issueDate: day(-20) },
+  };
+  await formularOeffnen(page);
+  await datei(page, "SHOP-R3.pdf", Buffer.from((await buildEInvoice(rechnung)).pdf));
+  await kundeWaehlen(page, KUNDE);
+  await page.getByRole("button", { name: "Übernehmen" }).click();
+  await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
+  const rechnungUrl = page.url();
+
+  await formularOeffnen(page);
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({ name: "SHOP-G3.pdf", mimeType: "application/pdf", buffer: Buffer.from((await buildEInvoice(gutschrift)).pdf) });
+  const form = page.getByRole("form", { name: "Korrektur aus dem Fremdsystem" });
+  await expect(form.getByRole("status").filter({ hasText: "Die Datei korrigiert" })).toContainText("Die Datei korrigiert die Rechnung SHOP-R3");
+  // Bezug, Beträge je Satz und der Stand der Rechnung danach (17.409,58 € − 225,98 €)
+  await expect(form).toContainText("SHOP-G3");
+  await expect(form.getByText("Netto 19 %")).toBeVisible();
+  await expect(form).toContainText("-189,90");
+  await expect(form).toContainText("17.183,60");
+  await expect(page.getByRole("form", { name: "Storno aus dem Fremdsystem" })).toHaveCount(0);
+  expect(await axeVerstoesse(page), "Korrektur aus dem Fremdsystem").toEqual([]);
+  await form.getByRole("button", { name: "Korrektur übernehmen" }).click();
+  await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Rechnungskorrektur\s+SHOP-G3/);
+
+  await gehe(page, new URL(rechnungUrl).pathname);
+  await expect(page.getByRole("region", { name: "Korrekturen" })).toContainText("SHOP-G3");
+});
+
 test("Storno oder Korrektur zu einer Rechnung vor dem Start: unbezahlt ins Archiv, bezahlt gebucht (#2911)", async () => {
   // Die Rechnung steht in den alten Büchern, lange vor der ersten Buchung in Haben; die Korrektur kommt danach
   const alt = `${Number(day(0).slice(0, 4)) - 2}-12-15`;

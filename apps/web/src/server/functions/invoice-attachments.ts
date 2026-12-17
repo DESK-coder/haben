@@ -5,7 +5,6 @@ import { authMiddleware } from "../middleware.ts";
 import { draftVersionSchema } from "./schemas.ts";
 import { MAX_DOCUMENT_SIZE } from "../modules/belege/index.ts";
 import {
-  addInvoiceAttachment,
   addQuoteAttachment,
   addQuoteDefaultAttachment,
   listQuoteDefaultAttachments,
@@ -15,6 +14,7 @@ import {
   removeInvoiceAttachment,
   removeQuoteAttachment,
   removeQuoteDefaultAttachment,
+  uploadInvoiceAttachment,
 } from "../modules/rechnungen/index.ts";
 
 /** Zusätzliche Anhänge an Rechnung (#272) oder Angebot (#415), dazu die Standardanhänge für Angebote in den Einstellungen */
@@ -33,7 +33,7 @@ type Actions = {
 };
 
 const ACTIONS: Record<AttachmentKind, Actions> = {
-  rechnung: { add: addInvoiceAttachment, remove: removeInvoiceAttachment, owned: true, noun: "Rechnung", perOwner: "je Rechnung" },
+  rechnung: { add: uploadInvoiceAttachment, remove: removeInvoiceAttachment, owned: true, noun: "Rechnung", perOwner: "je Rechnung" },
   angebot: { add: addQuoteAttachment, remove: removeQuoteAttachment, owned: true, noun: "Angebot", perOwner: "je Angebot" },
   standard: {
     add: (actor, _ownerId, file) => addQuoteDefaultAttachment(actor, file),

@@ -53,18 +53,17 @@ import {
   fastbillUsage,
   latestFastbillImport,
 } from "../modules/archiv/index.ts";
-import { latestMocoImport, mocoConnectionStatus } from "../modules/archiv/index.ts";
+import { latestMocoImport, latestPapierkramExportImport, mocoConnectionStatus, papierkramMigration } from "../modules/archiv/index.ts";
 import { bbSummary, latestBuchhaltungsbutlerImport, MAX_BB_EXPORT_SIZE, previewBbExport, startBuchhaltungsbutlerImport } from "../modules/archiv/index.ts";
 import { latestSevdeskExportImport, openingBalanceOverview } from "../modules/archiv/index.ts";
 import { latestWisoImport, MAX_WISO_CSV_SIZE, previewWisoCsv, startWisoImport, wisoSummary } from "../modules/archiv/index.ts";
-import { latestPapierkramExportImport } from "../modules/archiv/index.ts";
 import { authMiddleware } from "../middleware.ts";
+import { archivQuoteWork } from "../modules/archiv/index.ts";
 import { UserError } from "../errors.ts";
 import { detailId, yearSchema } from "./schemas.ts";
 
 /** Stichtag der Übernahme offener Posten; geprüft wird er im Modul (takeoverCutoffIssue) */
 const stichtagSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-
 /** Umzug: Verbindungen, letzte Abrufe, Abgleich je Jahr und archivierte Dateien */
 export const getMigration = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -92,6 +91,7 @@ export const getMigration = createServerFn({ method: "GET" })
       mocoConnection,
       mocoImport,
       papierkramExportImport,
+      papierkram,
     ] = await Promise.all([
       connectionStatus(),
       reconciliation(),
@@ -114,6 +114,7 @@ export const getMigration = createServerFn({ method: "GET" })
       mocoConnectionStatus(),
       latestMocoImport(),
       latestPapierkramExportImport(),
+      papierkramMigration(),
     ]);
     return {
       connection,
@@ -129,6 +130,7 @@ export const getMigration = createServerFn({ method: "GET" })
       fastbillDatevYears: fastbillDatev,
       mocoConnection,
       mocoImport,
+      ...papierkram,
       bbImport,
       wisoImport,
       accountableImport,
@@ -369,7 +371,7 @@ export const getOrderDocument = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const detail = await orderDocumentDetail(data.id);
     if (!detail) throw notFound();
-    return detail;
+    return { ...detail, quoteWork: detail.document.kind === "AN" ? await archivQuoteWork(data.id) : null };
   });
 
 export const uploadOrderPdf = createServerFn({ method: "POST" })

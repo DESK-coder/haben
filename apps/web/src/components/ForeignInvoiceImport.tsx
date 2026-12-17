@@ -9,6 +9,7 @@ import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
 import { FilePicker } from "./FilePicker.tsx";
 import { ForeignCancellationForm } from "./ForeignCancellationForm.tsx";
+import { ForeignCorrectionForm } from "./ForeignCorrectionForm.tsx";
 import { CustomerSection, FormMessages } from "./ForeignInvoiceParts.tsx";
 import { ForeignCorrectionBeforeStartForm } from "./ForeignCorrectionBeforeStartForm.tsx";
 import { ForeignInvoiceReferences, type ForeignReferences } from "./ForeignInvoiceReferences.tsx";
@@ -73,7 +74,7 @@ export function ForeignInvoiceImport({
               {vorgabe.quelle}: <span className="mono small">{vorgabe.file.name}</span>
             </p>
           ) : (
-            <Field label="Original der Rechnung oder des Stornos (PDF, auch ZUGFeRD)">
+            <Field label="Original der Rechnung, des Stornos oder der Korrektur (PDF, auch ZUGFeRD)">
               {(control) => <FilePicker {...control} accept="application/pdf,.pdf" onChange={(e) => void choose(e.target.files?.[0] ?? null)} />}
             </Field>
           )}
@@ -85,6 +86,16 @@ export function ForeignInvoiceImport({
           file={read.file}
           proposal={read.data.proposal}
           cancels={read.data.proposal.cancels}
+          postfach={vorgabe?.postfach}
+          onAdopted={onAdopted}
+          onClose={onClose}
+        />
+      ) : read?.data.proposal.korrigiert ? (
+        <ForeignCorrectionForm
+          key={read.file.name + read.file.size + read.file.lastModified}
+          file={read.file}
+          proposal={read.data.proposal}
+          korrigiert={read.data.proposal.korrigiert}
           postfach={vorgabe?.postfach}
           onAdopted={onAdopted}
           onClose={onClose}

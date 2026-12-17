@@ -62,7 +62,7 @@ export function FinalInvoice({ data }: { data: Detail }) {
         <div className="stack">
           <RechnungAngaben data={data} cancelled={cancelled} />
 
-          <InvoiceAttachments ownerId={invoice.id} attachments={data.attachments} editable={false} />
+          <InvoiceAttachments ownerId={invoice.id} attachments={data.attachments} editable={false} canAdd={inhaber} />
 
           <MailKarte
             data={data}

@@ -283,7 +283,7 @@ export const MCP_TOOLS: McpTool[] = [
             umsatzsteuerJeMonat: y.vat.map(legacyVatMonth),
             umsatzsteuerJeMonatGesperrt: y.vatIssue,
           })),
-        link: link("/archiv"),
+        link: link("/einstellungen?bereich=import"),
       };
     },
   }),
@@ -330,7 +330,7 @@ export const MCP_TOOLS: McpTool[] = [
         kontenrahmen: rahmen,
         hinweis:
           konten.length === 0
-            ? "Für diesen Zeitraum ist kein DATEV-Buchungsstapel eingelesen. Er wird im Archiv unter „Exporte ablegen“ hochgeladen."
+            ? "Für diesen Zeitraum ist kein DATEV-Buchungsstapel eingelesen. Er wird unter Einstellungen › Import im Schritt „Exporte ablegen“ hochgeladen."
             : "Saldo = Soll − Haben. Kontenrahmen aus den Einstellungen von Haben; er sollte zu dem in Lexware Office passen.",
         summen: { ertraege: euro(-sum("ertrag")), aufwendungen: euro(sum("aufwand")), ergebnis: euro(-sum("ertrag") - sum("aufwand")) },
         konten,

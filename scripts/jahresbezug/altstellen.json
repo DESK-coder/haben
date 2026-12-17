@@ -161,13 +161,6 @@
   "apps/web/src/routes/_app/csv-import.tsx": {
     "`${currentYear()}-01-01`": 1
   },
-  "apps/web/src/routes/_app/dauerbelege/neu.tsx": {
-    "`${year + 1}-01-01`": 1,
-    "today.slice(0, 4)": 1
-  },
-  "apps/web/src/routes/_app/kasse.tsx": {
-    "`${data.year}-12-31`": 2
-  },
   "apps/web/src/routes/_app/konten/-kontenblatt-herkunft.tsx": {
     "zeile.date.slice(0, 4)": 1
   },
@@ -410,10 +403,6 @@
   },
   "apps/web/src/server/modules/bank/allocation-reversal.ts": {
     "zahlung.bookingDate.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/bank/cash-book.ts": {
-    "`${year + 1}-01-01`": 1,
-    "`${year}-01-01`": 2
   },
   "apps/web/src/server/modules/bank/cash-income.ts": {
     "date.slice(0, 4)": 1

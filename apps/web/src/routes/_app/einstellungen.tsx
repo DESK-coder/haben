@@ -7,6 +7,9 @@ import { BackupCard } from "../../components/BackupCard.tsx";
 import { BankverbindungenCard } from "../../components/BankverbindungenCard.tsx";
 import { BereicheCard } from "../../components/BereicheCard.tsx";
 import { ArchiveSearchCard } from "../../components/ArchiveSearchCard.tsx";
+import { ImportBereich } from "../../components/ImportBereich.tsx";
+import { getMigration } from "../../server/functions/archive.ts";
+import archiveStyles from "../../styles/archiv.css?url";
 import { ArchiveTargetCard } from "../../components/ArchiveTargetCard.tsx";
 import { DatevCard } from "../../components/DatevCard.tsx";
 import { KontoabrufKarten } from "../../components/FintsCard.tsx";
@@ -22,8 +25,6 @@ import { ProcedureDocCard } from "../../components/ProcedureDocCard.tsx";
 import { AccentColorCard } from "../../components/AccentColorCard.tsx";
 import { LetterheadBackgroundCard, LetterheadOptionsCard } from "../../components/GestaltungCards.tsx";
 import { LayoutsCard } from "../../components/LayoutsCard.tsx";
-import { getLayouts } from "../../server/functions/layouts.ts";
-import { getFonts } from "../../server/functions/schriften.ts";
 import { FooterCard } from "../../components/FooterCard.tsx";
 import { CustomerNumberCard } from "../../components/CustomerNumberCard.tsx";
 import { NumberFormatCard } from "../../components/NumberFormatCard.tsx";
@@ -58,7 +59,6 @@ import { getExportArea } from "../../server/functions/export.ts";
 import { getNumbering } from "../../server/functions/invoices.ts";
 import { getInbox } from "../../server/functions/inbox.ts";
 import { getAppVersions, getChainHead, getDatabaseAccessInfo } from "../../server/functions/integrity.ts";
-import { getBackground, getFooterPreview, getLetterheadDesign, getLogo } from "../../server/functions/logo.ts";
 import { getMailSettings } from "../../server/functions/mail.ts";
 import { getMcpSettings } from "../../server/functions/mcp.ts";
 import { getZugaenge } from "../../server/functions/zugang.ts";
@@ -75,6 +75,7 @@ import { getBankverbindungen } from "../../server/functions/bankverbindungen.ts"
 import { TaxpayerForm } from "./-einstellungen-steuerpflichtige.tsx";
 import { CertificateForm, EricCard } from "./-einstellungen-elster.tsx";
 import { ladeVerbindungen, VerbindungenBereich, verbindungenStyles, type VerbindungenSuche } from "./-verbindungen-bereich.tsx";
+import { loadGestaltung } from "./-einstellungen-gestaltung.ts";
 
 /** Bereich Bank: Zugang der Installation zu Enable Banking und FinTS, die Verbindungen der Konten (#2910) nur, wenn er offen ist */
 async function loadBankConnections(bank: boolean, filter: VerbindungenSuche) {
@@ -82,31 +83,20 @@ async function loadBankConnections(bank: boolean, filter: VerbindungenSuche) {
   return { enableBanking, verbindungen };
 }
 
-/** Beleggestaltung: Logo, Briefpapier, Gestaltung, Layouts und Vorschau der Fußzeile */
-async function loadGestaltung() {
-  const [logo, background, design, overview, fonts, footerPreview] = await Promise.all([
-    getLogo(),
-    getBackground(),
-    getLetterheadDesign(),
-    getLayouts(),
-    getFonts(),
-    getFooterPreview(),
-  ]);
-  return { logo, background, design, layouts: overview.layouts, layoutHints: overview.hints, fonts, footerPreview };
-}
-
 export const Route = createFileRoute("/_app/einstellungen")({
   beforeLoad: ({ context, search }) => {
     if (context.oidc.only && search.bereich === "sicherheit") throw redirect({ to: "/einstellungen", search: { bereich: "zugaenge" }, replace: true });
     if (!context.oidc.only && search.bereich === "zugaenge") throw redirect({ to: "/einstellungen", search: { bereich: "sicherheit" }, replace: true });
   },
-  // Nur Bank lädt mehr; ein Wechsel zwischen anderen Bereichen ändert nur die Suche und fragt nichts neu ab (#2250)
+  // Nur Bank und Import laden mehr; ein Wechsel zwischen anderen Bereichen ändert nur die Suche und fragt nichts neu ab (#2250)
   loaderDeps: ({ search }) => ({
     bank: search.bereich === "bank",
     anbieter: search.anbieter,
     ergebnis: search.ergebnis,
     von: search.von,
     bis: search.bis,
+    umzug: search.bereich === "import",
+    stichtag: search.stichtag,
   }),
   loader: async ({ deps }) => {
     const [
@@ -133,6 +123,7 @@ export const Route = createFileRoute("/_app/einstellungen")({
       betriebe,
       units,
       bankverbindungen,
+      migration,
     ] = await Promise.all([
       getCompany(),
       getVatPeriod({ data: currentFilingPeriod(new Date()) }),
@@ -157,6 +148,7 @@ export const Route = createFileRoute("/_app/einstellungen")({
       getBetriebe(),
       getUnits(),
       getBankverbindungen(),
+      deps.umzug ? getMigration({ data: { stichtag: deps.stichtag } }) : null,
     ]);
     return {
       ...company,
@@ -183,16 +175,19 @@ export const Route = createFileRoute("/_app/einstellungen")({
       betriebe,
       units,
       bankverbindungen,
+      migration,
     };
   },
   head: () => ({
     meta: [{ title: tabTitel("Einstellungen") }],
-    links: [reportStyles, ...verbindungenStyles].map((href) => ({ rel: "stylesheet", href })),
+    links: [reportStyles, archiveStyles, ...verbindungenStyles].map((href) => ({ rel: "stylesheet", href })),
   }),
   // feld: In dieses Feld der Firmendaten geht der Fokus beim Laden, etwa vom Hinweis „In den Firmendaten fehlen …“
-  validateSearch: (search: Record<string, unknown>): { bereich?: SettingsArea; feld?: CompanyField } & VerbindungenSuche => ({
+  validateSearch: (search: Record<string, unknown>): { bereich?: SettingsArea; feld?: CompanyField; stichtag?: string } & VerbindungenSuche => ({
     ...(search.bereich === "zugaenge" || SETTINGS_AREAS.some((a) => a.id === search.bereich) ? { bereich: search.bereich as SettingsArea } : {}),
     ...(typeof search.feld === "string" && Object.hasOwn(COMPANY_FIELD_LABEL, search.feld) ? { feld: search.feld as CompanyField } : {}),
+    // Stichtag der Übernahme offener Posten im Umzug (letzter Tag der alten Buchhaltung)
+    ...(search.bereich === "import" && typeof search.stichtag === "string" && /^\d{4}-\d{2}-\d{2}$/.test(search.stichtag) ? { stichtag: search.stichtag } : {}),
     // Rückleitung der Bank in die Verbindungen (#2168)
     ...(search.abruf === "ok" || search.abruf === "fehler" ? { abruf: search.abruf } : {}),
     ...(typeof search.meldung === "string" ? { meldung: search.meldung.slice(0, 500) } : {}),
@@ -255,6 +250,7 @@ function SettingsPage() {
     footerPreview,
     ablage,
     neueInstanz,
+    migration,
   } = Route.useLoaderData();
   const search = Route.useSearch();
   const bereich = search.bereich ?? "firma";
@@ -359,6 +355,7 @@ function SettingsPage() {
               <ExchangeRatesCard data={rates} />
             </>
           )}
+          {bereich === "import" && <ImportBereich migration={migration} stichtag={search.stichtag} />}
           {bereich === "export" && (
             <>
               <SettingsImportCard neueInstanz={neueInstanz} />

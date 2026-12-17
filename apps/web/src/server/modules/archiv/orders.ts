@@ -149,18 +149,18 @@ export async function orderDocumentDetail(id: string) {
     .orderBy(schema.legacyOrderPdfAttempts.createdAt);
   const { raw, ...fields } = document;
   const text = (value: unknown) => (typeof value === "string" || typeof value === "number" ? String(value) : "");
-  // sevDesk liefert positions, FastBill ITEMS
-  const items = Array.isArray(raw.positions) ? raw.positions : Array.isArray(raw.ITEMS) ? raw.ITEMS : null;
-  const positions = items
+  // sevDesk liefert positions, FastBill ITEMS und Papierkram line_items.
+  const items = fields.source === "papierkram" ? raw.line_items : [raw.positions, raw.ITEMS].find(Array.isArray);
+  const positions = Array.isArray(items)
     ? items
         .filter((p): p is Record<string, unknown> => Boolean(p) && typeof p === "object")
         .map((p, index) => ({
           id: text(p.id ?? p.ESTIMATE_ITEM_ID) || String(index),
           name: text(p.name ?? p.DESCRIPTION),
           quantity: text(p.quantity ?? p.QUANTITY),
-          price: text(p.price ?? p.UNIT_PRICE),
-          taxRate: text(p.taxRate ?? p.VAT_PERCENT),
-          text: text(p.text),
+          price: text(fields.source === "papierkram" && raw.gross === true ? p.price_gross : (p.price ?? p.UNIT_PRICE)),
+          taxRate: text(fields.source === "papierkram" ? p.vat_rate : (p.taxRate ?? p.VAT_PERCENT)),
+          text: text(fields.source === "papierkram" ? p.description : p.text),
         }))
     : [];
   return {

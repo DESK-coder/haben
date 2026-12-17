@@ -31,7 +31,7 @@ Leistungen ins Drittland gehen auf 8338 bzw. 4338, steuerfreie Umsätze nach § 
 
 ## Stornorechnung und Rechnungskorrektur
 
-Eine Stornorechnung ist eine neue Rechnung mit allen Positionen der ursprünglichen, negativ, und wird sofort festgeschrieben. Eine Rechnungskorrektur entsteht als Entwurf mit negativen Positionen, die angepasst werden; sie muss den Betrag mindern. Beide bekommen eine eigene Nummer, verweisen auf die ursprüngliche Rechnung (eine aus dem Umzug übernommene Gutschrift an einen Kunden auch ohne, siehe [unten](#eröffnungsbuchungen-für-offene-posten-aus-lexoffice), ebenso eine aus dem Fremdsystem zu einer Rechnung vor dem Start, mit der Steuerbehandlung aus ihrer E-Rechnung), übernehmen deren Umsatzsteuer-Behandlung und werden wie oben gebucht, mit gedrehten Seiten:
+Eine Stornorechnung ist eine neue Rechnung mit allen Positionen der ursprünglichen, negativ, und wird sofort festgeschrieben. Eine Rechnungskorrektur entsteht als Entwurf mit negativen Positionen, die angepasst werden (eine aus dem Fremdsystem gleich festgeschrieben); sie muss den Betrag mindern. Beide bekommen eine eigene Nummer, verweisen auf die ursprüngliche Rechnung (eine aus dem Umzug übernommene Gutschrift an einen Kunden auch ohne, siehe [unten](#eröffnungsbuchungen-für-offene-posten-aus-lexoffice), ebenso eine aus dem Fremdsystem zu einer Rechnung vor dem Start, mit der Steuerbehandlung aus ihrer E-Rechnung), übernehmen deren Umsatzsteuer-Behandlung und werden wie oben gebucht, mit gedrehten Seiten:
 
 | Konto SKR03 | Konto SKR04 | Soll | Haben |
 | --- | --- | --- | --- |

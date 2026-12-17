@@ -16,7 +16,7 @@ vi.mock("./extraction.ts", async (importOriginal) => {
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 7, 8, 9]);
 
 describe.skipIf(!testDatabaseUrl)("Belegzeilen werden Positionen (Postgres, #1975)", () => {
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let positionen: typeof import("./positionen.ts");
   let extraction: typeof import("./extraction.ts");
   let sql: postgres.Sql;
@@ -25,7 +25,7 @@ describe.skipIf(!testDatabaseUrl)("Belegzeilen werden Positionen (Postgres, #197
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
     positionen = await import("./positionen.ts");
     extraction = await import("./extraction.ts");
   }, 30_000);

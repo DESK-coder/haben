@@ -31,7 +31,7 @@ vi.mock("./extraction.ts", async (importOriginal) => {
 const NOVEMBER = { currency: "USD", month: "2026-11", rate: "1.25" };
 
 describe.skipIf(!testDatabaseUrl)("Belege: wartend auf den Umrechnungskurs (Postgres)", () => {
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let stammdaten: typeof import("../stammdaten/index.ts");
   let vat: typeof import("../umsatzsteuer/vat-figures.ts");
   let offen: typeof import("../vollstaendigkeit/offen.ts");
@@ -43,7 +43,7 @@ describe.skipIf(!testDatabaseUrl)("Belege: wartend auf den Umrechnungskurs (Post
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
     stammdaten = await import("../stammdaten/index.ts");
     vat = await import("../umsatzsteuer/vat-figures.ts");
     offen = await import("../vollstaendigkeit/offen.ts");

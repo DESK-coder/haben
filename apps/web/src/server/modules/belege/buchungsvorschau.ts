@@ -3,14 +3,14 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { userMessage } from "../../errors.ts";
 import { kassenbestandProblem } from "../bank/index.ts";
-import { accountName, datumGesperrt, openBooks } from "../buchhaltung/index.ts";
+import { datevKostenstellenProblem, accountName, datumGesperrt, openBooks } from "../buchhaltung/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { ABRECHNUNG_NUR_EURO, abrechnungAmounts, betraegeDerEingabe, positionenDerAbrechnung, positionenDerEingabe } from "./beleg-eingabe.ts";
 import { euroAmounts } from "./belegbetraege.ts";
-import { belegbuchungPlanen, belegBuchungstagIn, kostenstellenProblem, leistungNochNichtAusgefuehrt, totalsOf, wirksameVorsteuer } from "./belegbuchung.ts";
+import { belegbuchungPlanen, belegBuchungstagIn, leistungNochNichtAusgefuehrt, totalsOf, wirksameVorsteuer } from "./belegbuchung.ts";
 import { zahlungGetrennt } from "./belegzahlung.ts";
 import { pruefeBuchungsreife } from "./buchungsreife.ts";
-import { documentInputSchema, type DocumentInput } from "./documents.ts";
+import { documentInputSchema, type DocumentInput } from "./beleg-schema.ts";
 import { resolveRate } from "./kurs.ts";
 import { belegKategorie } from "./positionen.ts";
 import { VORLAGE_BUCHEN_TEXT, vorlagegrundlageInTx } from "./vorlagegrundlage.ts";
@@ -100,9 +100,7 @@ export async function buchungsvorschau(id: string, input: DocumentInput): Promis
         await pruefeBuchungsreife(tx, doc, satzzeilen, positionen, firma, wirksameVorsteuer(firma, doc, satzzeilen, positionen).wirksameBetraege, tag);
         const buchungstag = tag!;
         const { lines, wieBank } = await belegbuchungPlanen(tx, doc, amounts, positionen, firma, buchungstag, { sperren: false });
-        const problem =
-          (await datumGesperrt(tx, firma, buchungstag)) ??
-          kostenstellenProblem(firma, { date: buchungstag, description: "", sourceType: "document", sourceId: id, lines });
+        const problem = (await datumGesperrt(tx, firma, buchungstag)) ?? datevKostenstellenProblem(firma, { date: buchungstag, description: "", lines });
         if (problem) return { problem };
         const buchungen: VorschauBuchung[] = [{ datum: buchungstag, art: "beleg", zeilen: vorschauZeilen(firma, buchungstag, "document", lines) }];
         // Bar oder privat bezahlt und früher gebucht: die Zahlung als eigene Buchung zum Belegdatum (#2147)

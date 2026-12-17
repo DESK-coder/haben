@@ -21,7 +21,7 @@ function dkbCsv(rows: string[][]) {
 type Fall = { kontenrahmen: "SKR03" | "SKR04"; versteuerung: "ist" | "soll" };
 
 describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche: Buchung und Steuer (Postgres)", () => {
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let vat: typeof import("../umsatzsteuer/vat-figures.ts");
   let reports: typeof import("../auswertungen/reports.ts");
   let abgleich: typeof import("../auswertungen/abgleich.ts");
@@ -33,7 +33,7 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche: Buchung und Steuer
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
     vat = await import("../umsatzsteuer/vat-figures.ts");
     reports = await import("../auswertungen/reports.ts");
     abgleich = await import("../auswertungen/abgleich.ts");

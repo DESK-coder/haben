@@ -1,64 +1,22 @@
 import { gueltigesZahlungsziel } from "../lib/invoice.ts";
 import { DauerbelegKostenstellen } from "./DauerbelegKostenstellen.tsx";
 import type { KostenstellenWahlwert } from "./KostenstelleWahl.tsx";
-import {
-  amountError,
-  type Allocation,
-  dauerbelegSummen,
-  KLEINBETRAG_GRENZE,
-  KLEINBETRAG_HINWEIS,
-  parseEuro,
-  type Recurrence,
-  type Rechtsform,
-} from "@haben/core";
+import { amountError, dauerbelegSummen, KLEINBETRAG_GRENZE, KLEINBETRAG_HINWEIS, parseEuro, type Rechtsform } from "@haben/core";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { savedAsChoice, type ContactChoice } from "./ContactCombobox.tsx";
 import { DauerbelegVorschau } from "./DauerbelegVorschau.tsx";
 import { NewContactDialog } from "./NewContactDialog.tsx";
 import { bruttoLesbar, kleinbetraegeAus, type Betragszeile } from "../lib/betragszeile.ts";
-import { dauerbelegPlatzhalter, flaechenBetraege, formularBetraege, naechsteTermine, satzSchonDarueber } from "../lib/dauerbeleg.ts";
+import { type DauerbelegValues, dauerbelegPlatzhalter, flaechenBetraege, formularBetraege, naechsteTermine, satzSchonDarueber } from "../lib/dauerbeleg.ts";
 import { flaecheZeileFehler } from "../lib/flaeche.ts";
 import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { DAUERBELEG_ABSCHNITT_ID, DAUERBELEG_FELDER, DauerbelegAbschnitte } from "./DauerbelegAbschnitte.tsx";
 import type { SteuerNachweis } from "./DauerbelegDokument.tsx";
 import { DauerbelegPositionen } from "./DauerbelegPositionen.tsx";
-import { DauerbelegDaten, type DauerbelegState, DauerbelegTermine, type Rate } from "./DauerbelegTeile.tsx";
+import { DauerbelegDaten, type DauerbelegState, DauerbelegTermine } from "./DauerbelegTeile.tsx";
 import { betragAus, useBetraege } from "./use-dauerbeleg-betraege.ts";
 import { type Aktion, useAbschnitte } from "./use-abschnitte.ts";
-
-export interface DauerbelegValues {
-  name: string;
-  supplierName: string;
-  supplierUstId: string;
-  supplierContactId: string | null;
-  reference: string;
-  payment: "bank" | "privat" | "kasse";
-  /** Positionen der Vorlage (#1975): Kategorie, Beschreibung, Schlüssel und an einer Entnahme der Verweis auf ihre Zeile */
-  amounts: {
-    taxRate: Rate;
-    net: number;
-    tax: number;
-    category: string;
-    description?: string;
-    kost1Id?: string | null;
-    kost2Id?: string | null;
-    key?: string;
-    parentKey?: string | null;
-    /** Nur an einer Entnahme: die Fläche, aus der ihr Betrag entsteht (#2812) */
-    allocation?: Allocation | null;
-  }[];
-  taxShown: boolean;
-  /** Kleinbetragsrechnung: Endbetrag mit Steuersatz bis 250 € je Termin (§ 33 UStDV, #1101) */
-  kleinbetrag: boolean;
-  note: string;
-  recurrence: Recurrence;
-  nextDate: string;
-  /** Vertragsbeginn (gilt ab), optional; steuert den Lauf nicht (#3274) */
-  startDate: string | null;
-  endDate: string | null;
-  dueDays: number;
-}
 
 /** ID des Formulars: Speichern steht im Seitenkopf und in der Leiste am Handy (`form`) */
 export const DAUERBELEG_FORM_ID = "dauerbeleg-form";
@@ -74,7 +32,7 @@ const LIEFERANT_MAX = 200;
 export function DauerbelegForm({
   initial,
   stammdaten: { suppliers, categories, kostenstellen, kleinunternehmer, rechtsform },
-  vorlage: { isNew, withoutFile = false, vertrag = null, laeuft = true, anchorDay },
+  vorlage: { isNew, withoutFile = false, vertrag = null, datei = null, laeuft = true, anchorDay },
   busy,
   run,
   erfolg,
@@ -96,6 +54,8 @@ export function DauerbelegForm({
     withoutFile?: boolean;
     /** Die hinterlegte Datei einer gespeicherten Vorlage, am Feld verlinkt */
     vertrag?: { href: string; name: string; groesse: string } | null;
+    /** Die Datei eines Belegs (#3298): Sie steht fest und wird nicht hochgeladen; die Vorlage hängt danach an derselben Datei */
+    datei?: { href: string; name: string; groesse: string } | null;
     /**
      * Ob die Vorlage aktiv ist. Pausiert oder beendet entsteht am nächsten Termin kein Beleg, Fortsetzen macht beim ersten
      * Termin ab heute weiter: Die Karte „Nächster Beleg“ fehlt dann, statt einen Termin zu nennen, an dem nichts entsteht
@@ -137,7 +97,7 @@ export function DauerbelegForm({
   // Eine Fläche an der Entnahme teilt ihren Betrag (#2812): die Entnahme folgt dem Satz, die Position behält den Rest
   const sums = dauerbelegSummen(flaechenBetraege(parsed, amounts).betraege);
   const ungueltig = parsed.some((a, i) => amounts[i]!.flaeche === undefined && !a.valid);
-  const fehler = dauerbelegErrors(v, amounts, nachweis, ungueltig, sums.gross, isNew && !hasFile);
+  const fehler = dauerbelegErrors(v, amounts, nachweis, ungueltig, sums.gross, isNew && !hasFile && !datei);
   const { form, error, check } = useSubmitCheck(fehler);
   const abschnitte = useAbschnitte({ ids: DAUERBELEG_ABSCHNITT_ID, felder: DAUERBELEG_FELDER, formId: DAUERBELEG_FORM_ID, busy, runAction: run });
   // Nach einem Fehler beim Speichern steht der Fokus wieder im gesperrten Feld
@@ -170,7 +130,7 @@ export function DauerbelegForm({
             pickSupplier={pickSupplier}
             onCreateSupplier={setNewSupplierName}
             platzhalter={platzhalter}
-            dokument={{ isNew, withoutFile, fileRef, setHasFile, nachweis, chooseNachweis, kleinunternehmer, aktuell: vertrag }}
+            dokument={{ isNew, withoutFile, datei, fileRef, setHasFile, nachweis, chooseNachweis, kleinunternehmer, aktuell: vertrag }}
           />
           <DauerbelegTermine
             v={v}

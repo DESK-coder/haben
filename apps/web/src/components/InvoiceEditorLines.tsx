@@ -6,6 +6,7 @@ import { useWidthStep } from "../lib/use-width-step.ts";
 import { CatalogCombobox } from "./ArticleCombobox.tsx";
 import { AddAlternative, appendLine, AddLine, positionNumbers } from "./QuoteLines.tsx";
 import { ABSCHNITT_ID } from "./invoice-editor-abschnitte.ts";
+import { InvoiceEditorKostenstellen } from "./InvoiceEditorKostenstellen.tsx";
 import { InvoiceCorrectionBalance } from "./InvoiceCorrectionBalance.tsx";
 import { Segmented } from "./Segmented.tsx";
 import { EditorLineRow } from "./InvoiceEditorLineRow.tsx";
@@ -100,6 +101,7 @@ export function InvoiceEditorLines({ editor }: { editor: InvoiceEditorModel }) {
         )}
         <Belegpositionsgrenze anzahl={lines.length} />
         <PositionenAktionen editor={editor} rabatt={!rabattOffen} onRabatt={() => rabattZeile.onOffen(true)} />
+        <InvoiceEditorKostenstellen editor={editor} />
         <GroupedNumberingField lines={lines} checked={groupedNumbering} onChange={setGroupedNumbering} />
         <Summen
           geld={(cents) => formatCurrency(cents, currencyCode)}

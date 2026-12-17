@@ -43,6 +43,26 @@ describe("Differenz zweier Anzahlungspläne", () => {
     ]);
   });
 
+  it("erhält getrennte Erlösanteile je Kostenstelle bei einer datierten Differenz (#2521)", () => {
+    const date = "2026-12-01";
+    const alt = [{ date, lines: [side("1400", 10_000, true, null), { ...side("8400", 10_000, false, null), kost1: "A" }] }];
+    const neu = [
+      {
+        date,
+        lines: [side("1400", 10_000, true, null), { ...side("8400", 6_000, false, null), kost1: "A" }, { ...side("8400", 4_000, false, null), kost2: "NORD" }],
+      },
+    ];
+    expect(advanceBalanceDifference(alt, neu)).toEqual([
+      {
+        date,
+        lines: [
+          { ...side("8400", 4_000, false, null), kost2: "NORD" },
+          { ...side("8400", 4_000, true, null), kost1: "A" },
+        ],
+      },
+    ]);
+  });
+
   it("fasst je Datum und Konto zusammen und lässt vollständig aufgehobene Zeilen weg", () => {
     const after: AdvanceBalanceChange[] = [
       { date: "2026-12-01", lines: [...lines, side("1710", 500, false, null), side("1400", 595, true, null)] },

@@ -1,4 +1,4 @@
-import { sevObjectKeyOfVoucher } from "@haben/import";
+import { readPapierkramExpensePositions, sevObjectKeyOfVoucher } from "@haben/import";
 import { eq, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import type { LegacyFileState, LegacySource } from "../../db/schema.ts";
@@ -122,6 +122,8 @@ export async function legacyVoucherDetail(id: string) {
       rawQuelle: sql<string | null>`${schema.lexofficeVouchers.raw}->>'quelle'`,
       rawDocumentPresent: sql<boolean | null>`(${schema.lexofficeVouchers.raw}->>'documentPresent')::boolean`,
       positionAccounts: sevdeskPositionAccounts("lexoffice_vouchers"),
+      papierkramLines: sql<unknown>`case when ${schema.lexofficeVouchers.source} = 'papierkram' and ${schema.lexofficeVouchers.raw}->>'type' = 'expense_voucher'
+        then ${schema.lexofficeVouchers.raw}->'line_items' else null end`,
     })
     .from(schema.lexofficeVouchers)
     .where(eq(schema.lexofficeVouchers.id, id));
@@ -144,7 +146,7 @@ export async function legacyVoucherDetail(id: string) {
   // Tags aus sevDesk, nur zum Lesen (#2377)
   const tagKey = voucher.source === "sevdesk" ? sevObjectKeyOfVoucher(voucher.lexofficeId) : null;
   const tags = tagKey ? await legacyTagsOf(tagKey.slice(0, tagKey.indexOf("/")), tagKey.slice(tagKey.indexOf("/") + 1)) : [];
-  const { positionAccounts, rawQuelle, ...shown } = voucher;
+  const { positionAccounts, rawQuelle, papierkramLines, ...shown } = voucher;
   const fileState = await legacyVoucherFileState(shown, files.length, rawQuelle);
   const categories = positionAccounts ? sevdeskCategories(voucher.categories, positionAccounts, await loadSevdeskAccountCategories()) : voucher.categories;
   return {
@@ -167,6 +169,9 @@ export async function legacyVoucherDetail(id: string) {
     })),
     dunnings,
     fileState,
+    papierkramPositions: readPapierkramExpensePositions(papierkramLines).filter(
+      (p) => Boolean(p.name?.trim()) || Boolean(p.category?.trim()) || p.gross !== null || p.rate !== null,
+    ),
   };
 }
 

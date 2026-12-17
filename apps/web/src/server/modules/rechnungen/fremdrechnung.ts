@@ -22,7 +22,8 @@ import { versteuerungIssues } from "./versteuerung-pruefung.ts";
 import { invoicePostingMode, invoiceVatDate } from "./invoice-tax.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { kleinunternehmerAmLeistungstag } from "./kleinunternehmer-leistung.ts";
-import { TREATMENTS_OF_CATEGORY, proposedTreatment } from "./fremdrechnung-steuerkategorie.ts";
+import { TREATMENTS_OF_CATEGORY } from "./fremdrechnung-kategorien.ts";
+import { proposedTreatment } from "./fremdrechnung-steuerkategorie.ts";
 import { pruefeUmsatzgrenze, type UmsatzStand } from "./umsatzgrenze.ts";
 import { rebuildInvoiceLines } from "./positionen-nachbilden.ts";
 import { assertForeignNumberingCurrent, raiseCounterForForeignNumber } from "./fremdnummer-kreis.ts";
@@ -270,6 +271,8 @@ export interface ForeignInvoiceProposal extends FremdReferenzen {
    * beim Einlesen gegen die Übernahme spricht (`problem`)
    */
   cancels: MinderungVorschlag["cancels"];
+  /** Korrektur einer übernommenen Rechnung (#3108): die Rechnung, die die Datei teilweise mindert, ihr Stand vorher und danach */
+  korrigiert: MinderungVorschlag["korrigiert"];
   /** Storno oder Korrektur zu einer Rechnung vor dem Start in Haben (#2911), wenn es kein übernommenes Original gibt */
   vorStart: MinderungVorschlag["vorStart"];
 }
@@ -314,6 +317,7 @@ async function proposalOfFile(read: ForeignRead, startInHaben?: StartInHaben): P
     buyerName: null,
     warnings: [],
     cancels: null,
+    korrigiert: null,
     vorStart: null,
     ...KEINE_REFERENZEN,
   };
@@ -352,6 +356,7 @@ async function proposalOfFile(read: ForeignRead, startInHaben?: StartInHaben): P
     buyerName,
     warnings,
     cancels: minderung.cancels,
+    korrigiert: minderung.korrigiert,
     vorStart: minderung.vorStart,
     ...referenzenDerDatei(invoice),
   };

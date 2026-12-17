@@ -8,8 +8,9 @@ import {
 } from "@haben/core";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
-import { openBooks, post } from "../buchhaltung/index.ts";
+import { datevKostenstellenProblem, openBooks, post } from "../buchhaltung/index.ts";
 import { loadAdvanceVatPlan, ausAltenBuechern, refundOnly } from "./advance-vat-plan.ts";
+import { InvoiceError } from "./invoice-error.ts";
 import { invoiceTaxReader } from "./invoice-tax.ts";
 
 type Invoice = typeof schema.invoices.$inferSelect;
@@ -136,6 +137,8 @@ export async function withAdvanceVatChange<T>(tx: Tx, invoiceId: string | null, 
     const balanceDescription =
       kind === "rechnung" && variant === null && advanceType === null ? `Erlösabgrenzung Rechnung ${number}` : `Bilanzierung Anzahlung ${number}`;
     for (const { date, lines } of balanceChanges) {
+      const problem = datevKostenstellenProblem(books, { date, lines, description: balanceDescription });
+      if (problem) throw new InvoiceError(problem);
       await post(tx, books, {
         date,
         description: balanceDescription,

@@ -25,6 +25,12 @@ import { Status, Tag } from "./Status.tsx";
 
 const kurz = (datum: string) => formatDate(datum).slice(0, 6);
 
+/** „12 Tage später“, „3 Tage früher“ */
+export function zahlungsverhaltenText(tage: number): string {
+  const n = Math.abs(tage);
+  return `${n} ${n === 1 ? "Tag" : "Tage"} ${tage > 0 ? "später" : "früher"}`;
+}
+
 /** „20.11.–22.11.“ je Woche, „Dezember 2026“ für einen ganzen Monat, angeschnitten „20.11.–30.11.2026“ */
 export function zeitraumText({ von, bis }: Pick<ZeitraumStand, "von" | "bis">, raster: "woche" | "monat"): string {
   const monatsende = new Date(Date.UTC(kalenderjahr(bis), Number(bis.slice(5, 7)), 0)).getUTCDate() === Number(bis.slice(8));
@@ -156,6 +162,14 @@ function PostenListe({ zeitraum, raster, rolle }: { zeitraum: ZeitraumStand; ras
                 <>
                   {" "}
                   <Tag>privat</Tag>
+                </>
+              )}
+              {p.zahlungsverhalten && (
+                <>
+                  {" "}
+                  <span className="small muted">
+                    fällig {formatDate(p.zahlungsverhalten.faellig)}, Kunde zahlt im Schnitt {zahlungsverhaltenText(p.zahlungsverhalten.tage)}
+                  </span>
                 </>
               )}
               {p.ueberfaellig && (

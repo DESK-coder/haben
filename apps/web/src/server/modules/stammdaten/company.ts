@@ -352,6 +352,12 @@ export async function setLiquiditaetLohn(actor: string, liquiditaetLohn: boolean
   await withActor(actor, (tx) => tx.update(schema.company).set({ liquiditaetLohn, updatedAt: new Date() }).where(eq(schema.company.id, 1)));
 }
 
+/** Zahlungsverhalten in der Liquiditätsvorschau (#2759): Forderungen zu dem Tag, an dem der Kunde erfahrungsgemäß zahlt */
+export async function setLiquiditaetZahlungsverhalten(actor: string, liquiditaetZahlungsverhalten: boolean): Promise<void> {
+  await loadCompany();
+  await withActor(actor, (tx) => tx.update(schema.company).set({ liquiditaetZahlungsverhalten, updatedAt: new Date() }).where(eq(schema.company.id, 1)));
+}
+
 export type Einrichtung = typeof schema.einrichtung.$inferSelect;
 
 /** Fragen zur Einrichtung und Bereiche (#266); null ohne Zeile, also vor dem ersten Speichern und bei Instanzen von vor dem Update */

@@ -279,6 +279,11 @@ export const company = pgTable(
      */
     liquiditaetLohn: boolean("liquiditaet_lohn"),
     /**
+     * Zahlungsverhalten in der Liquiditätsvorschau (#2759): Forderungen stehen an dem Tag, an dem der Kunde erfahrungsgemäß
+     * zahlt (Median der Tage über Fälligkeit), statt zur Fälligkeit; Vorgabe an
+     */
+    liquiditaetZahlungsverhalten: boolean("liquiditaet_zahlungsverhalten").notNull().default(true),
+    /**
      * KI-Auslesung (#1735): Warteschlange angehalten, und die Grenzen des Dienstes; null = keine Grenze. Haben schickt die
      * nächste Anfrage erst, wenn sie alle gesetzten Grenzen einhält.
      */

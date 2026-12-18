@@ -357,7 +357,6 @@
 1 apps/web/src/server/modules/belege/inbox.ts let ok
 1 apps/web/src/server/modules/belege/kurs.ts let amounts
 1 apps/web/src/server/modules/belege/kurs.ts let count
-1 apps/web/src/server/modules/belege/pdf-text.ts let dir
 1 apps/web/src/server/modules/belege/vorschaubild.ts let laufend
 1 apps/web/src/server/modules/betrieb/metriken.ts let probe
 1 apps/web/src/server/modules/betrieb/speicher.ts let dir

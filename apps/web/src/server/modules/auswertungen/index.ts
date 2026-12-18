@@ -45,4 +45,4 @@ export { bwaDatei, bwaExport, type BwaAuswahl, type BwaDatei } from "./bwa-expor
 export { kostenstellenBericht } from "./kostenstellen-bericht.ts";
 export { betriebeBericht } from "./betriebe-bericht.ts";
 export { sphaerenBericht } from "./sphaeren-bericht.ts";
-export { kundenBericht, type KundenBericht, type KundenZeile } from "./kunden.ts";
+export { kundenBericht, zahlungsdauern, type KundenBericht, type KundenZeile } from "./kunden.ts";

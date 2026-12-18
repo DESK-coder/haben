@@ -782,6 +782,18 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     ]);
   });
 
+  it("liest eine Datei der Version 25: Firmendaten ohne Schalter für das Zahlungsverhalten bekommen „an“ (#2759)", async () => {
+    await testinstanz();
+    await sql`update company set liquiditaet_zahlungsverhalten = false`;
+    const zip = await exportierenUndNeu();
+    const { sha256: _, ...inhalt } = einstellungen(zip);
+    expect(inhalt.company.liquiditaetZahlungsverhalten).toBe(false);
+    const { liquiditaetZahlungsverhalten: _z, ...company } = inhalt.company;
+    const alt = withChecksum({ ...inhalt, version: 25, company });
+    await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)) }), HEUTE);
+    expect(await sql`select liquiditaet_zahlungsverhalten from company`).toEqual([{ liquiditaet_zahlungsverhalten: true }]);
+  });
+
   it("liest eine Datei der Version 11: Artikel ohne englische Texte kommen ohne an (#2150)", async () => {
     await testinstanz();
     const zip = await exportierenUndNeu();

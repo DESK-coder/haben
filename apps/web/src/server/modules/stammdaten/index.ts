@@ -53,6 +53,7 @@ export {
   sellerIssues,
   setArchiveSearch,
   setLiquiditaetLohn,
+  setLiquiditaetZahlungsverhalten,
   setMindestbestand,
   setSphaeren,
   setTageskurs,

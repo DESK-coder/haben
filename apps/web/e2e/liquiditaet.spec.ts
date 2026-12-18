@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { currentDay, SESSION, UEBERSICHT_TITEL } from "./daten.ts";
 import { axeVerstoesse } from "./einrichtung.ts";
 import { HANDY } from "./kopfzeile.ts";
@@ -228,5 +228,47 @@ test.describe("Lohn in der Vorschau", () => {
     await gehe(page, "/auswertungen/liquiditaet?horizont=12m");
     await automatisch(page);
     await expect(page.locator(".liq-posten a[href^='/lohn']")).toHaveCount(0);
+  });
+});
+
+/*
+ * Zahlungsverhalten einrechnen (#2759): Der Schalter unten auf der Seite ist ab Werk an, der Inhaber kann ihn ändern und
+ * die Wahl bleibt nach dem Neuladen erhalten. Die Berechnung selbst prüfen die Postgres-Tests der Vorschau.
+ */
+test.describe("Zahlungsverhalten einrechnen", () => {
+  test.describe.configure({ mode: "serial" });
+  const karte = (page: Page) => page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Zahlungsverhalten einrechnen", exact: true }) });
+  const einschalten = async (page: Page) => {
+    const k = karte(page);
+    const wahl = k.getByLabel("Zahlungsverhalten einrechnen");
+    if (await wahl.isChecked()) return;
+    await wahl.check();
+    await k.getByRole("button", { name: "Speichern" }).click();
+    await expect(k.getByRole("status")).toHaveText("Gespeichert. Die Vorschau rechnet mit dem Zahlungsverhalten.");
+  };
+  test.afterAll(async ({ browser }) => {
+    const page = await browser.newPage({ storageState: SESSION });
+    await gehe(page, "/auswertungen/liquiditaet");
+    await einschalten(page);
+    await page.close();
+  });
+
+  test("ist ab Werk an, lässt sich aus- und wieder einschalten und bleibt nach dem Neuladen erhalten", async ({ page }) => {
+    await gehe(page, "/auswertungen/liquiditaet?horizont=12m");
+    const k = karte(page);
+    const wahl = k.getByLabel("Zahlungsverhalten einrechnen");
+    await expect(wahl).toBeChecked();
+    await wahl.uncheck();
+    await k.getByRole("button", { name: "Speichern" }).click();
+    await expect(k.getByRole("status")).toHaveText("Gespeichert. Die Vorschau rechnet zur Fälligkeit.");
+    await gehe(page, "/auswertungen/liquiditaet?horizont=12m");
+    await expect(karte(page).getByLabel("Zahlungsverhalten einrechnen")).not.toBeChecked();
+
+    const k2 = karte(page);
+    await k2.getByLabel("Zahlungsverhalten einrechnen").check();
+    await k2.getByRole("button", { name: "Speichern" }).click();
+    await expect(k2.getByRole("status")).toHaveText("Gespeichert. Die Vorschau rechnet mit dem Zahlungsverhalten.");
+    await gehe(page, "/auswertungen/liquiditaet?horizont=12m");
+    await expect(karte(page).getByLabel("Zahlungsverhalten einrechnen")).toBeChecked();
   });
 });

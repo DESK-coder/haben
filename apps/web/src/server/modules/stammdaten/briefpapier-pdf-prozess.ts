@@ -11,15 +11,29 @@ const workerQuelle = fileURLToPath(new URL("./briefpapier-pdf-worker.ts", import
 const warteschlange: { aktuell: Promise<void> } = { aktuell: Promise.resolve() };
 const wartende = { anzahl: 0 };
 
-async function speicher(pid: number | undefined): Promise<number | null> {
-  if (pid === undefined) return null;
+async function speicher(pid: number | undefined): Promise<number | "beendet" | null> {
+  if (pid === undefined) return "beendet";
   try {
     const status = await readFile(`/proc/${pid}/status`, "utf8");
+    // Ein beendeter Worker (Zombie) hat keine VmRSS-Zeile mehr: nicht abbrechen, sondern IPC-Antwort/close abwarten
+    if (/^State:\s+[XZ]/m.test(status)) return "beendet";
     const kib = /^VmRSS:\s+(\d+) kB$/m.exec(status)?.[1];
     return kib ? Number(kib) * 1024 : null;
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return "beendet";
     return new Promise((resolve) => {
-      execFile("ps", ["-o", "rss=", "-p", String(pid)], (error, stdout) => resolve(error || !/^\s*\d+\s*$/.test(stdout) ? null : Number(stdout) * 1024));
+      execFile("ps", ["-o", "rss=", "-p", String(pid)], (psError, stdout) => {
+        if (psError || !/^\s*\d+\s*$/.test(stdout)) {
+          try {
+            process.kill(pid, 0);
+            resolve(null);
+          } catch {
+            resolve("beendet");
+          }
+          return;
+        }
+        resolve(Number(stdout) * 1024);
+      });
     });
   }
 }
@@ -55,7 +69,7 @@ function starte(auftrag: Auftrag): Promise<Antwort> {
     const timeout = setTimeout(() => finish({ fehler: "Die PDF-Verarbeitung überschritt ihr Zeitlimit." }, true), BRIEFPAPIER_PDF_TIMEOUT_MS);
     const memory = setInterval(() => {
       void speicher(child.pid).then((bytesUsed) => {
-        if (zustand.settled) return;
+        if (zustand.settled || bytesUsed === "beendet") return;
         if (bytesUsed === null) {
           finish({ fehler: "Der Speicherverbrauch der PDF-Verarbeitung ließ sich nicht begrenzen." }, true);
         } else if (bytesUsed >= BRIEFPAPIER_PDF_MAX_MEMORY_BYTES) {

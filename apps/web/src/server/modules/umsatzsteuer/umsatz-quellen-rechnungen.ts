@@ -1,4 +1,4 @@
-import { recordedTaxShares } from "@haben/core";
+import { recordedTaxShares, kalenderjahr } from "@haben/core";
 import { and, eq, gte, isNull, lt, ne, or } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { igMinderungVorLieferung, invoiceTotalsById, mixNachVerrechnungen } from "../rechnungen/index.ts";
@@ -12,7 +12,7 @@ import type { RevenueSource } from "./vat-figures.ts";
  */
 export async function rechnungsQuellen(q: Db | Tx, context: VatFiguresContext, start: string, end: string, advanceIds: Set<string>): Promise<RevenueSource[]> {
   const revenue: RevenueSource[] = [];
-  const startYear = Number(start.slice(0, 4));
+  const startYear = kalenderjahr(start);
   const startMonth = Number(start.slice(5, 7));
   const bauleistungStart = startMonth === 1 ? `${startYear - 1}-12-01` : `${startYear}-${String(startMonth - 1).padStart(2, "0")}-01`;
   const issued = await q

@@ -84,6 +84,13 @@ describe("Belegseite einer Vorlagegrundlage (#3298)", () => {
     expect(abschlagKlammer({ gross: 0 }, [])).toBeNull();
   });
 
+  it("setzt die Klammer für zwölf gespeicherte Positionen ohne Beschreibung (#3386)", () => {
+    // So kommen die Zeilen aus document_splits: Beschreibung leer, Netto und Satz je Rate; 12 × 119,00 € = 1.428,00 €
+    const gespeichert = Array.from({ length: 12 }, () => ({ beschreibung: "", satz: 1900, netto: 10000 }));
+    expect(abschlagKlammer({ gross: 142800 }, gespeichert)).toMatch(/^\(12 × 119,00\s€\)$/);
+    expect(abschlagKlammer({ gross: 11900 }, gespeichert.slice(0, 1))).toBeNull();
+  });
+
   it("zeigt beim Abgelegten den Abschlag-Kasten nicht, denn abgelegt wird jedes offene Original", () => {
     const doc = { gross: 145200, serviceFrom: "2026-01-01", serviceTo: "2026-12-31" } as Parameters<typeof AbschlagLautSchreiben>[0]["doc"];
     const zeilen = [{ beschreibung: "12 × 121,00 €", satz: 1900, netto: 12100 }];

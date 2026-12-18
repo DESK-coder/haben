@@ -33,7 +33,6 @@ export {
   ABLEGEN_GRUND,
   VORLAGE_BUCHEN_TEXT,
   VORLAGE_HINWEIS,
-  abschlagZeilenAus,
   detailVorlage,
   inVorlageLautKi,
   inVorlageSql,
@@ -42,7 +41,6 @@ export {
   vorlagenZumBeleg,
   vorlagenZumSha,
   zustandVon,
-  type AbschlagZeile,
 } from "./vorlagegrundlage.ts";
 export { type Lieferant, supplierCategory, supplierPayment } from "./vorschlaege.ts";
 export {
@@ -74,7 +72,6 @@ export { ABRECHNUNG_VERSCHIEDENE_ANTEILE, abrechnungPrivatteil } from "./abrechn
 export { lautBelegGelesen } from "./laut-beleg.ts";
 export { belegZeilen, wirksameVorsteuer } from "./belegbuchung.ts";
 export { supplierDocuments } from "./lieferant-belege.ts";
-export { pdfPageTexts } from "./pdf-seitentext.ts";
 export { documentReferenceSchema, type DocumentReference } from "./external-reference.ts";
 export { documentNavigation, type DocumentNavigation } from "./navigation.ts";
 export { fetchInbox, runDueInboxFetch } from "./inbox.ts";
@@ -122,6 +119,5 @@ export {
   DAUERBELEG_ACTOR,
   runDueDauerbelege,
 } from "./dauerbelege-lauf.ts";
-export { runDueTextebene } from "./textebene.ts";
 export { belegSeitenAngaben, belegSeitenbild, belegSeitentext, belegSuche, type Seitentext, schliesseBelegseiten, vorschaubild } from "./belegseiten.ts";
 export { belegFundstellen } from "./fundstellen.ts";

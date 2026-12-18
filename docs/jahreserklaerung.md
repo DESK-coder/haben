@@ -99,7 +99,7 @@ Grundlage ist dieselbe Rechnung wie unter [Auswertungen](auswertungen.md): Zuflu
 | Geschenke an Geschäftspartner (bis 50 €) | Geschenke (beschränkt abziehbar, Spalte „abziehbar“) |
 | Geschenke an Geschäftspartner (über 50 €, nicht abziehbar) | Geschenke, Spalte „nicht abziehbar“ (Kz 164), brutto mit der Umsatzsteuer; mindert den Gewinn nicht |
 | Bewirtung von Geschäftspartnern | Bewirtungsaufwendungen: 70 % „abziehbar“, 30 % „nicht abziehbar“. Die Vorsteuer bleibt voll abziehbar. |
-| Wareneinkauf (Handelsware) | Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten |
+| Wareneinkauf (Handelsware), Bezugsnebenkosten | Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten |
 | Fremdleistungen | Bezogene Fremdleistungen |
 | Lohn, Lohnsteuer und SV-Beiträge aus dem Bankabgleich ([Lohn](lohn.md#buchung)) | Ausgaben für eigenes Personal (Gehälter, Löhne und Versicherungsbeiträge). Lohnzahlungen zwischen 22. Dezember und 10. Januar zeigt die Vorprüfung als Hinweis (§ 11 Abs. 2 Satz 2 EStG) |
 | Kontoführung und Gebühren, Sonstiger Aufwand, Sonstiger Betriebsbedarf, Entsorgung | Übrige Betriebsausgaben |

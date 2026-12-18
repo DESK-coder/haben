@@ -1,7 +1,8 @@
 import {
   advanceUsesPayments,
-  gewinnermittlungImJahr,
+  gewinnermittlungAmTag,
   isEinzelunternehmen,
+  kalenderjahr,
   meldetagIgLieferung,
   STEUERFREI_NACH_LEISTUNG,
   type Rechtsform,
@@ -185,7 +186,7 @@ export function invoiceTaxReader(q: Db | Tx = db) {
   }
   async function taxYear(invoice: Reference): Promise<number> {
     const first = await original(invoice);
-    return Number(((await performanceDate(first)) ?? first.issueDate).slice(0, 4));
+    return kalenderjahr((await performanceDate(first)) ?? first.issueDate);
   }
   function modeForYear(year: number): Promise<Versteuerung> {
     let mode = modes.get(year);
@@ -269,13 +270,18 @@ export const managedAdvance = (invoice: Reference, q: Db | Tx = db) => invoiceTa
 /** Verfahren einer Rechnung für advancePaymentDateProblem: Versteuerung ihres Steuerjahres und Rechtsform der Firma. */
 export async function paymentProcedure(invoice: Reference, q: Db | Tx = db): Promise<{ versteuerung: Versteuerung; kapitalgesellschaft: boolean }> {
   const [company] = await q
-    .select({ rechtsform: schema.company.rechtsform, bilanzAbJahr: schema.company.bilanzAbJahr, bilanzEinstieg: schema.company.bilanzEinstieg })
+    .select({
+      rechtsform: schema.company.rechtsform,
+      bilanzAbJahr: schema.company.bilanzAbJahr,
+      bilanzEinstieg: schema.company.bilanzEinstieg,
+      wirtschaftsjahrBeginn: schema.company.wirtschaftsjahrBeginn,
+    })
     .from(schema.company)
     .where(eq(schema.company.id, 1));
   const reader = invoiceTaxReader(q);
   const original = await reader.original(invoice);
   return {
     versteuerung: await reader.companyMode(invoice),
-    kapitalgesellschaft: gewinnermittlungImJahr(company!, Number(original.issueDate.slice(0, 4))) === "bilanz",
+    kapitalgesellschaft: gewinnermittlungAmTag(company!, original.issueDate) === "bilanz",
   };
 }

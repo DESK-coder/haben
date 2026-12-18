@@ -1,4 +1,14 @@
-import { dueDate, lastMonthOfPeriod, latestEndedPeriod, parsePeriodKey, periodKey, periodLabel, previousPeriod, type VatPeriod } from "@haben/core";
+import {
+  dueDate,
+  lastMonthOfPeriod,
+  latestEndedPeriod,
+  parsePeriodKey,
+  periodKey,
+  periodLabel,
+  previousPeriod,
+  type VatPeriod,
+  kalenderjahr,
+} from "@haben/core";
 import { z } from "zod";
 import { abgleichIssues, vatAbgleich } from "../auswertungen/index.ts";
 import { kleinunternehmerForMonth, loadCompany } from "../stammdaten/index.ts";
@@ -16,7 +26,7 @@ import { euro, link, type McpTool, tool } from "./werkzeug.ts";
  * Voranmeldungszeitraum), nach dem Datum in Deutschland und nicht der Zeitzone des Servers. Befreit: der Vormonat.
  */
 export async function filingPeriod(today: string): Promise<VatPeriod> {
-  const month = { year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) };
+  const month = { year: kalenderjahr(today), month: Number(today.slice(5, 7)) };
   return latestEndedPeriod(await loadFrequencies(), month) ?? previousPeriod(month);
 }
 

@@ -6,7 +6,7 @@ FROM docker.io/oven/bun:1.4.5-slim
 # die der Dev-Server im Projektordner anlegt (.tanstack, .nitro)
 ARG UID=1000
 ARG GID=1000
-# poppler-utils: pdftoppm (PDFs als Seitenbilder für einen selbst betriebenen KI-Dienst) und pdftotext
+# poppler-utils: pdftoppm (PDF-Briefpapier) und pdftotext
 # (Textebene, eigene Rechnung erkennen). zip und unzip: nur für den Test des Pakets „Haben für Mein ELSTER“
 # (scripts/elster-helfer), deshalb nur hier und nicht im Image für den Betrieb.
 RUN apt-get update \

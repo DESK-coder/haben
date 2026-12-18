@@ -38,6 +38,15 @@ export function fundstelleFeld(kurz: SQL | undefined, muster: string | null, fun
   return muster === null || kurz === undefined ? sql<Fundstelle | null>`null` : sql<Fundstelle | null>`case when ${kurz} then null else ${fund(muster)} end`;
 }
 
+/**
+ * Spalte in der Vergleichsform der Feldsuche: ohne Akzent, ohne alles außer Buchstaben und Ziffern („E.ON“ wird „eon“), wie
+ * `suchform` in `lib/volltext.ts`. Passt zum Ausdrucksindex in `schema.ts` (#3360).
+ */
+export const suchformSpalte = (spalte: AnyColumn) => sql`haben_unaccent(regexp_replace(${spalte}, '[^[:alnum:]]+', '', 'g'))`;
+
+/** Feldsuche in der Vergleichsform: `muster` ist `likePattern` der Vergleichsform der Eingabe */
+export const suchformIlike = (spalte: AnyColumn, muster: string) => sql`${suchformSpalte(spalte)} ilike ${muster}`;
+
 /** JSON einer Position als Fundstelle */
 export const positionsFund = (t: { description: AnyColumn; detail: AnyColumn; itemNumber: AnyColumn }) =>
   sql`json_build_object('art', 'position', 'text', concat_ws(' · ', ${t.description}, nullif(${t.detail}, ''), nullif(${t.itemNumber}, '')))`;

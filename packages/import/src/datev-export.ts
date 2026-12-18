@@ -7,6 +7,7 @@
  */
 
 import { voucherField, type Cents } from "@haben/core";
+import { bruttoZeilen } from "./datev-brutto.ts";
 
 export interface DatevExportLine {
   account: string;
@@ -27,6 +28,8 @@ export interface DatevExportEntry {
   lines: DatevExportLine[];
   /** Festgeschrieben in Haben */
   locked: boolean;
+  /** Direkt als sonstiger betrieblicher Ertrag gebucht: Bruttozeile mit Steuerschlüssel (#2347) */
+  sonstigerErtrag?: boolean;
 }
 
 export interface DatevExportHeader {
@@ -93,8 +96,9 @@ function kostenstellencode(dimension: "KOST1" | "KOST2", soll: string | null | u
  * gegeneinander verrechnet; jede Zeile landet so vollständig bei ihrem Konto.
  */
 export function splitEntry(entry: DatevExportEntry, kontenrahmen: DatevExportHeader["kontenrahmen"]): DatevBookingRow[] {
-  const debits = entry.lines.filter((l) => l.debit > 0).map(({ account, debit, kost1, kost2 }) => ({ account, rest: debit, kost1, kost2 }));
-  const credits = entry.lines.filter((l) => l.credit > 0).map(({ account, credit, kost1, kost2 }) => ({ account, rest: credit, kost1, kost2 }));
+  const lines = bruttoZeilen(entry, kontenrahmen);
+  const debits = lines.filter((l) => l.debit > 0).map(({ account, debit, kost1, kost2, buKey }) => ({ account, rest: debit, kost1, kost2, buKey }));
+  const credits = lines.filter((l) => l.credit > 0).map(({ account, credit, kost1, kost2, buKey }) => ({ account, rest: credit, kost1, kost2, buKey }));
   const sumDebit = debits.reduce((s, l) => s + l.rest, 0);
   const sumCredit = credits.reduce((s, l) => s + l.rest, 0);
   if (sumDebit !== sumCredit) throw new Error(`Buchung „${entry.description}“ ist nicht ausgeglichen (${sumDebit} ≠ ${sumCredit}).`);
@@ -111,12 +115,14 @@ export function splitEntry(entry: DatevExportEntry, kontenrahmen: DatevExportHea
     const debit = debits[d]!;
     const credit = credits[c]!;
     const amount = Math.min(debit.rest, credit.rest);
+    // Der Steuerschlüssel gilt dem Gegenkonto: Steht der Ertrag im Soll (Erstattung, Gegenbuchung), tauschen die Seiten
+    const tauschen = debit.buKey !== undefined;
     rows.push({
       amount,
-      side: "S",
-      account: debit.account,
-      contraAccount: credit.account,
-      buKey: automatic.has(debit.account) || automatic.has(credit.account) ? "40" : "",
+      side: tauschen ? "H" : "S",
+      account: tauschen ? credit.account : debit.account,
+      contraAccount: tauschen ? debit.account : credit.account,
+      buKey: automatic.has(debit.account) || automatic.has(credit.account) ? "40" : (debit.buKey ?? credit.buKey ?? ""),
       kost1: kostenstellencode("KOST1", debit.kost1, credit.kost1, entry.description),
       kost2: kostenstellencode("KOST2", debit.kost2, credit.kost2, entry.description),
       date: entry.date,

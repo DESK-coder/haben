@@ -1,7 +1,17 @@
-import { type DocumentListStatus, formatEuro, germanDay, inCentRange, kategorieMitKonto, parseEuroSearchRange, type Kontenrahmen } from "@haben/core";
+import {
+  type DocumentListStatus,
+  formatEuro,
+  germanDay,
+  inCentRange,
+  kategorieMitKonto,
+  parseDateSearch,
+  parseEuroSearchRange,
+  type Kontenrahmen,
+} from "@haben/core";
 import { z } from "zod";
 import { formatDayMonth } from "./format.ts";
 import { imZeitraum, type ListenZeitraum, zeitraumFelder } from "./listen-zeitraum.ts";
+import { istBetragseingabe, suchform } from "./volltext.ts";
 
 /*
  * Filter, Suche und Sortierung der Belegliste. Der Server wendet sie an und schickt höchstens die Grenze an Zeilen (#2118);
@@ -186,22 +196,28 @@ export function belegeImZeitraum<T extends { documentDate: string | null; upload
 
 /**
  * Suchfeld über der Liste: Lieferant, Belegnummer, Dateiname oder Betrag (auch als Spanne); dazu die Belege aus
- * `nachText`, die der Server über Positionsbeschreibung oder Notiz gefunden hat (#2075)
+ * `nachText`, die der Server über Notiz, Positionsbeschreibung oder die Textebene des PDFs gefunden hat (#2075, #2160).
+ *
+ * Punkt, Bindestrich und Leerzeichen zählen im Namen nicht („EON“ findet „E.ON“, Vergleichsform `suchform`); bei Betrag und
+ * Datum bleibt der Vergleich wörtlich. Treffen Lieferant, Nummer, Dateiname oder Betrag etwas, bleiben die Texttreffer außen
+ * vor: Häufige Wörter wie „Energie“ fänden sonst über die PDF-Textebene fast jeden Beleg (#3360).
  */
 export function sucheBelege<T extends { id: string; supplierName: string; invoiceNumber: string | null; filename: string; gross: number }>(
   documents: T[],
   query: string,
   nachText: ReadonlySet<string> = new Set(),
 ): T[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return documents;
+  const roh = query.trim().toLowerCase();
+  if (!roh) return documents;
   const range = parseEuroSearchRange(query);
-  return documents.filter(
+  const vergleich = parseDateSearch(query) === null && !istBetragseingabe(query) ? suchform : (text: string) => text.toLowerCase();
+  const needle = vergleich(roh);
+  const direkt = documents.filter(
     (doc) =>
-      nachText.has(doc.id) ||
-      [doc.supplierName, doc.invoiceNumber, doc.filename].some((v) => v?.toLowerCase().includes(needle)) ||
+      (needle !== "" && [doc.supplierName, doc.invoiceNumber, doc.filename].some((v) => v && vergleich(v).includes(needle))) ||
       (range !== null && inCentRange(range, doc.gross)),
   );
+  return direkt.length > 0 ? direkt : documents.filter((doc) => nachText.has(doc.id));
 }
 
 /* Texte der Spalten Lieferant und Kategorie; die Sortierung nimmt dieselben, damit die Liste so sortiert ist, wie sie aussieht */

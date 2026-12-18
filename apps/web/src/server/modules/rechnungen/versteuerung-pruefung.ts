@@ -1,5 +1,6 @@
 import type { Db, Tx } from "../../db/index.ts";
 import { type Company, versteuerungForYear } from "../stammdaten/index.ts";
+import { kalenderjahr } from "@haben/core";
 
 const VERSTEUERUNG = { soll: "Soll-Versteuerung", ist: "Ist-Versteuerung" } as const;
 
@@ -11,7 +12,7 @@ const VERSTEUERUNG = { soll: "Soll-Versteuerung", ist: "Ist-Versteuerung" } as c
  */
 export async function versteuerungIssues(company: Company, issueDate: string, q: Db | Tx): Promise<string[]> {
   if (company.kleinunternehmer) return [];
-  const year = Number(issueDate.slice(0, 4));
+  const year = kalenderjahr(issueDate);
   const booked = await versteuerungForYear(year, q);
   if (booked === company.versteuerung) return [];
   return [

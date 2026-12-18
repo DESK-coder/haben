@@ -49,6 +49,14 @@ const vergleichbar = (zeichen: string) => {
   return UMSCHRIFT[klein] ?? klein;
 };
 
+/** Vergleichsform für die Feldsuche: klein, ohne Akzent und ohne alles außer Buchstaben und Ziffern („E.ON“ wird „eon“) */
+export function suchform(text: string): string {
+  return [...text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()]
+    .map((zeichen) => UMSCHRIFT[zeichen] ?? zeichen)
+    .join("")
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
 /** Ausschnitt um die erste Stelle, an der `query` steht; findet sie sich nicht, der Anfang */
 export function ausschnitt(text: string, query: string, laenge = 80): string {
   if (text.length <= laenge) return text;

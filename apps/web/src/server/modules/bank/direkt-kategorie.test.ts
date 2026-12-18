@@ -250,6 +250,25 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
     await keineAbweichung(2026, 6);
   });
 
+  // Ohne Rechnung keine Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): Die Vorsteuer aus der Fracht kommt über den Beleg (kategorien.test.ts)
+  it.each([
+    ["SKR03", "ist", { bank: "1200", aufwand: "3800" }],
+    ["SKR04", "soll", { bank: "1800", aufwand: "5800" }],
+  ] as const)("%s, %s: direkt gebuchte Bezugsnebenkosten stehen in der Zeile des Wareneinkaufs (#3374)", async (kr, versteuerung, konten) => {
+    await firma(kr, versteuerung);
+    await bank.importStatement(actor, dkbCsv([["12.06.26", "Spedition Nord", "Fracht Mai", "-59,50"]]), null);
+    const transactionId = await umsatz(-59_50);
+    await bank.allocate(actor, { kind: "kategorie", transactionId, amount: -59_50, kategorie: { kategorie: "bezugsnebenkosten", steuersatz: 0 } });
+    expect(await salden()).toEqual({ [konten.bank]: -59_50, [konten.aufwand]: 59_50 });
+    expect((await figures.computeVatFigures({ year: 2026, month: 6 })).kz66).toBe(0);
+    const euer = await reports.euerForYear(2026);
+    expect(euer.ausgaben.find((l) => l.key === "ausgabe:bezugsnebenkosten")?.amount).toBe(59_50);
+    const anlage = await annual.euerYear(2026);
+    expect(anlage.figures.waren).toBe(59_50);
+    expect(anlage.figures.uebrige).toBeUndefined();
+    await keineAbweichung(2026, 6);
+  });
+
   it.each([
     ["SKR03", "soll", { bank: "1200", aufwand: "4969" }],
     ["SKR04", "ist", { bank: "1800", aufwand: "6859" }],

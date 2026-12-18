@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest";
+import { redirectTempDirs } from "../../test-db.ts";
 import { MAX_BYTES, MAX_SEITEN, pdfVolltext, volltextAusAusgabe } from "./pdf-volltext.ts";
-import { hasPdftotext, textPdf } from "./test-text-pdf.ts";
+import { hasPdftotext, textPdf } from "../belege/test-text-pdf.ts";
 
 const seite = (wort: string) => `${wort} Wartung der Heizungsanlage im Objekt Nordflügel laut Auftrag vom Oktober.`;
 
 describe("Textebene eines PDFs für die Suche (#2160)", () => {
+  it("lässt das PDF bei fehlendem Temp-Verzeichnis für den nächsten Lauf offen", async () => {
+    const restore = redirectTempDirs("/gibt-es-nicht/haben-volltext");
+    try {
+      expect(await pdfVolltext(textPdf([seite("Wartung")]))).toBe("werkzeug-fehlt");
+    } finally {
+      restore();
+    }
+  });
+
   it("fasst Seiten und Leerraum zu einem Text zusammen und lässt NUL weg", () => {
     expect(volltextAusAusgabe(`${seite("Erste")}\n\n  Zeile\f${seite("Zweite")}\0\f`)).toEqual({
       text: `${seite("Erste")} Zeile ${seite("Zweite")}`,

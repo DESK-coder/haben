@@ -11,6 +11,7 @@ import { settledOn } from "./settled-amounts.ts";
 import { belegTotals, freigabeNachziehen } from "../umsatzsteuer/index.ts";
 import { vorsteuerAusgleich } from "./vorsteuer-ausgleich.ts";
 import { lieferant } from "./verrechnung-abfragen.ts";
+import { jahrDesTages } from "../stammdaten/index.ts";
 
 export { listSettlements, openAmount, settlementCandidates } from "./verrechnung-abfragen.ts";
 
@@ -85,7 +86,7 @@ async function beleg(tx: Tx, id: string, sperren = false) {
 
 /** Abgeschlossene Jahre nehmen keine Verrechnung mehr an, so wie das Hauptbuch keine Buchung mehr (ledger.post) */
 async function pruefeJahrOffen(tx: Tx, date: string) {
-  const jahr = Number(date.slice(0, 4));
+  const jahr = await jahrDesTages(date, tx);
   const [closed] = await tx.select({ year: schema.yearClosings.year }).from(schema.yearClosings).where(eq(schema.yearClosings.year, jahr));
   if (closed) throw new SettlementError(`Das Jahr ${jahr} ist abgeschlossen; Verrechnungen mit Datum darin sind nicht mehr möglich.`);
 }

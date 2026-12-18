@@ -1,6 +1,6 @@
 #!/bin/sh
 # Prüft im fertigen Image pdftotext und pdftoppm an einem kleinen PDF mit der nicht eingebetteten Standardschrift
-# Helvetica (CI-Job container): Textebene mit Lage der Wörter (Erkennung eigener Rechnungen) und Seitenbild (KI-Dienst).
+# Helvetica (CI-Job container): Textebene mit Lage der Wörter (Erkennung eigener Rechnungen) und Seitenbild (Briefpapier).
 # Ohne Schriften im Image rendert pdftoppm den Text nicht und meldet „Couldn't find a font“, ohne beschreibbaren
 # Cache „Fontconfig error“. Aufruf: docker exec -i haben-app sh < scripts/container/pdf-werkzeuge.sh
 set -eu

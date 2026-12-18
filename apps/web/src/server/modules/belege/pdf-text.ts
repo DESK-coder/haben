@@ -7,7 +7,7 @@ import type { TextLine } from "@haben/core";
 
 /*
  * Textebene eines PDFs mit Lage jeder Zeile, für die Erkennung eigener Ausgangsrechnungen. pdftotext aus poppler-utils
- * läuft wie pdftoppm (pdf-pages.ts) als eigener Prozess; „-bbox-layout“ liefert Seiten, Zeilen und Wörter mit
+ * läuft als eigener Prozess; „-bbox-layout“ liefert Seiten, Zeilen und Wörter mit
  * Koordinaten als XHTML. Fehlt das Werkzeug oder hat das PDF keinen Text (Scan), gibt es keine Zeilen: Die Erkennung ist
  * eine Zugabe und hält den Upload nie auf.
  */

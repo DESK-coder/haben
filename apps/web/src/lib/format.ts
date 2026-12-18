@@ -1,4 +1,4 @@
-import { germanDay } from "@haben/core";
+import { germanDay, kalenderjahrZeitraum } from "@haben/core";
 // Immer deutsche Zeit: Server und Browser formatieren sonst je nach Zeitzone unterschiedlich (Hydration-Fehler)
 const timeZone = "Europe/Berlin";
 const dateFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", timeZone });
@@ -19,7 +19,8 @@ export const formatTime = (value: string | Date) => timeFormat.format(new Date(v
  */
 export function formatZeitraumAbJahresanfang(until: string | Date): string {
   const jahr = new Intl.DateTimeFormat("de-DE", { year: "numeric", timeZone }).format(new Date(until));
-  return `${formatDate(`${jahr}-01-01`)}–${formatDate(until)}`;
+  // Kalenderjahr: Anzeige „ab Jahresanfang“
+  return `${formatDate(kalenderjahrZeitraum(Number(jahr)).von)}–${formatDate(until)}`;
 }
 /** „23.11.“, für die Auskunft unter einem Status, wo das Jahr aus dem Zusammenhang klar ist */
 export const formatDayMonth = (value: string | Date) => dayMonthFormat.format(new Date(value));

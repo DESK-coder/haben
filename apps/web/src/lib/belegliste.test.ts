@@ -164,6 +164,24 @@ describe("sucheBelege", () => {
     expect(sucheBelege(belege, "Objekt Nord", new Set(["c"]))).toEqual([belege[1]]);
     expect(sucheBelege(filterBelege(belege, "pruefen"), "Objekt Nord", new Set(["c"]))).toEqual([]);
   });
+
+  it("findet Lieferant, Nummer und Dateiname auch ohne Punkt, Bindestrich, Leerzeichen oder Akzent (#3360)", () => {
+    const punkt = { id: "p", supplierName: "X.Y.Z. Energie GmbH", invoiceNumber: "X-1", filename: "x.pdf", gross: 8_000, status: "neu" as const };
+    const strasse = { id: "s", supplierName: "Straße & Söhne", invoiceNumber: null, filename: "s.jpg", gross: 4_000, status: "neu" as const };
+    const alle = [punkt, strasse, ...belege];
+    expect(sucheBelege(alle, "XYZ")).toEqual([punkt]);
+    expect(sucheBelege(alle, "X.Y.Z.")).toEqual([punkt]);
+    expect(sucheBelege(alle, "x y z")).toEqual([punkt]);
+    expect(sucheBelege(alle, "Strasse sohne")).toEqual([strasse]);
+    expect(sucheBelege(belege, "NL1")).toEqual([belege[0]]);
+  });
+
+  it("nimmt Texttreffer nur, wenn Lieferant, Nummer, Dateiname oder Betrag nichts treffen (#3360)", () => {
+    // Dateiname „Rechnung-7.pdf“ trifft direkt: der Beleg aus nachText bleibt draußen (sonst „fluten“ häufige PDF-Wörter die Liste)
+    expect(sucheBelege(belege, "rechnung", new Set(["n"]))).toEqual([belege[1]]);
+    // Ohne direkten Treffer kommen die Texttreffer durch
+    expect(sucheBelege(belege, "objekt nord", new Set(["c"]))).toEqual([belege[1]]);
+  });
 });
 
 describe("sortiere", () => {

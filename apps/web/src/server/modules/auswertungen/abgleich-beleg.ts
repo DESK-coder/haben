@@ -1,5 +1,5 @@
-import { ACCOUNTS, type Cents, type Kontenrahmen } from "@haben/core";
-import { and, eq, gte, inArray, isNull, lt } from "drizzle-orm";
+import { ACCOUNTS, type Cents, kalenderjahrZeitraum, type Kontenrahmen } from "@haben/core";
+import { and, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 
 /*
@@ -36,8 +36,9 @@ export async function belegZeilen(year: number, q: Db | Tx = db): Promise<BelegZ
       and(
         eq(e.sourceType, "invoice"),
         isNull(e.reversesId),
-        gte(e.date, `${year}-01-01`),
-        lt(e.date, `${year + 1}-01-01`),
+        // Kalenderjahr wie der ganze Abgleich (abgleich.ts)
+        gte(e.date, kalenderjahrZeitraum(year).von),
+        lte(e.date, kalenderjahrZeitraum(year).bis),
         isNull(i.variant),
         isNull(i.advanceAccounting),
         isNull(i.lexofficeVoucherId),

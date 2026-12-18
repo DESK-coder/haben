@@ -2,30 +2,15 @@ import { PDFArray, PDFDict, PDFHexString, PDFName, PDFRawStream, PDFString, type
 
 const name = (value: string) => PDFName.of(value);
 const GEFAEHRLICHE_SCHLUESSEL = ["AA", "OpenAction", "JavaScript", "JS", "Next", "EmbeddedFiles", "EmbeddedFile", "EF", "AF", "XFA", "RichMedia"] as const;
-const AKTIONS_TYPEN = new Set([
-  "/GoTo",
-  "/GoToR",
-  "/GoToE",
-  "/Launch",
-  "/Thread",
-  "/URI",
-  "/Sound",
-  "/Movie",
-  "/Hide",
-  "/Named",
-  "/SubmitForm",
-  "/ResetForm",
-  "/ImportData",
-  "/JavaScript",
-  "/SetOCGState",
-  "/Rendition",
-  "/Trans",
-  "/GoTo3DView",
-]);
+const URI_AKTIONS_SCHLUESSEL = new Set(["/S", "/URI", "/Type"]);
 
 function sichereUriAktion(object: PDFDict): boolean {
   const subtype = object.lookupMaybe(name("S"), PDFName);
   if (subtype?.toString() !== "/URI") return false;
+
+  const type = object.lookupMaybe(name("Type"), PDFName);
+  if (type && type.toString() !== "/Action") return false;
+  if (object.entries().some(([key]) => !URI_AKTIONS_SCHLUESSEL.has(key.toString()))) return false;
 
   const uri = pdfStringText(object, "URI");
   const hatSteuerzeichen = uri?.split("").some((zeichen) => zeichen.charCodeAt(0) <= 0x20 || zeichen.charCodeAt(0) === 0x7f);
@@ -72,12 +57,19 @@ export function hatUnsichereBriefpapierAktion(document: PDFDocument): boolean {
 
     if (GEFAEHRLICHE_SCHLUESSEL.some((key) => object.has(name(key)))) return true;
 
-    const action = object.lookupMaybe(name("S"), PDFName);
-    const actionMarker = object.has(name("Type")) && object.lookupMaybe(name("Type"), PDFName)?.toString() === "/Action";
-    const uriAction = action?.toString() === "/URI";
-    if ((actionMarker || uriAction || (action && AKTIONS_TYPEN.has(action.toString()))) && !sichereUriAktion(object)) return true;
+    const type = object.lookupMaybe(name("Type"), PDFName);
+    if (type?.toString() === "/Action" && !sichereUriAktion(object)) return true;
 
-    pending.push(...object.entries().map(([, value]) => value));
+    for (const [key, value] of object.entries()) {
+      // /A ist bei Annotationen der Aktions-Eintrag, auch wenn ein Aktionswörterbuch
+      // weder /Type /Action noch einen bekannten /S-Wert enthält. Andere PDF-Wörterbücher
+      // verwenden /A auch für normale Grafik- und Farbraumeigenschaften.
+      if (key.toString() === "/A" && (type?.toString() === "/Annot" || object.lookupMaybe(name("Subtype"), PDFName)?.toString() === "/Link")) {
+        const action = document.context.lookup(value);
+        if (!(action instanceof PDFDict) || !sichereUriAktion(action)) return true;
+      }
+      pending.push(value);
+    }
   }
   return false;
 }

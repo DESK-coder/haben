@@ -37,6 +37,18 @@ describe("PDF-Briefpapier-Aktionen", () => {
     expect(hatUnsichereBriefpapierAktion(pdf)).toBe(true);
   });
 
+  it("lehnt unbekannte Aktionsnamen auch ohne /Type /Action ab", async () => {
+    const pdf = await pdfMitLink({ S: "PrivateAction", URI: PDFString.of("https://example.org") });
+
+    expect(hatUnsichereBriefpapierAktion(pdf)).toBe(true);
+  });
+
+  it("lehnt Zusatzschlüssel in einer ansonsten gültigen URI-Aktion ab", async () => {
+    const pdf = await pdfMitLink({ S: "URI", URI: PDFString.of("https://example.org"), IsMap: true });
+
+    expect(hatUnsichereBriefpapierAktion(pdf)).toBe(true);
+  });
+
   it("lehnt eine /Next-Kette auch hinter einem gültigen URI-Link ab", async () => {
     const pdf = await pdfMitLink({
       S: "URI",

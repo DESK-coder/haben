@@ -875,7 +875,7 @@ test("Briefpapier: hochladen, auf dem Blatt sehen, entfernen", async ({ browser 
   await expect(karte.getByRole("img", { name: "Aktuelles Briefpapier" })).toBeVisible();
   await karte.getByRole("button", { name: "Alle Seiten" }).click();
   await karte.getByRole("button", { name: "Speichern" }).click();
-  await expect(karte.getByRole("status").last()).toContainText("Gespeichert");
+  await expect(karte.getByRole("status").last()).toContainText("Briefpapier gespeichert. Es gilt für alles, was ab jetzt erzeugt wird.");
 
   await page.goto("/rechnungen/neu");
   await warteAufHydrierung(page);
@@ -887,7 +887,7 @@ test("Briefpapier: hochladen, auf dem Blatt sehen, entfernen", async ({ browser 
   await expect(karte.getByRole("button", { name: "Alle Seiten" })).toHaveAttribute("aria-pressed", "true");
   await karte.getByRole("button", { name: "Erste Seite" }).click();
   await karte.getByRole("button", { name: "Speichern" }).click();
-  await expect(karte.getByRole("status").last()).toContainText("Gespeichert");
+  await expect(karte.getByRole("status").last()).toContainText("Briefpapier gespeichert. Es gilt für alles, was ab jetzt erzeugt wird.");
   await karte.getByRole("button", { name: "Entfernen" }).click();
   await page.getByRole("dialog", { name: "Briefpapier entfernen?" }).getByRole("button", { name: "Entfernen" }).click();
   await expect(karte.getByText("Noch kein Briefpapier.")).toBeVisible();
@@ -940,6 +940,12 @@ test("Briefpapier mit eigenem Fuß: Fußzeile weglassen nur nach Rückfrage und 
   await warteAufHydrierung(page);
   const karte = page.getByRole("region", { name: "Briefpapier" });
   const schalter = karte.getByLabel("Fußzeile steht auf dem Briefpapier");
+  // Die E2E-Datenbank kann ein Briefpapier aus einem vorherigen Lauf enthalten.
+  if (await karte.getByRole("button", { name: "Entfernen" }).isVisible()) {
+    await karte.getByRole("button", { name: "Entfernen" }).click();
+    await page.getByRole("dialog", { name: "Briefpapier entfernen?" }).getByRole("button", { name: "Entfernen" }).click();
+    await expect(karte.getByText("Noch kein Briefpapier.")).toBeVisible();
+  }
   await expect(schalter).toBeDisabled();
 
   await karte.getByLabel("Datei für das Briefpapier").setInputFiles("public/icon-192.png");

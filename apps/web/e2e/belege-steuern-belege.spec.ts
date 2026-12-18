@@ -218,6 +218,13 @@ test("Beleg prüfen: Kategorie per Suche wählen, auch ohne Umlaute, mit Tastatu
   await kategorie.press("Enter");
   await expect(kategorie).toHaveValue(kategorieName("verpackung"));
   await waehleKategorie(kategorie, "ausgangsfrachten");
+  // Bezugsnebenkosten (#3374): „Eingangsfracht“ steht nicht im Namen und findet doch die Fracht beim Wareneinkauf
+  await kategorie.fill("eingangsfracht");
+  await expect(trefferliste(page).getByRole("option")).toHaveText([
+    /^Bezugsnebenkosten \(Fracht und Versand beim Wareneinkauf\) \([0-9]{4}\)\s*Waren und Fremdleistungen$/,
+  ]);
+  await kategorie.press("Enter");
+  await expect(kategorie).toHaveValue(kategorieName("bezugsnebenkosten"));
   // Entsorgung (#3301) über ein Stichwort, unter „Sonstiges“
   await kategorie.fill("müll");
   await expect(trefferliste(page).getByRole("option")).toHaveText([/^Entsorgung \([0-9]{4}\)\s*Sonstiges$/]);
@@ -1142,10 +1149,11 @@ test("Beleg prüfen: Kategorien stehen in Gruppen, ein Beispiel hilft bei der Wa
   // Position, als letzte Gruppe. Nicht abziehbare Geschenke stehen neben den abziehbaren (#2474)
   const liste = kategorie.locator("xpath=..").getByRole("option");
   // Seit #2391 mit dem häuslichen Arbeitszimmer eine Kategorie mehr, seit #2474 zusätzlich
-  // „Geschenke über 50 EUR (nicht abziehbar)“, seit #2918 Verpackungsmaterial und Ausgangsfrachten, seit #3301 Entsorgung
-  await expect(liste).toHaveCount(43);
+  // „Geschenke über 50 EUR (nicht abziehbar)“, seit #2918 Verpackungsmaterial und Ausgangsfrachten, seit #3301 Entsorgung, seit #3374 Bezugsnebenkosten
+  await expect(liste).toHaveCount(44);
   await expect(liste.filter({ hasText: "Waren und Fremdleistungen" })).toHaveText([
     /Wareneinkauf/,
+    /Bezugsnebenkosten/,
     /Fremdleistungen \(/,
     /Verpackungsmaterial/,
     /Ausgangsfrachten/,

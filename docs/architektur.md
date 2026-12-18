@@ -115,6 +115,7 @@ Die Dienste liegen in `apps/web/src/server/modules/`, ein Ordner je Fachbereich.
 | `betrieb` | Stand für Betreiber: Version, ERiC, Backup, Speicherplatz, Verlauf der Versionen und die Befehle `haben status` und `haben eric pruefen` im Image; schreibt keine Tabellen |
 | `mail` | Versand über SMTP oder Microsoft Graph mit Protokoll und Vorlagen |
 | `buchhaltung` | Hauptbuch (`ledger`, einziger Schreiber des Journals), Gegenbuchungen, Anlagenverzeichnis und AfA, Pauschalen, manuelle Buchungen und Eröffnungen |
+| `textebene` | PDF-Text für die Suche in Belegen, Fremdrechnungen und dem Umzugsarchiv auslesen und nachtragen |
 | `rechnungen` | Rechnungen, Angebote, Auftragsbestätigungen, Lieferscheine, Mahnungen, Anhänge, Nummernkreise, E-Rechnung und Versand; dazu lesend der Zahlungsstand einer Rechnung |
 | `ablage` | Festgeschriebene Rechnungen an ein Dokumentenarchiv übertragen |
 | `leistungen` | Abrechenbare Zeiteinträge je Kunde und ihre Abrechnung als Rechnung |
@@ -405,7 +406,7 @@ Entscheidungen mit längerer Begründung stehen unter der Tabelle.
 | Bun als Laufzeit und Paketmanager | Ein Programm statt Node, npm, pnpm und tsx; TypeScript läuft ohne Build (ERiC-Worker, Migrationen, Skripte). Ausgeliefert wird ohnehin als Container. Die Prüfung aller Nachrichten mit dem echten ERiC (`eric-echt.test.ts`) läuft unter Bun wie zuvor unter Node |
 | Jahresexport als Stream | Ein Jahr mit vielen Belegen braucht kaum Arbeitsspeicher; die Prüfsummen entstehen beim Packen |
 | Keine Job-Queue | Ein Prozess, eine Datenbank, einfacher Betrieb. Die einzigen langen Aufgaben sind wiederholbar bzw. fortsetzbar |
-| PDF-Seiten für KI-Auslesung und Briefpapier mit `pdftoppm` | Ein kleines Systempaket statt einer Rendering-Bibliothek im Serverprozess; läuft als Kindprozess mit Zeitlimit, ein kaputtes PDF trifft die App nicht. Typst kann PDFs nur als Vektor-SVG ausgeben, nicht als Bild |
+| PDF-Briefpapier mit `pdftoppm` | Ein kleines Systempaket statt einer Rendering-Bibliothek im Serverprozess; läuft als Kindprozess mit Zeitlimit, ein kaputtes PDF trifft die App nicht. Typst kann PDFs nur als Vektor-SVG ausgeben, nicht als Bild |
 
 ### Voranmeldung und EÜR aus dem Journal, Abgleich gespeicherter Daten gegen das Journal
 
@@ -468,6 +469,7 @@ Der Render-Prozess bleibt warm, bekommt nichts aus der Umgebung der App, kein Ne
 - Die geöffnete Belegvorschau schickt je angemeldetem Nutzer höchstens 16 Aufträge gleichzeitig an den Leser, über alle Belege hinweg. Seitenangaben, Bilder, Texte und Suchen teilen sich diese Grenze. Treffer im Cache und Anfragen nach derselben laufenden Arbeit belegen keinen weiteren Platz; Suchen merkt sich der Server nicht. Bei Auslastung fragt die offene Vorschau Text, Suche und Fundstellen mit wachsender Pause erneut an.
 - Ein PDF-Leser im Browser (pdf.js) bräuchte in jeder App ein eigenes Bundle mit Worker und läse die fremde Datei im Browser der angemeldeten Person.
 - Beleg- und Rechnungsliste nutzen denselben MuPDF-Prozess für die erste Seite (160 Pixel an der längeren Kante). Für beide Listen zusammen laufen höchstens zwei Umwandlungen gleichzeitig. Anfragen für dieselbe Datei teilen sich ein Vorschaubild. Bei Lesefehlern bleibt das Belegsymbol sichtbar.
+- Für die Bildeingabe bei OpenAI-kompatiblen Diensten rendert derselbe Leser die Seiten nacheinander als PNG mit 1600 Pixeln an der längeren Kante. An der Seitenzahl erkennt Haben, ob weitere Seiten über dem eingestellten Limit liegen. Für die Texteingabe ordnet der PDF-Baustein die Tabellenzellen auch bei gedrehten Seiten zeilenweise an. Seiten ohne Text behalten ihre Nummer, damit die Hinweise zu den Seitenbildern passen.
 
 ### Altbestand aus Umzügen getrennt
 

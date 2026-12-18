@@ -1,5 +1,5 @@
 import type { Bundesland, Cents, Horizont, Kontenrahmen, Rechtsform, Versteuerung } from "@haben/core";
-import { horizontEnde } from "@haben/core";
+import { horizontEnde, kalenderjahr } from "@haben/core";
 import { kleinunternehmerHistory, loadCompany, versteuerungForYear, type Company } from "../stammdaten/index.ts";
 import { bankdatenBeginn } from "./konten.ts";
 
@@ -31,7 +31,7 @@ export interface Kontext {
 export async function ladeKontext(heute: string, horizont: Horizont): Promise<Kontext> {
   const bis = horizontEnde(heute, horizont);
   const [company, ku, bankdatenAb] = await Promise.all([loadCompany(), kleinunternehmerHistory(), bankdatenBeginn()]);
-  const jahre = Array.from({ length: Number(bis.slice(0, 4)) - Number(heute.slice(0, 4)) + 1 }, (_, i) => Number(heute.slice(0, 4)) + i);
+  const jahre = Array.from({ length: kalenderjahr(bis) - kalenderjahr(heute) + 1 }, (_, i) => kalenderjahr(heute) + i);
   const versteuerung = new Map(await Promise.all(jahre.map(async (jahr) => [jahr, await versteuerungForYear(jahr)] as const)));
   return {
     heute,
@@ -41,7 +41,7 @@ export async function ladeKontext(heute: string, horizont: Horizont): Promise<Ko
     kontenrahmen: company.kontenrahmen,
     taxpayer: company.taxpayer,
     // Ein Jahr außerhalb des Horizonts kommt nur bei Posten vor heute vor; dort gilt das Jahr von heute
-    versteuerung: (datum) => versteuerung.get(Number(datum.slice(0, 4))) ?? versteuerung.get(Number(heute.slice(0, 4)))!,
+    versteuerung: (datum) => versteuerung.get(kalenderjahr(datum)) ?? versteuerung.get(kalenderjahr(heute))!,
     kleinunternehmer: ku,
     ohneVorsteuerabzug: company.ohneVorsteuerabzug,
     foundedOn: company.foundedOn,

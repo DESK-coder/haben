@@ -43,7 +43,7 @@ export interface Ziel {
 const herkunftVon = (b: Buchung, ziel: Ziel | undefined, anlageDarlehen: ReadonlySet<string>, anlagen: ReadonlySet<string>): EuerHerkunft => {
   if (b.sourceType === "import" && b.zeilen.reduce((saldo, z) => saldo + (istImportGeldkonto(b.kontenrahmen, z.account) ? z.debit - z.credit : 0), 0) !== 0)
     return "importZahlung";
-  if (b.sourceType === "allocation" && ziel?.kategorie === "kartenCashback") return "kartenCashback";
+  if (b.sourceType === "allocation" && (ziel?.kategorie === "kartenCashback" || ziel?.kategorie === "sonstigeErtraege")) return ziel.kategorie;
   if (b.sourceType === "pauschaleArbeitszimmer" || b.sourceType === "pauschale") return b.sourceType;
   if (b.sourceType === "asset" || b.sourceType === "fahrzeug") return "asset";
   if (b.sourceType === "document" && anlagen.has(b.sourceId)) return "anlage";

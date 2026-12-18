@@ -23,14 +23,16 @@ describe.skipIf(!testDatabaseUrl)("Belegliste mit vielen Belegen (Postgres, #211
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, versteuerung, kontenrahmen)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY', 'ist', 'SKR03')`;
     // Jeder siebte ist zu prüfen; der älteste hat als einziger einen eigenen Lieferanten und den kleinsten Betrag
-    // Ein Beleg hinter der Grenze hat eine Notiz, die nur der Server findet (#2075)
+    // Ein Beleg hinter der Grenze hat eine Notiz, die nur der Server findet (#2075); einer davor eine Notiz mit „GmbH“ (#3360)
     await sql`insert into documents (sha256, filename, mime_type, size, status, supplier_name, invoice_number, document_date, gross, uploaded_at, note)
       select 'h' || g, 'beleg-' || g || '.pdf', 'application/pdf', 1000,
         (case when g % 7 = 0 then 'neu' else 'gebucht' end)::document_status,
         case when g = ${ANZAHL} then 'Ganz Alt GmbH' else 'Lieferant ' || (g % 13) end,
         'RE-' || g, date '2026-01-01' + (g % 300), case when g = ${ANZAHL} then 1 else 1000 + g end,
         timestamptz '2026-11-01 12:00' - ((g / 3) || ' minutes')::interval,
-        case when g = ${ANZAHL - 1} then 'Fahrt zum Objekt Nordflügel' else '' end
+        case when g = ${ANZAHL - 1} then 'Fahrt zum Objekt Nordflügel'
+          when g = ${ANZAHL - 2} then 'Notiz mit GmbH und Objekt Süd'
+          else '' end
       from generate_series(1, ${ANZAHL}) g`;
     alle = await liste.listDocuments();
   }, 60_000);
@@ -77,6 +79,15 @@ describe.skipIf(!testDatabaseUrl)("Belegliste mit vielen Belegen (Postgres, #211
     const gesucht = await liste.belegliste({ suche: "objekt nordflugel" }, "SKR03");
     expect(gesucht.documents.map((d) => d.invoiceNumber)).toEqual([`RE-${ANZAHL - 1}`]);
     expect(gesucht.suche).toBe("objekt nordflugel");
+  });
+
+  it("über der Grenze schließen direkte Treffer die Texttreffer aus (#3360)", async () => {
+    // „GmbH“ trifft direkt nur den ältesten Beleg; die Notiz von RE-618 mit „GmbH“ bleibt draußen
+    const direkt = await liste.belegliste({ suche: "gmbh" }, "SKR03");
+    expect(direkt.documents.map((d) => d.invoiceNumber)).toEqual([`RE-${ANZAHL}`]);
+    // Ohne direkten Treffer nimmt der Server die Notiz dazu
+    const notiz = await liste.belegliste({ suche: "objekt sud" }, "SKR03");
+    expect(notiz.documents.map((d) => d.invoiceNumber)).toEqual([`RE-${ANZAHL - 2}`]);
   });
 
   it("passen alle Belege des Filters unter die Grenze, schickt er sie ohne Suche: Der Browser sucht darin (#2243)", async () => {

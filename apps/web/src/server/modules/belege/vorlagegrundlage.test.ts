@@ -1,6 +1,8 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import type { DocumentInput } from "./beleg-schema.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Vorlagegrundlagen (#3298): angekündigte Abschläge an einem Dauerbeleg mit derselben Datei sind „In Vorlage übernommen“,
@@ -237,6 +239,79 @@ describe.skipIf(!testDatabaseUrl)("Vorlagegrundlagen (Postgres, #3298)", () => {
         ],
       }),
     ).toEqual([{ beschreibung: "12 × 121,00 €", satz: 1900, netto: 12100 }]);
+  });
+
+  /** Eine Handkorrektur an den Positionen, wie das Formular sie schickt */
+  function korrektur(positionen: DocumentInput["positions"], amounts: DocumentInput["amounts"]): DocumentInput {
+    return mitKontierung({
+      supplierName: "Nordlicht",
+      supplierUstId: "",
+      invoiceNumber: "R-1",
+      documentDate: "2026-03-01",
+      dueDate: null,
+      payment: "bank",
+      note: "",
+      reverseCharge: null,
+      amounts,
+      positions: positionen,
+    });
+  }
+
+  /** Eine betriebliche Position zu 19 % ohne Beschreibung, wie sie aus der Maske kommt */
+  const rate = (net: number) => ({
+    category: "sonstiges" as const,
+    taxRate: 1900,
+    net,
+    tax: null,
+    description: "",
+    parentId: null,
+    ownAccountId: null,
+    allocation: null,
+  });
+
+  it("die Abschlagzeilen kommen aus den gespeicherten Positionen: Handkorrektur auf zwölf gleiche Raten (#3386)", async () => {
+    const sha = "abschlagsplan-korrektur";
+    await vorlageAnlegen(sha, "Abschlag");
+    // Die Auslesung las eine Zeile mit der Monatsrate; von Hand stehen danach zwölf gleiche Raten im Beleg
+    const auslesung = { ...HINWEIS, positionen: [{ beschreibung: "Abschlag monatlich", steuersatz: "19", netto: "100.00" }] };
+    const { id } = await beleg({ sha, extraction: auslesung, gross: 11_900 });
+    // Erfundene Beträge: zwölf Raten zu 100,00 € netto (19 %), zusammen 1.200,00 € netto und 1.428,00 € brutto
+    await documents.updateDocument(
+      actor,
+      id,
+      korrektur(
+        Array.from({ length: 12 }, () => rate(10_000)),
+        [{ taxRate: 1900, net: 120_000, tax: 22_800 }],
+      ),
+    );
+
+    const geladen = (await documents.getDocument(id))!;
+    const detail = await vorlage.detailVorlage(id, geladen.document, geladen.document.extraction);
+    expect(geladen.document.gross).toBe(142_800);
+    expect(detail.zustand).toBe("in_vorlage");
+    expect(detail.abschlag).toEqual(Array.from({ length: 12 }, () => ({ beschreibung: "", satz: 1900, netto: 10_000 })));
+
+    // Eine Unterzeile („davon privat“) ist keine Abschlagzeile und zählt nicht mit
+    const [erste] = await sql<{ id: string }[]>`select id from document_splits where document_id = ${id} order by position limit 1`;
+    await sql`insert into document_splits (document_id, position, category, description, parent_id, tax_rate, net, tax)
+      values (${id}, 13, 'privatentnahme', 'davon privat', ${erste!.id}, 1900, 2000, 380)`;
+    expect(await vorlage.abschlagZeilenAusSplits(id)).toHaveLength(12);
+    expect((await vorlage.detailVorlage(id, geladen.document, geladen.document.extraction)).abschlag).toHaveLength(12);
+  });
+
+  it("ohne gespeicherte Positionen gilt die rohe Auslesung, gespeicherte gehen vor (#3386)", async () => {
+    // Altbestand: keine Splits, die Zeilen stehen nur in der Auslesung
+    const alt = await beleg({ extraction: { ...HINWEIS, positionen: [{ beschreibung: "Abschlag", steuersatz: "19", netto: "100.00" }] }, gross: 11_900 });
+    const altGeladen = (await documents.getDocument(alt.id))!;
+    expect((await vorlage.detailVorlage(alt.id, altGeladen.document, altGeladen.document.extraction)).abschlag).toEqual([
+      { beschreibung: "Abschlag", satz: 1900, netto: 10_000 },
+    ]);
+
+    // Eine gespeicherte Zeile bleibt eine Zeile und geht der Auslesung vor (dort stehen 100,00 €)
+    const { id } = await beleg({ extraction: { ...HINWEIS, positionen: [{ beschreibung: "Abschlag", steuersatz: "19", netto: "100.00" }] }, gross: 5_950 });
+    await documents.updateDocument(actor, id, korrektur([rate(5_000)], [{ taxRate: 1900, net: 5_000, tax: 950 }]));
+    const geladen = (await documents.getDocument(id))!;
+    expect((await vorlage.detailVorlage(id, geladen.document, geladen.document.extraction)).abschlag).toEqual([{ beschreibung: "", satz: 1900, netto: 5_000 }]);
   });
 
   it("in Vorlage nur als Original mit Hinweis und Dauerbeleg mit derselben Datei", async () => {

@@ -19,7 +19,7 @@ import type { DocumentReference } from "./external-reference.ts";
 import { documentFileProblem } from "./belegdatei.ts";
 import { detectOwnInvoiceFor, ownInvoiceHint, ownInvoiceRecord, partiesOfEInvoice, partiesOfExtraction } from "./own-invoice.ts";
 import { pdfTextLines } from "./pdf-text.ts";
-import { textebeneNachUpload } from "./textebene.ts";
+import { textebeneNachUpload } from "../textebene/index.ts";
 import { supplierCategory, supplierPayment } from "./vorschlaege.ts";
 import { euroAmounts } from "./belegbetraege.ts";
 import { totalsOf } from "./belegbuchung.ts";
@@ -257,7 +257,7 @@ export async function uploadDocument(
 
   // Textebene für die Suche (#2160), neben Auslesung und Erkennung; was hier ausfällt, holt der Nachlauf nach
   if (type.kind === "pdf") {
-    const text = textebeneNachUpload(id, file.bytes);
+    const text = textebeneNachUpload({ quelle: "beleg", id }, file.bytes);
     if (options.background) options.background(text);
     else await text;
   }

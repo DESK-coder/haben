@@ -8,6 +8,7 @@ import {
   type JournalKennzahlen,
   type VatPeriod,
   type Versteuerung,
+  kalenderjahr,
 } from "@haben/core";
 import type { Db, Tx } from "../../db/index.ts";
 import { leistungstagDerKette, nachLeistungBisZurRueckzahlung } from "../rechnungen/index.ts";
@@ -83,7 +84,7 @@ async function kleinunternehmerUmsaetze(period: VatPeriod, revenue: readonly Rev
   const { year, month } = lastMonthOfPeriod(period);
   // Der Zeitraum der Leistung in derselben Länge (Monat oder Quartal), mit seinem Stand am Ende
   const ende = (date: string) => {
-    const monat = { year: Number(date.slice(0, 4)), month: Number(date.slice(5, 7)) };
+    const monat = { year: kalenderjahr(date), month: Number(date.slice(5, 7)) };
     const letzter = lastMonthOfPeriod(isQuarter(period) ? { ...monat, month: quarterOfMonth(monat.month) } : monat);
     return lastDayOfMonth(letzter.year, letzter.month);
   };

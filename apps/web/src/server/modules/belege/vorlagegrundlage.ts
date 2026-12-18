@@ -1,9 +1,10 @@
 import type { Cents } from "@haben/core";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { angekuendigterAbschlagSql, inVorlageSql, vorlagegrundlageSql } from "../../db/vorlagegrundlage.ts";
 import { ABLEGEN_GRUND, belegZustand, VORLAGE_BUCHEN_TEXT, VORLAGE_HINWEIS, type BelegZustand } from "../../../lib/belegliste.ts";
 import { decimalToCentsGerundet } from "./betrag-lesen.ts";
+import { hatGespeichertePositionen } from "./positionen.ts";
 
 export {
   angekuendigterAbschlagSql,
@@ -55,7 +56,7 @@ export async function detailVorlage(
     angekuendigterAbschlag,
     zustand: zustandVon(doc, inVorlage),
     vorlagen: await vorlagenZumBeleg(id),
-    abschlag: abschlagZeilenAus(extraction),
+    abschlag: await abschlagZeilen(id, extraction),
   };
 }
 
@@ -94,8 +95,34 @@ export interface AbschlagZeile {
 }
 
 /**
+ * Die Zeilen für „Abschlag laut Schreiben“ (#3298, #3386): die **gespeicherten** Positionen des Belegs, dieselbe Quelle
+ * wie die Positionsliste. Die rohe KI-Auslesung gilt nur für Altbestand ohne gespeicherte Positionen — eine Korrektur
+ * von Hand steht in `document_splits` und nicht in der Auslesung, sonst bliebe die Anzeige samt Klammer auf dem
+ * falschen Stand (#3386).
+ */
+export async function abschlagZeilen(id: string, extraction: Record<string, unknown> | null, q: Db | Tx = db): Promise<AbschlagZeile[]> {
+  if (await hatGespeichertePositionen(id, q)) return abschlagZeilenAusSplits(id, q);
+  return abschlagZeilenAus(extraction);
+}
+
+/**
+ * Die Hauptzeilen der gespeicherten Positionen (`parent_id is null`) für „Abschlag laut Schreiben“ (#3386). Eine leere
+ * Beschreibung bleibt stehen: `document_splits.description` hat `""` als Vorgabe und die Anzeige braucht nur Netto und
+ * Satz. Unterzeilen (Privatanteil, „davon privat“) sind keine Abschlagzeilen und zählen nicht mit.
+ */
+export async function abschlagZeilenAusSplits(id: string, q: Db | Tx = db): Promise<AbschlagZeile[]> {
+  const zeilen = await q
+    .select({ beschreibung: schema.documentSplits.description, satz: schema.documentSplits.taxRate, netto: schema.documentSplits.net })
+    .from(schema.documentSplits)
+    .where(and(eq(schema.documentSplits.documentId, id), isNull(schema.documentSplits.parentId)))
+    .orderBy(asc(schema.documentSplits.position));
+  return zeilen.map((zeile) => ({ beschreibung: zeile.beschreibung.trim().slice(0, 200), satz: zeile.satz, netto: zeile.netto }));
+}
+
+/**
  * Die Belegzeilen aus `documents.extraction.positionen` (rohe KI-Antwort, Beschreibung/Steuersatz/Netto als Text) fuer
- * „Abschlag laut Schreiben“ (#3298); unlesbare oder fehlende Zeilen fallen weg.
+ * „Abschlag laut Schreiben“ (#3298), nur noch fuer Altbestand ohne gespeicherte Positionen (#3386); unlesbare oder
+ * fehlende Zeilen fallen weg.
  */
 export function abschlagZeilenAus(extraction: Record<string, unknown> | null): AbschlagZeile[] {
   const roh = extraction?.positionen;

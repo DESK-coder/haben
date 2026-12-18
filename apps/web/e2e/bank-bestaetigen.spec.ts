@@ -55,6 +55,53 @@ async function erloeseBuchen(purpose: string, amount: number) {
   await bank.allocate(ACTOR, { kind: "kategorie", transactionId: id, amount, kategorie: { kategorie: "erloese", steuersatz: 1900 } });
 }
 
+/** Ein Übertrag vom Konto der Datei auf ein zweites, neues Konto: Ausgang dort, Eingang hier, jeweils mit dem anderen Konto als Gegenkonto */
+async function uebertragAnlegen() {
+  const bank = await import("../src/server/modules/bank/index.ts");
+  const csv = (kontoIban: string, zeile: string[]) => {
+    const header = `"Girokonto";"${kontoIban}"\n""\n`;
+    const columns = `"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n`;
+    return { bytes: new TextEncoder().encode(`﻿${header}${columns}${zeile.map((c) => `"${c}"`).join(";")}\n`), filename: "uebertrag.csv" };
+  };
+  const zweck = "Uebertrag Ruecklage";
+  await bank.importStatement(
+    ACTOR,
+    csv("DE12 1203 0000 1234 5678 90", [
+      "20.10.26",
+      "20.10.26",
+      "Gebucht",
+      "Mustermann IT",
+      "Ruecklagenkonto",
+      zweck,
+      "Ausgang",
+      "DE02120300000000202051",
+      "-600,00",
+      "",
+      "",
+      "",
+    ]),
+    null,
+  );
+  await bank.importStatement(
+    ACTOR,
+    csv("DE02 1203 0000 0000 2020 51", [
+      "21.10.26",
+      "21.10.26",
+      "Gebucht",
+      "Mustermann IT",
+      "Mustermann IT",
+      zweck,
+      "Eingang",
+      "DE12120300001234567890",
+      "600,00",
+      "",
+      "",
+      "",
+    ]),
+    null,
+  );
+}
+
 test.afterAll(async () => {
   const { closeDatabase } = await import("../src/server/db/index.ts");
   await closeDatabase();
@@ -178,5 +225,22 @@ test("Vorschläge markieren (Klick, Leertaste) und gemeinsam bestätigen", async
     await expect(page).toHaveURL(/konto=(%22)?1200/);
     await expect(konto).toHaveValue("1200");
     await expect(text).toHaveValue("Reparatur");
+  });
+
+  await test.step("Geldtransit zwischen eigenen Konten sammelweise bestätigen (#2856)", async () => {
+    await uebertragAnlegen();
+    // Ohne `konto=alle` zeigt die Seite nur ein Konto, der Übertrag steht aber auf zweien
+    await gehe(page, "/bank?konto=alle&filter=alle");
+    const seiten = page.locator(".tx-wrap").filter({ hasText: "Uebertrag Ruecklage" });
+    await expect(seiten).toHaveCount(2);
+    // Beide Seiten zeigen den Vorschlag und lassen sich markieren
+    await expect(seiten.first()).toContainText("Vorschlag: Geldtransit mit");
+    await expect(seiten.last()).toContainText("Vorschlag: Geldtransit mit");
+    await seiten.first().getByRole("checkbox").check();
+    await page.getByRole("button", { name: "1 bestätigen" }).click();
+    // Ein Haken genügt: Haben bucht beide Seiten
+    await expect(page.getByText("2 Umsätze bestätigt und gebucht.")).toBeVisible();
+    await expect(seiten.first()).toContainText("Zugeordnet");
+    await expect(seiten.last()).toContainText("Zugeordnet");
   });
 });

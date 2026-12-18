@@ -71,7 +71,7 @@ function ReportsPage() {
 function BerichtSeite({ bericht }: { bericht: Awaited<ReturnType<typeof getReports>> }) {
   const { euer, open, years, stand, stichtag, versteuerung, gesamtumsatz } = bericht;
   // GmbH und UG bilanzieren (§ 238 HGB): Die Zahlen nach Zahlung sind dort keine EÜR, den Gewinn zeigt der Jahresabschluss
-  const { user } = Route.useRouteContext();
+  const { user, wirtschaftsjahrBeginn } = Route.useRouteContext();
   const inhaber = user.role === "inhaber";
   const bilanz = bericht.gewinnermittlung === "bilanz";
   const year = euer.year;
@@ -87,7 +87,8 @@ function BerichtSeite({ bericht }: { bericht: Awaited<ReturnType<typeof getRepor
   const overdueCount = receivables.filter((r) => r.daysOverdue > 0).length;
   const yearOptions = [...new Set([...years, year, currentYear()])].sort((a, b) => b - a);
   // Was vor dem gewählten Jahr entstanden und noch offen ist (#1110), für Forderungen und Verbindlichkeiten getrennt
-  const vorjahr = { forderungen: vorjahresStand(receivables, year), verbindlichkeiten: vorjahresStand(open.payables, year) };
+  const einstellung = { beginnMonat: wirtschaftsjahrBeginn };
+  const vorjahr = { forderungen: vorjahresStand(receivables, year, einstellung), verbindlichkeiten: vorjahresStand(open.payables, year, einstellung) };
 
   return (
     <>

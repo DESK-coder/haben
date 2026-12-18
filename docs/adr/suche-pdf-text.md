@@ -51,3 +51,7 @@ Die übrigen Eingaben aus [Die Suche bleibt in PostgreSQL](suche-postgres.md) bl
 - Neu bewerten, wenn Teilwörter im PDF ausdrücklich gewünscht werden oder p95 mit den Mengen aus #617 über 100 ms steigt.
 
 Die Messung wiederholen: siehe [Tests](../entwicklung.md#tests), `HABEN_SUCHMESSUNG`. Den Vergleich der drei Indizes gibt es nicht als Test; er ist mit diesem Pull Request einmal gelaufen.
+
+## Ergänzung zu [#3384](https://github.com/Speicherstadt/haben/issues/3384)
+
+Bei Fremdrechnungen gibt es keinen Archivbeleg. Deshalb verweist `file_texts.invoice_id` direkt auf die Rechnung. Haben liest das Original nach der Buchung aus. Der bestehende Job `document_texts` holt ältere Fremdrechnungen nach.

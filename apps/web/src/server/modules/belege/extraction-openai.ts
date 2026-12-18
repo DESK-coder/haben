@@ -19,7 +19,7 @@ import { pdfPageTexts, textForModel, type PdfToPageTexts } from "./pdf-seitentex
  * Selbst betriebener Dienst mit OpenAI-kompatibler Schnittstelle (POST /v1/chat/completions), z. B. Ollama, LM Studio,
  * vLLM oder Docker Model Runner. Referenz: https://platform.openai.com/docs/api-reference/chat/create und
  * https://docs.ollama.com/api/openai-compatibility. Bilder gehen als data:-URL im Teil „image_url“, PDFs vorher als
- * Seitenbilder. Hat ein PDF eine Textschicht, geht ihr Text mit (pdftotext, #329), mit EXTRACTION_INPUT=text statt der
+ * Seitenbilder. Hat ein PDF eine Textschicht, geht ihr Text mit (#329), mit EXTRACTION_INPUT=text statt der
  * Bilder für ein reines Textmodell. Strukturierte Ausgabe über response_format „json_schema“; lehnt der Dienst das ab, fragt Haben denselben
  * Dienst ohne und prüft die Antwort selbst gegen das Schema. Einen Ausweg zu einem anderen Anbieter gibt es nicht.
  */
@@ -98,10 +98,9 @@ async function modelInput(config: OpenAiConfig, bytes: Uint8Array, readable: Rea
       }
       if (pageTexts?.truncated) warnings.push(truncatedWarning(config.maxPages));
       for (const page of forModel.missingPages) warnings.push(`Seite ${page} hat keinen auslesbaren Text und fehlt in der Auslesung.`);
-      if (forModel.cut) warnings.push("Der Text des PDFs war sehr lang und wurde gekürzt.");
-      return { images: [], text, warnings };
     }
-    if (forModel.cut) warnings.push("Der Text des PDFs war sehr lang und wurde gekürzt.");
+    if (forModel.cut || pageTexts?.cut) warnings.push("Der Text des PDFs war sehr lang und wurde gekürzt.");
+    if (config.input === "text") return { images: [], text, warnings };
   }
   const { pages, truncated } = await deps.pdfToImages(bytes, config.maxPages);
   if (truncated) warnings.push(truncatedWarning(config.maxPages));

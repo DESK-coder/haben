@@ -147,6 +147,11 @@ describe("OpenAI-kompatibler Dienst", () => {
       ]);
     });
 
+    it.each(["text", "text-und-bild"] as const)("meldet die Wortgrenze des PDF-Lesers bei %s ohne Seitenwarnung", async (input) => {
+      const result = await extract({ input }, PDF, "pdf", images, async () => ({ pages: [SEITE], truncated: false, cut: true }));
+      expect(result.warnings).toEqual(["Der Text des PDFs war sehr lang und wurde gekürzt."]);
+    });
+
     it("nur Text ohne Textschicht: verständliche Meldung, nichts geht an den Dienst", async () => {
       await expect(extract({ input: "text" }, PDF, "pdf", noPdf, noText)).rejects.toMatchObject({
         reason: "kein-text",

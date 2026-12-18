@@ -115,7 +115,7 @@ export async function withAdvanceVatChange<T>(tx: Tx, invoiceId: string | null, 
     const after = await loadAdvanceVatPlan(original, tx);
     const changes = advanceVatDifference(before[i]!.postingChanges, after.postingChanges);
     const balanceChanges = advanceBalanceDifference(before[i]!.balanceChanges, after.balanceChanges).filter(
-      (change) => !after.transitionYear || change.date >= `${after.transitionYear}-01-01`,
+      (change) => !after.transitionStart || change.date >= after.transitionStart,
     );
     if (!changes.length && !balanceChanges.length) continue;
     const books = await openBooks(tx);

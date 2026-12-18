@@ -912,7 +912,10 @@ test("ungeeignetes PDF erst nach Bestätigung nur als Bild speichern", async ({ 
   await karte.getByLabel("Datei für das Briefpapier").setInputFiles(datei);
   await page.getByRole("dialog", { name: "PDF nur als Bild verwenden?" }).getByRole("button", { name: "Als Bild speichern" }).click();
   await expect(karte.getByRole("img", { name: "Aktuelles Briefpapier" })).toBeVisible();
-  await expect(karte.getByRole("status").last()).toContainText("Gespeichert");
+  await expect(karte.getByRole("status").last()).toContainText("Briefpapier gespeichert.");
+  await karte.getByRole("button", { name: "Entfernen" }).click();
+  await page.getByRole("dialog", { name: "Briefpapier entfernen?" }).getByRole("button", { name: "Entfernen" }).click();
+  await expect(karte.getByText("Noch kein Briefpapier.")).toBeVisible();
   await page.context().close();
 });
 

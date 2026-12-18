@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { directDebitFor } from "./lastschrift.ts";
 import { UserError } from "../../errors.ts";
-import { ansprechpartnerSnapshot, loadCompany, loadLetterhead, loadUnitCodes, mitBriefpapier, withCustomLayout } from "../stammdaten/index.ts";
+import { ansprechpartnerSnapshot, loadCompany, loadLetterhead, loadUnitCodes, withCustomLayout } from "../stammdaten/index.ts";
 import { invoiceDocumentTotals, invoiceTotalsById } from "./invoice-taxes.ts";
 import { deductedRefs } from "./advance-deductions.ts";
 import { buyerFrom, documentFor, draftSeller } from "./invoice-document.ts";
@@ -80,7 +80,7 @@ export async function timesheetDraftPdf(id: string): Promise<DraftPdf | null> {
   const { issueDate, currency, language } = invoice;
   const letterhead = await loadLetterhead();
   const draft = buildTimesheetDraftPdf({ ...letterhead, issueDate, currency, ...(language ? { language } : {}), seller, buyer, entries });
-  return draft ? mitBriefpapier(draft, letterhead) : null;
+  return draft;
 }
 
 /** Entwurf eines Angebots; null, wenn es keinen Entwurf mit dieser Id gibt */

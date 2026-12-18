@@ -1,4 +1,4 @@
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef, PDFString } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRef, PDFString } from "pdf-lib";
 import type { LetterheadOptions } from "@haben/core";
 
 export { pruefeBriefpapierPdf } from "./briefpapier-pdf-pruefung.ts";
@@ -39,8 +39,9 @@ function kopiereDruckbareLinks(
     const annot = quelle.context.lookup(reference, PDFDict);
     const rect = annot.lookupMaybe(PDFName.of("Rect"), PDFArray);
     const action = lookupDict(annot, "A");
-    const uri = action?.lookupMaybe(PDFName.of("URI"), PDFString)?.decodeText();
-    if (!rect || !uri || !/^(https?:|mailto:)/i.test(uri)) continue;
+    const uriObject = action?.get(PDFName.of("URI"));
+    const uri = uriObject instanceof PDFString || uriObject instanceof PDFHexString ? uriObject.decodeText() : undefined;
+    if (rect?.size() !== 4 || !uri || !/^(https?:|mailto:)/i.test(uri)) continue;
     const [x1, y1, x2, y2] = rect.asArray().map((value) => quelle.context.lookup(value, PDFNumber).asNumber());
     const ecken = [
       drehePunkt({ x: x1!, y: y1! }, crop, winkel),
@@ -59,7 +60,7 @@ function kopiereDruckbareLinks(
       Rect: [mediaBox.x + x + minX * scale, mediaBox.y + y + minY * scale, mediaBox.x + x + maxX * scale, mediaBox.y + y + maxY * scale],
       Border: [0, 0, 0],
       F: 4,
-      A: { S: "URI", URI: PDFString.of(uri) },
+      A: { S: "URI", URI: PDFHexString.fromText(uri) },
     });
     zielSeite.node.addAnnot(zielSeite.doc.context.register(copied));
   }

@@ -39,6 +39,7 @@ ENV NODE_ENV=production \
     PORT=3000 \
     ERIC_WORKER_PATH=/app/packages/elster/src/worker.ts \
     PDF_WORKER_PATH=/app/apps/web/src/server/modules/belege/pdf-worker.ts \
+    BRIEFPAPIER_PDF_WORKER_PATH=/app/apps/web/src/server/modules/stammdaten/briefpapier-pdf-worker.ts \
     HABEN_EINVOICE_DIR=/app/packages/dokumente \
     DOCUMENTS_DIR=/var/lib/haben/belege \
     ERIC_LOG_DIR=/var/lib/haben/eric-log \

@@ -4,7 +4,6 @@ import { asc, eq } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { MAX_INVOICE_ATTACHMENTS } from "./attachment-limit.ts";
 import { attachStoredToInvoice, listInvoiceAttachments, storeAttachmentFile } from "./attachments.ts";
-import { mitBriefpapier } from "../stammdaten/index.ts";
 
 /*
  * Stundennachweis als Anhang (#417, Teil 3): Eine Rechnung mit Leistungseinträgen (aus „Abrechnen“) bekommt beim
@@ -76,7 +75,7 @@ export async function renderTimesheet(
   const entries = await timesheetEntries(tx, invoiceId, true);
   const { number, issueDate, currency, language, seller, buyer } = doc;
   const pdf = timesheetPdf({ ...letterhead, number, issueDate, currency, ...(language ? { language } : {}), seller, buyer, entries });
-  return mitBriefpapier(pdf, letterhead);
+  return pdf;
 }
 
 type StoredTimesheet = { filename: string; sha256: string; size: number };

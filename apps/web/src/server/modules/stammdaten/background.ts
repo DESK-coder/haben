@@ -1,4 +1,4 @@
-import { embedsInPdf, logoFormat, pruefeBriefpapierPdf, type Logo } from "@haben/dokumente";
+import { embedsInPdf, logoFormat, type Logo } from "@haben/dokumente";
 import { createPdfReader, PdfError } from "@speicherstadt/pdf";
 import { eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
@@ -6,6 +6,7 @@ import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { env } from "../../env.ts";
+import { pruefeBriefpapierPdfBegrenzt } from "./briefpapier-pdf-prozess.ts";
 
 /** Briefpapier hinter den Belegen; die Datei ist deshalb enger begrenzt als ein Anhang */
 
@@ -87,7 +88,7 @@ export async function inspectBackgroundUpload(upload: Uint8Array): Promise<{ fal
     if (!format) throw new BackgroundError("Als Briefpapier gehen PNG, JPEG und PDF.");
     return { fallbackReasons: [] };
   }
-  const pruefung = await pruefeBriefpapierPdf(upload);
+  const pruefung = await pruefeBriefpapierPdfBegrenzt(upload);
   if (pruefung.geeignet) return { fallbackReasons: [] };
   // Ein PDF, das sich nicht in das bisherige Bildformat umwandeln lässt, kann nicht bestätigt gespeichert werden.
   const image = await firstPageImage(upload);
@@ -100,7 +101,7 @@ export async function saveBackground(actor: string, upload: Uint8Array, fallback
   if (upload.length === 0) throw new BackgroundError("Die Datei ist leer.");
   if (upload.length > MAX_BACKGROUND_BYTES) throw new BackgroundError("Das Briefpapier darf höchstens 2 MB groß sein.");
   if (isPdf(upload)) {
-    const pruefung = await pruefeBriefpapierPdf(upload);
+    const pruefung = await pruefeBriefpapierPdfBegrenzt(upload);
     if (pruefung.geeignet) {
       await withActor(actor, (tx) => putBackground(tx, upload, true));
       return;
@@ -119,7 +120,7 @@ export async function putBackground(tx: Tx, data: Uint8Array, pdf = false): Prom
   if (data.length > MAX_BACKGROUND_BYTES) throw new BackgroundError("Das Briefpapier darf höchstens 2 MB groß sein.");
   pdf = pdf || isPdf(data);
   if (pdf) {
-    const pruefung = await pruefeBriefpapierPdf(data);
+    const pruefung = await pruefeBriefpapierPdfBegrenzt(data);
     if (!pruefung.geeignet) throw new BackgroundError(`Das PDF-Briefpapier ist nicht geeignet: ${pruefung.gruende.join(" ")}`);
   }
   const format = logoFormat(data);

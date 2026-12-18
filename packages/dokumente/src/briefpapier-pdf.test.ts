@@ -1,5 +1,5 @@
 import { deflateSync } from "node:zlib";
-import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, PDFString, StandardFonts } from "pdf-lib";
+import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFRef, PDFString, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { sampleDocument } from "./samples.ts";
 import { briefpapierUnterlegen, pruefeBriefpapierPdf } from "./briefpapier-pdf.ts";
@@ -11,13 +11,38 @@ describe("PDF-Briefpapier", () => {
     expect(await pruefeBriefpapierPdf(renderInvoicePdf(sampleDocument()))).toEqual({ geeignet: true, gruende: [] });
   });
 
+  it("akzeptiert druckbare Links mit hexadezimal gespeicherten URIs", async () => {
+    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
+    const annotation = pdf.context.obj({
+      Type: "Annot",
+      Subtype: "Link",
+      Rect: [20, 20, 150, 40],
+      Border: [0, 0, 0],
+      F: 4,
+      A: { S: "URI", URI: PDFHexString.fromText("https://example.org") },
+    });
+    pdf.getPages()[0]!.node.addAnnot(pdf.context.register(annotation));
+
+    expect(await pruefeBriefpapierPdf(await pdf.save())).toEqual({ geeignet: true, gruende: [] });
+  });
+
+  it("lehnt eine erste Seite ohne Inhaltsstream ab", async () => {
+    const pdf = await PDFDocument.create();
+    pdf.addPage();
+
+    const result = await pruefeBriefpapierPdf(await pdf.save());
+
+    expect(result.geeignet).toBe(false);
+    expect(result.gruende).toContain("Die erste PDF-Seite lässt sich nicht verlustfrei einbinden.");
+  });
+
   it("lehnt nicht eingebettete Schriften ab", async () => {
     const pdf = await PDFDocument.create();
     pdf.addPage().drawText("Nicht eingebettet", { font: await pdf.embedFont(StandardFonts.Helvetica) });
     expect((await pruefeBriefpapierPdf(await pdf.save())).gruende.join(" ")).toContain("Schrift ist nicht in das PDF eingebettet");
   });
 
-  it("akzeptiert selbst eingebettete Type-3-Schriften ohne FontDescriptor", async () => {
+  it("leitet Type-3-Schriften an den Bild-Fallback weiter", async () => {
     const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
     const page = pdf.getPages()[0]!;
     const charProc = pdf.context.register(pdf.context.stream(new TextEncoder().encode("600 0 d0 0 0 600 700 re f")));
@@ -41,169 +66,6 @@ describe("PDF-Briefpapier", () => {
     resources.set(PDFName.of("Font"), fonts);
     page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3 12 Tf 100 700 Td (A) Tj ET"))));
 
-    expect(await pruefeBriefpapierPdf(await pdf.save())).toEqual({ geeignet: true, gruende: [] });
-  });
-
-  it("lehnt Type-3-Schriften ohne CharProcs ab", async () => {
-    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
-    const page = pdf.getPages()[0]!;
-    const font = pdf.context.register(
-      pdf.context.obj({
-        Type: "Font",
-        Subtype: "Type3",
-        FontBBox: [0, 0, 600, 700],
-        FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
-        Encoding: { Type: "Encoding", Differences: [65, "A"] },
-        FirstChar: 65,
-        LastChar: 65,
-        Widths: [600],
-        Resources: {},
-      }),
-    );
-    const resources = page.node.Resources()!;
-    const fonts = resources.lookupMaybe(PDFName.of("Font"), PDFDict) ?? pdf.context.obj({});
-    fonts.set(PDFName.of("Type3MissingCharProcs"), font);
-    resources.set(PDFName.of("Font"), fonts);
-    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3MissingCharProcs 12 Tf 100 700 Td (A) Tj ET"))));
-
-    expect((await pruefeBriefpapierPdf(await pdf.save())).geeignet).toBe(false);
-  });
-
-  it("lehnt verwendete Type-3-Glyphen ohne CharProc-Stream ab", async () => {
-    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
-    const page = pdf.getPages()[0]!;
-    const font = pdf.context.register(
-      pdf.context.obj({
-        Type: "Font",
-        Subtype: "Type3",
-        FontBBox: [0, 0, 600, 700],
-        FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
-        CharProcs: {},
-        Encoding: { Type: "Encoding", Differences: [65, "A"] },
-        FirstChar: 65,
-        LastChar: 65,
-        Widths: [600],
-        Resources: {},
-      }),
-    );
-    const resources = page.node.Resources()!;
-    const fonts = resources.lookupMaybe(PDFName.of("Font"), PDFDict) ?? pdf.context.obj({});
-    fonts.set(PDFName.of("Type3MissingGlyph"), font);
-    resources.set(PDFName.of("Font"), fonts);
-    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3MissingGlyph 12 Tf 100 700 Td (A) Tj ET"))));
-
-    expect((await pruefeBriefpapierPdf(await pdf.save())).geeignet).toBe(false);
-  });
-
-  it("behält die Type-3-Schrift über Inhaltsstreams hinweg", async () => {
-    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
-    const page = pdf.getPages()[0]!;
-    const font = pdf.context.register(
-      pdf.context.obj({
-        Type: "Font",
-        Subtype: "Type3",
-        FontBBox: [0, 0, 600, 700],
-        FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
-        CharProcs: {},
-        Encoding: { Type: "Encoding", Differences: [65, "A"] },
-        FirstChar: 65,
-        LastChar: 65,
-        Widths: [600],
-        Resources: {},
-      }),
-    );
-    const resources = page.node.Resources()!;
-    const fonts = resources.lookupMaybe(PDFName.of("Font"), PDFDict) ?? pdf.context.obj({});
-    fonts.set(PDFName.of("Type3Split"), font);
-    resources.set(PDFName.of("Font"), fonts);
-    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3Split 12 Tf 100 700 Td"))));
-    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("(A) Tj ET"))));
-
-    expect((await pruefeBriefpapierPdf(await pdf.save())).geeignet).toBe(false);
-  });
-
-  it("akzeptiert WinAnsi-Type-3-Glyphen außerhalb des ASCII-Bereichs", async () => {
-    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
-    const page = pdf.getPages()[0]!;
-    const charProc = pdf.context.register(pdf.context.stream(new TextEncoder().encode("600 0 d0 0 0 600 700 re f")));
-    const font = pdf.context.register(
-      pdf.context.obj({
-        Type: "Font",
-        Subtype: "Type3",
-        FontBBox: [0, 0, 600, 700],
-        FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
-        CharProcs: { eacute: charProc },
-        Encoding: "WinAnsiEncoding",
-        FirstChar: 233,
-        LastChar: 233,
-        Widths: [600],
-        Resources: {},
-      }),
-    );
-    const resources = page.node.Resources()!;
-    const fonts = resources.lookupMaybe(PDFName.of("Font"), PDFDict) ?? pdf.context.obj({});
-    fonts.set(PDFName.of("Type3WinAnsi"), font);
-    resources.set(PDFName.of("Font"), fonts);
-    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3WinAnsi 12 Tf 100 700 Td (\\351) Tj ET"))));
-
-    expect(await pruefeBriefpapierPdf(await pdf.save())).toEqual({ geeignet: true, gruende: [] });
-  });
-
-  it("akzeptiert StandardEncoding-Type-3-Glyphen außerhalb des ASCII-Bereichs", async () => {
-    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
-    const page = pdf.getPages()[0]!;
-    const charProc = pdf.context.register(pdf.context.stream(new TextEncoder().encode("600 0 d0 0 0 600 700 re f")));
-    const font = pdf.context.register(
-      pdf.context.obj({
-        Type: "Font",
-        Subtype: "Type3",
-        FontBBox: [0, 0, 600, 700],
-        FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
-        CharProcs: { A: charProc, exclamdown: charProc },
-        // PDF Reference 1.7 §§5.5.5, 5.7.1: ohne BaseEncoding gilt für nonsymbolische Fonts StandardEncoding.
-        FontDescriptor: pdf.context.register(pdf.context.obj({ Type: "FontDescriptor", FontName: "Fixture", Flags: 32, ItalicAngle: 0 })),
-        Encoding: { Type: "Encoding", Differences: [65, "A"] },
-        FirstChar: 161,
-        LastChar: 161,
-        Widths: [600],
-        Resources: {},
-      }),
-    );
-    const resources = page.node.Resources()!;
-    const fonts = resources.lookupMaybe(PDFName.of("Font"), PDFDict) ?? pdf.context.obj({});
-    fonts.set(PDFName.of("Type3StandardEncoding"), font);
-    resources.set(PDFName.of("Font"), fonts);
-    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3StandardEncoding 12 Tf <A1> Tj ET"))));
-
-    expect(await pruefeBriefpapierPdf(await pdf.save())).toEqual({ geeignet: true, gruende: [] });
-  });
-
-  it("lehnt StandardEncoding als benannte Type-3-Kodierung ab", async () => {
-    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
-    const page = pdf.getPages()[0]!;
-    const charProc = pdf.context.register(pdf.context.stream(new TextEncoder().encode("600 0 d0 0 0 600 700 re f")));
-    const font = pdf.context.register(
-      pdf.context.obj({
-        Type: "Font",
-        Subtype: "Type3",
-        FontBBox: [0, 0, 600, 700],
-        FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
-        CharProcs: { exclamdown: charProc },
-        Encoding: "StandardEncoding",
-        FirstChar: 161,
-        LastChar: 161,
-        Widths: [600],
-        Resources: {},
-      }),
-    );
-    const resources = page.node.Resources()!;
-    const fonts = resources.lookupMaybe(PDFName.of("Font"), PDFDict) ?? pdf.context.obj({});
-    fonts.set(PDFName.of("Type3InvalidStandardEncoding"), font);
-    resources.set(PDFName.of("Font"), fonts);
-    page.node.addContentStream(
-      pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3InvalidStandardEncoding 12 Tf 100 700 Td <A1> Tj ET"))),
-    );
-
     expect((await pruefeBriefpapierPdf(await pdf.save())).geeignet).toBe(false);
   });
 
@@ -213,127 +75,6 @@ describe("PDF-Briefpapier", () => {
 
   it("begrenzt auch die Textoperanden innerhalb eines TJ-Arrays", () => {
     expect(parseContent(`[${"()".repeat(1_001)}] TJ`, () => false).ungueltig).toBe(true);
-  });
-
-  it("akzeptiert MacRoman-Type-3-Glyphen außerhalb des ASCII-Bereichs", async () => {
-    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
-    const page = pdf.getPages()[0]!;
-    const charProc = pdf.context.register(pdf.context.stream(new TextEncoder().encode("600 0 d0 0 0 600 700 re f")));
-    const font = pdf.context.register(
-      pdf.context.obj({
-        Type: "Font",
-        Subtype: "Type3",
-        FontBBox: [0, 0, 600, 700],
-        FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
-        CharProcs: { eacute: charProc },
-        Encoding: "MacRomanEncoding",
-        FirstChar: 142,
-        LastChar: 142,
-        Widths: [600],
-        Resources: {},
-      }),
-    );
-    const resources = page.node.Resources()!;
-    const fonts = resources.lookupMaybe(PDFName.of("Font"), PDFDict) ?? pdf.context.obj({});
-    fonts.set(PDFName.of("Type3MacRoman"), font);
-    resources.set(PDFName.of("Font"), fonts);
-    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3MacRoman 12 Tf 100 700 Td (\\216) Tj ET"))));
-
-    expect(await pruefeBriefpapierPdf(await pdf.save())).toEqual({ geeignet: true, gruende: [] });
-  });
-
-  it("akzeptiert MacExpert-Type-3-Glyphen außerhalb des ASCII-Bereichs", async () => {
-    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
-    const page = pdf.getPages()[0]!;
-    const charProc = pdf.context.register(pdf.context.stream(new TextEncoder().encode("600 0 d0 0 0 600 700 re f")));
-    const font = pdf.context.register(
-      pdf.context.obj({
-        Type: "Font",
-        Subtype: "Type3",
-        FontBBox: [0, 0, 600, 700],
-        FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
-        CharProcs: { AEsmall: charProc },
-        Encoding: "MacExpertEncoding",
-        FirstChar: 190,
-        LastChar: 190,
-        Widths: [600],
-        Resources: {},
-      }),
-    );
-    const resources = page.node.Resources()!;
-    const fonts = resources.lookupMaybe(PDFName.of("Font"), PDFDict) ?? pdf.context.obj({});
-    fonts.set(PDFName.of("Type3MacExpert"), font);
-    resources.set(PDFName.of("Font"), fonts);
-    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3MacExpert 12 Tf 100 700 Td (\\276) Tj ET"))));
-
-    expect(await pruefeBriefpapierPdf(await pdf.save())).toEqual({ geeignet: true, gruende: [] });
-  });
-
-  it("erkennt fehlende MacExpert-Glyphen aus der Appendix-Tabelle", async () => {
-    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
-    const page = pdf.getPages()[0]!;
-    const charProc = pdf.context.register(pdf.context.stream(new TextEncoder().encode("600 0 d0 0 0 600 700 re f")));
-    const font = pdf.context.register(
-      pdf.context.obj({
-        Type: "Font",
-        Subtype: "Type3",
-        FontBBox: [0, 0, 600, 700],
-        FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
-        CharProcs: { comma: charProc, colon: charProc, onequarter: charProc, nsuperior: charProc },
-        Encoding: "MacExpertEncoding",
-        FirstChar: 44,
-        LastChar: 246,
-        Widths: Array.from({ length: 203 }, () => 600),
-        Resources: {},
-      }),
-    );
-    const resources = page.node.Resources()!;
-    const fonts = resources.lookupMaybe(PDFName.of("Font"), PDFDict) ?? pdf.context.obj({});
-    fonts.set(PDFName.of("Type3MacExpertLuecken"), font);
-    resources.set(PDFName.of("Font"), fonts);
-    page.node.addContentStream(
-      pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /Type3MacExpertLuecken 12 Tf 100 700 Td <2C3A47F6> Tj ET"))),
-    );
-
-    expect(await pruefeBriefpapierPdf(await pdf.save())).toEqual({ geeignet: true, gruende: [] });
-  });
-
-  it("lehnt Textoperatoren mit fehlender Font-Ressource ab", async () => {
-    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
-    const page = pdf.getPages()[0]!;
-    page.node.addContentStream(pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /MissingFont 12 Tf (A) Tj ET"))));
-
-    expect((await pruefeBriefpapierPdf(await pdf.save())).geeignet).toBe(false);
-  });
-
-  it("stellt die Type-3-Schrift mit dem Grafikzustand q/Q wieder her", async () => {
-    const pdf = await PDFDocument.load(renderInvoicePdf(sampleDocument()));
-    const page = pdf.getPages()[0]!;
-    const encoding = { Type: "Encoding", Differences: [66, "B"] };
-    const makeFont = (charProcs: Record<string, PDFRef>) =>
-      pdf.context.register(
-        pdf.context.obj({
-          Type: "Font",
-          Subtype: "Type3",
-          FontBBox: [0, 0, 600, 700],
-          FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
-          CharProcs: charProcs,
-          Encoding: encoding,
-          FirstChar: 66,
-          LastChar: 66,
-          Widths: [600],
-          Resources: {},
-        }),
-      );
-    const charProc = pdf.context.register(pdf.context.stream(new TextEncoder().encode("600 0 d0 0 0 600 700 re f")));
-    const fonts = pdf.context.obj({ MissingB: makeFont({}), HasB: makeFont({ B: charProc }) });
-    const resources = page.node.Resources()!;
-    resources.set(PDFName.of("Font"), fonts);
-    page.node.addContentStream(
-      pdf.context.register(pdf.context.stream(new TextEncoder().encode("BT /MissingB 12 Tf ET q BT /HasB 12 Tf ET Q BT 100 700 Td (B) Tj ET"))),
-    );
-
-    expect((await pruefeBriefpapierPdf(await pdf.save())).geeignet).toBe(false);
   });
 
   it("lehnt nicht eingebettete Schriften in Form-XObjects ab", async () => {
@@ -460,7 +201,7 @@ describe("PDF-Briefpapier", () => {
     const annots = page.node.Annots();
     expect(annots?.size()).toBe(2);
     const copied = (annots?.asArray() ?? []).map((reference) => pdf.context.lookup(reference, PDFDict));
-    const uris = copied.map((annotation) => annotation.lookup(PDFName.of("A"), PDFDict).lookup(PDFName.of("URI"), PDFString).decodeText());
+    const uris = copied.map((annotation) => annotation.lookup(PDFName.of("A"), PDFDict).lookupMaybe(PDFName.of("URI"), PDFHexString)?.decodeText());
     expect(page.node.Contents()).toBeInstanceOf(PDFArray);
     expect(uris).toEqual(["https://example.org", "mailto:info@example.org"]);
     const xobjects = page.node.Resources()!.lookup(PDFName.of("XObject"), PDFDict);

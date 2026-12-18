@@ -1,4 +1,4 @@
-import { PDFDocument, PDFName, PDFString, type PDFObject } from "pdf-lib";
+import { PDFDocument, PDFHexString, PDFName, PDFString, type PDFObject } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { hatUnsichereBriefpapierAktion } from "./briefpapier-pdf-aktionen.ts";
 
@@ -21,6 +21,12 @@ async function pdfMitLink(aktion: { [key: string]: PdfLiteral }): Promise<PDFDoc
 describe("PDF-Briefpapier-Aktionen", () => {
   it.each(["https://example.org", "mailto:info@example.org"])("erlaubt druckbare URI-Aktion %s", async (uri) => {
     const pdf = await pdfMitLink({ S: "URI", URI: PDFString.of(uri) });
+
+    expect(hatUnsichereBriefpapierAktion(pdf)).toBe(false);
+  });
+
+  it("erlaubt eine hexadezimal gespeicherte druckbare URI-Aktion", async () => {
+    const pdf = await pdfMitLink({ S: "URI", URI: PDFHexString.fromText("https://example.org") });
 
     expect(hatUnsichereBriefpapierAktion(pdf)).toBe(false);
   });

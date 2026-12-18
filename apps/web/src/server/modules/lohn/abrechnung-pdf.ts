@@ -2,7 +2,7 @@ import { BESCHAEFTIGUNGSARTEN, KONFESSIONEN, legalInfo, monatsgrenzen } from "@h
 import { buildLohnabrechnungPdf, type LohnabrechnungDocument } from "@haben/dokumente";
 import { db, type Db, type Tx } from "../../db/index.ts";
 import type { PayslipMitarbeiter } from "../../db/schema.ts";
-import { loadCompany, loadLetterhead, mitBriefpapier } from "../stammdaten/index.ts";
+import { loadCompany, loadLetterhead } from "../stammdaten/index.ts";
 import type { Payslip } from "./payroll.ts";
 
 /*
@@ -95,5 +95,5 @@ export async function abrechnungDokument(p: Payslip, options: { entwurf: boolean
 
 export async function abrechnungPdf(p: Payslip, options: { entwurf: boolean; heute: string; q?: Db | Tx }): Promise<Uint8Array> {
   const document = await abrechnungDokument(p, options);
-  return mitBriefpapier(buildLohnabrechnungPdf(document), document);
+  return buildLohnabrechnungPdf(document);
 }

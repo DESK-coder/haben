@@ -1,4 +1,4 @@
-import { PDFArray, PDFDict, PDFName, PDFRawStream, PDFString, type PDFDocument, type PDFObject } from "pdf-lib";
+import { PDFArray, PDFDict, PDFHexString, PDFName, PDFRawStream, PDFString, type PDFDocument, type PDFObject } from "pdf-lib";
 
 const name = (value: string) => PDFName.of(value);
 const GEFAEHRLICHE_SCHLUESSEL = ["AA", "OpenAction", "JavaScript", "JS", "Next", "EmbeddedFiles", "EmbeddedFile", "EF", "AF", "XFA", "RichMedia"] as const;
@@ -27,9 +27,24 @@ function sichereUriAktion(object: PDFDict): boolean {
   const subtype = object.lookupMaybe(name("S"), PDFName);
   if (subtype?.toString() !== "/URI") return false;
 
-  const uri = object.lookupMaybe(name("URI"), PDFString)?.decodeText();
+  const uri = pdfStringText(object, "URI");
   const hatSteuerzeichen = uri?.split("").some((zeichen) => zeichen.charCodeAt(0) <= 0x20 || zeichen.charCodeAt(0) === 0x7f);
   return typeof uri === "string" && !hatSteuerzeichen && /^(?:https?:\/\/|mailto:)/i.test(uri);
+}
+
+/** Liest PDF-Textstrings unabhängig davon, ob sie als Literal oder hexadezimal gespeichert sind. */
+export function pdfStringText(object: PDFDict, key: string): string | undefined {
+  try {
+    const value = object.lookupMaybe(name(key), PDFString);
+    if (value) return value.decodeText();
+  } catch {
+    // Ein Hex-String ist kein PDFString; die zweite Abfrage liest ihn typisiert.
+  }
+  try {
+    return object.lookupMaybe(name(key), PDFHexString)?.decodeText();
+  } catch {
+    return undefined;
+  }
 }
 
 /** Erlaubt nur druckbare Web- und E-Mail-Links; andere Aktionen und aktive Inhalte sind nicht einbettbar. */

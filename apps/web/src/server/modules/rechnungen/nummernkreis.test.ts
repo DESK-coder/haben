@@ -223,6 +223,15 @@ describe.skipIf(!testDatabaseUrl)("Monat im Nummernformat und durchlaufender Zä
     const storno = await invoices.cancelInvoice(actor, original.id, "2027-01-04");
     expect([original.number, storno.number]).toEqual(["RE-2026-0001", "RE-2027-0002"]);
   });
+  it("startet den durchlaufenden Kreis hinter der höchsten Nummer aller Monatskreise", async () => {
+    const format = "RE-{JJ}{MM}-{NNNN}";
+    await formats.saveNumberFormats(actor, { invoice: format, quote: QUOTE, invoiceMonthly: true });
+    await invoices.setNextNumber(actor, "2026-10-01", 8);
+    await invoices.setNextNumber(actor, "2026-11-01", 3);
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNNN}", quote: QUOTE, invoiceRunning: true });
+    expect(await finalizeNew("2026-12-01")).toBe("RE-2026-0009");
+  });
+
   it("zählt beim erneuten Einschalten des durchlaufenden Zählers hinter der letzten Nummer des Jahres weiter", async () => {
     await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNNN}", quote: QUOTE, invoiceRunning: true });
     expect(await finalizeNew("2026-03-02")).toBe("RE-2026-0001");

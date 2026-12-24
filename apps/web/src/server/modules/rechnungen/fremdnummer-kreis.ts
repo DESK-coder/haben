@@ -1,4 +1,4 @@
-import { DEFAULT_INVOICE_NUMBER_FORMAT, monthlyCounterCircle, parseDocumentNumber, kalenderjahr } from "@haben/core";
+import { DEFAULT_INVOICE_NUMBER_FORMAT, formatDocumentNumber, monthlyCounterCircle, parseDocumentNumber, kalenderjahr } from "@haben/core";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
 import { lockNumbering, NumberSettingsChangedError } from "./number-counter.ts";
@@ -51,7 +51,11 @@ async function foreignCircle(
   // Eine laufende Nummer, die der eigene Zähler nie erreicht, liegt in keinem eigenen Kreis
   if (!parsed || parsed.counter >= MAX_COUNTER) return null;
   // Das Jahr aus der Nummer: Mit ihm bildete das eigene Format dieselbe Nummer, nicht mit dem Datum der Fremdrechnung
-  const year = settings.monthly ? monthlyCounterCircle(issueDate) : settings.running ? 0 : (parsed.year ?? kalenderjahr(issueDate));
+  const year = settings.monthly
+    ? monthlyCircleFromNumber(settings.format, number, parsed.counter, parsed.customerNumber, parsed.year ?? kalenderjahr(issueDate))
+    : settings.running
+      ? 0
+      : (parsed.year ?? kalenderjahr(issueDate));
   if (!settings.perCustomer) return { year, contactId: null, counter: parsed.counter };
   // Beim Zähler je Kunde gehört die Nummer dem Kontakt mit der Kundennummer aus {KUNDENNR}; sie ist über alle Kontakte
   // eindeutig (customerNumberConflict). Ohne solchen Kontakt gibt es den Kreis noch nicht; bekommt später ein Kontakt
@@ -59,6 +63,15 @@ async function foreignCircle(
   if (!parsed.customerNumber) return null;
   const [contact] = await tx.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(schema.contacts.kundennummer, parsed.customerNumber)).limit(1);
   return contact ? { year, contactId: contact.id, counter: parsed.counter } : null;
+}
+
+/** Kreis aus der Nummer ermitteln, denn das Rechnungsdatum kann in einem anderen Monat liegen. */
+function monthlyCircleFromNumber(format: string, number: string, counter: number, customerNumber: string | null, year: number): number {
+  for (let month = 1; month <= 12; month++) {
+    const date = `${year}-${String(month).padStart(2, "0")}-01`;
+    if (formatDocumentNumber(format, date, counter, customerNumber ?? undefined) === number) return monthlyCounterCircle(date);
+  }
+  throw new Error("Die Monatsnummer passt zu keinem Monat ihres Nummernformats.");
 }
 
 /** Hebt den Zähler des Kreises auf mindestens `counter`, unter der Sperre des Kreises; nie nach unten */

@@ -9,6 +9,7 @@ import {
   documentNumberLengthProblem,
   formatDocumentNumber,
   monthlyCounterCircle,
+  parseDocumentNumber,
   usesCustomerNumber,
   voucherField,
   type FinalizedCircleRef,
@@ -360,7 +361,17 @@ function monthlySeeds(documents: NumberedRecord[], format: string, perCustomer: 
       formatDocumentNumber(format, document.date, last, document.customerNumber ?? undefined) !== document.number
     )
       continue;
-    const year = monthlyCounterCircle(document.date);
+    const parsed = parseDocumentNumber(format, document.number, document.date);
+    if (!parsed) continue;
+    const calendarYear = parsed.year ?? Number(document.date.slice(0, 4));
+    let year = monthlyCounterCircle(document.date);
+    for (let monthNumber = 1; monthNumber <= 12; monthNumber++) {
+      const date = `${calendarYear}-${String(monthNumber).padStart(2, "0")}-01`;
+      if (formatDocumentNumber(format, date, last, document.customerNumber ?? undefined) === document.number) {
+        year = monthlyCounterCircle(date);
+        break;
+      }
+    }
     const contactId = perCustomer ? document.contactId : null;
     const key = `${year}:${contactId ?? ""}`;
     const month = result.get(key);

@@ -10,6 +10,7 @@ describe.skipIf(!testDatabaseUrl)("Monat im Nummernformat und durchlaufender Zä
   let quotes: typeof import("./quotes.ts");
   let contacts: typeof import("../stammdaten/contacts.ts");
   let formats: typeof import("./number-formats.ts");
+  let foreign: typeof import("./fremdrechnung.ts");
   const actor = "test-user";
   let contactId: string;
 
@@ -45,6 +46,7 @@ describe.skipIf(!testDatabaseUrl)("Monat im Nummernformat und durchlaufender Zä
     quotes = await import("./quotes.ts");
     contacts = await import("../stammdaten/contacts.ts");
     formats = await import("./number-formats.ts");
+    foreign = await import("./fremdrechnung.ts");
   }, 30_000);
 
   afterAll(async () => {
@@ -91,6 +93,26 @@ describe.skipIf(!testDatabaseUrl)("Monat im Nummernformat und durchlaufender Zä
     expect(await finalizeNew("2026-12-01")).toBe("RE-2612-0001");
     expect(await finalizeNew("2027-01-02")).toBe("RE-2701-0001");
     expect(await invoices.numbering("2026-12-01")).toMatchObject({ monthly: true, running: false, last: 1, next: "RE-2612-0002" });
+  });
+
+  it("übernimmt beim Einschalten den Monat aus der Fremdnummer statt aus dem Rechnungsdatum", async () => {
+    const format = "RE-{JJ}{MM}-{NNNN}";
+    await formats.saveNumberFormats(actor, { invoice: format, quote: QUOTE });
+    await foreign.adoptForeignInvoice(
+      actor,
+      {
+        number: "RE-2610-0050",
+        issueDate: "2026-11-02",
+        dueDate: "2026-11-16",
+        contactId,
+        taxes: [{ rate: 1900, net: 100_000, tax: 19_000 }],
+      },
+      new TextEncoder().encode("%PDF-1.7\n"),
+      kleinunternehmerStand,
+    );
+    await formats.saveNumberFormats(actor, { invoice: format, quote: QUOTE, invoiceMonthly: true });
+
+    expect(await finalizeNew("2026-10-03")).toBe("RE-2610-0051");
   });
 
   it("startet den Angebotszähler monatlich hinter vorhandenen Nummern und nimmt ihn beim Jahreswechsel mit", async () => {

@@ -355,12 +355,7 @@ function monthlySeeds(documents: NumberedRecord[], format: string, perCustomer: 
   const result = new Map<string, { year: number; last: number; contactId: string | null }>();
   for (const document of documents) {
     const last = document.counter;
-    if (
-      last === null ||
-      document.number === null ||
-      formatDocumentNumber(format, document.date, last, document.customerNumber ?? undefined) !== document.number
-    )
-      continue;
+    if (last === null || document.number === null) continue;
     const parsed = parseDocumentNumber(format, document.number, document.date);
     if (!parsed) continue;
     const calendarYear = parsed.year ?? Number(document.date.slice(0, 4));

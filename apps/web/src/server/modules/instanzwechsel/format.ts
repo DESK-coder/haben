@@ -75,4 +75,5 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // (contactPersonInputSchema in stammdaten/contact-persons.ts).
 // 41: Anrede am Kontakt (anrede, #3847). Eine ältere Datei hat keine; ihre Kontakte bekommen eine leere (contactSchema in
 // stammdaten/contact-input.ts, das Feld ist optional).
-export const SETTINGS_EXPORT_VERSION = 41;
+// 42: Monatlicher Zähler für Rechnungen, Angebote, Auftragsbestätigungen und Lieferscheine (#3632). Ältere Dateien starten ihn ausgeschaltet.
+export const SETTINGS_EXPORT_VERSION = 42;

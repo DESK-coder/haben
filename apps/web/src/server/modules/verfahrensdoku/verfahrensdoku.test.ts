@@ -287,6 +287,16 @@ describe.skipIf(!testDatabaseUrl)("Verfahrensdokumentation aus der Instanz (Post
     expect(liste.find((e) => e.startsWith("Angebotsnummern"))).not.toContain("eigenen Zähler");
   });
 
+  it("nennt monatliche Zähler in der Verfahrensdokumentation (#3632)", async () => {
+    await seed();
+    await sql`update company set invoice_counter_monthly = true, quote_counter_monthly = true,
+      order_confirmation_counter_monthly = true, delivery_note_counter_monthly = true`;
+    const text = doku.buildProcedureDocument(await doku.readInstanzStand(now), { ...DETAILS }, now);
+    const liste = text.abschnitte.find((a) => a.titel.startsWith("2."))!.liste!;
+    for (const art of ["Rechnungsnummern", "Angebotsnummern", "Nummern der Auftragsbestätigungen", "Lieferscheinnummern"])
+      expect(liste.find((e) => e.startsWith(art))).toContain("der Zähler beginnt jeden Monat neu");
+  });
+
   it("enthält keine Geheimnisse, weder im Datenmodell noch im Markdown", async () => {
     await seed();
     const document = doku.buildProcedureDocument(await doku.readInstanzStand(now), { ...DETAILS }, now);

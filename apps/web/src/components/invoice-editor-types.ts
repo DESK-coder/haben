@@ -138,6 +138,8 @@ type EditorKontext = {
   numberFormat: string;
   /** Zähler läuft über den Jahreswechsel weiter (#328) */
   numberRunning: boolean;
+  /** Rechnungszähler beginnt je Monat neu (#3632) */
+  numberMonthly: boolean;
   /** Zähler kreist je Kunde (#1426): die Vorschau folgt dem Kreis des gewählten Kontakts */
   numberPerCustomer: boolean;
   /** Zuletzt festgeschriebene Rechnung je Kreis (#713), Schlüssel wie bei numberCounters */

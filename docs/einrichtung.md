@@ -509,11 +509,11 @@ Kläre einen Wechsel vorher mit deiner Steuerberatung.
 
 Rechnungsnummern haben ab Werk die Form `JAHR-NNN`, zum Beispiel `2026-034`; das Format lässt sich ändern ([Nummernformat](#nummernformat)). Fortlaufend und ohne Lücken außer den unten genannten Sprüngen sollen die Nummern sein, damit das Finanzamt bei einer Prüfung sieht, dass keine Rechnung fehlt.
 
-- **Zähler:** beginnt ab Werk jedes Jahr bei 1 oder läuft auf Wunsch weiter (siehe [Zähler](#zähler)); das Jahr kommt aus dem Rechnungsdatum.
+- **Zähler:** beginnt jedes Jahr neu, wahlweise jeden Monat neu, oder läuft weiter (siehe [Zähler](#zähler)); Jahr und Monat kommen aus dem Belegdatum.
 - **Vergabe:** erst beim Festschreiben, in derselben Transaktion wie PDF, XML und Buchung. Schlägt dabei etwas fehl, wird keine Nummer verbraucht. Entwürfe haben noch keine Nummer, deshalb entstehen keine Lücken.
 - **Rechnungen aus einem Fremdsystem** im selben Format: Übernimmst du eine mit einer höheren Nummer, springt der Zähler ihres Kreises dahinter: das Jahr in ihrer Nummer, bei durchlaufendem Zähler der eine Kreis, beim Zähler je Kunde der Kreis der Kundennummer in der Nummer ([Rechnungen aus einem Fremdsystem](rechnungen.md#rechnungen-aus-einem-fremdsystem)). Die übersprungenen Nummern sind eine Lücke wie beim Setzen der nächsten Nummer, zulässig wie unter [Zähler](#zähler). Den Sprung hält das Audit-Protokoll mit der übernommenen Rechnung fest.
 
-Unter **Einstellungen › Rechnungen › Rechnungsnummern** siehst du die nächste Nummer des laufenden Jahres, bei durchlaufendem Zähler die nächste überhaupt; darunter dasselbe für Angebote, [Auftragsbestätigungen und Lieferscheine](angebote.md#auftragsbestätigung-und-lieferschein).
+Unter **Einstellungen › Rechnungen › Rechnungsnummern** siehst du die nächste Nummer des laufenden Jahres oder Monats, bei durchlaufendem Zähler die nächste überhaupt; darunter dasselbe für Angebote, [Auftragsbestätigungen und Lieferscheine](angebote.md#auftragsbestätigung-und-lieferschein).
 
 - **Aus Lexoffice oder sevDesk:** Trag unter **Rechnungsnummern** die nächste laufende Nummer ein (z. B. `35`, wenn die letzte Rechnung `2026-034` war); bei den anderen Belegarten ebenso in ihrem Abschnitt. Die letzte Lexoffice-Nummer zeigt dir auch der Abgleich in [Umzug aus Lexoffice](lexoffice.md).
 - **Nur vorwärts:** Der Wert muss größer sein als die zuletzt vergebene Nummer; zurücksetzen geht nicht.
@@ -546,11 +546,14 @@ Neben jedem Format wählst du je Belegart, wie der Zähler läuft:
 | Zähler | Verhalten |
 | --- | --- |
 | beginnt jedes Jahr neu (ab Werk) | Im Januar wieder bei 1: `RE-2026-0412`, dann `RE-2027-0001`. Das Jahr muss im Format stehen. |
+| beginnt jeden Monat neu | Im Folgemonat wieder bei 1: `RE-2026-11-0042`, dann `RE-2026-12-0001`. Bei allen Belegarten müssen `{MM}` und `{JJ}` oder `{JJJJ}` im Format stehen. |
 | läuft weiter | Über den Jahreswechsel hinweg: `RE-2026-12-0412`, dann `RE-2027-01-0413`. Das Jahr im Format ist frei, `RE-{NNNN}` geht auch. |
 
-Beides ist zulässig; eine Rechnungsnummer muss nur einmalig sein (UStAE 14.5 Abs. 10).
+Alle drei Varianten sind zulässig; eine Rechnungsnummer muss nur einmalig sein (UStAE 14.5 Abs. 10).
 
 - **Auf „läuft weiter“ umschalten:** Haben zählt hinter der letzten Nummer des jüngsten Jahres weiter; die nächste Nummer kannst du danach im Abschnitt der Belegart setzen, etwa auf die nächste aus sevDesk oder Lexoffice: Mit dem Format `AB{NNNN}` folgt auf `AB0646` dort `AB0647` in Haben.
+- **Monatszähler:** Die Auswahl gibt es bei allen Belegarten nur mit `{MM}` und einem Jahresplatzhalter. Entfernst du einen davon, stellt Haben den jeweiligen Zähler auf „beginnt jedes Jahr neu“ zurück.
+- **Beim Einschalten des Monatszählers:** Haben übernimmt passende Nummern bereits festgeschriebener Rechnungen, Angebote, Auftragsbestätigungen und Lieferscheine. Bereits gespeicherte Monatszählerstände bleiben erhalten.
 - **Zurück auf „beginnt jedes Jahr neu“:** geht nur mit dem Jahr im Format; der Zähler des Jahres steht dann, wo er vor dem Umschalten stand. Ergibt das eine schon vergebene Nummer, meldet Haben sie wie bei einem Formatwechsel (unten).
 - Storno und Korrektur zählen im selben Kreis wie Rechnungen.
 - **Eigener Zähler je Kunde** gibt es für Rechnungen und Angebote, mit beiden Zähler-Arten: Jeder Kunde zählt in einem eigenen Kreis, das Format braucht dann `{KUNDENNR}`. Beim Einschalten übernimmt der Kundenkreis den höchsten Zählerstand seiner bisherigen Belege und der übernommenen Fremdrechnungen mit seiner Kundennummer in der Nummer, sonst beginnt er bei 1; die nächste Nummer steht auf der Seite des Kontakts. Die Kundennummer muss über alle Kontakte eindeutig sein und ist gesperrt, sobald ein Beleg in ihrem Kreis festgeschrieben ist.

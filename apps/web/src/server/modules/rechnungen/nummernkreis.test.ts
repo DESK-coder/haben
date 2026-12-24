@@ -82,6 +82,93 @@ describe.skipIf(!testDatabaseUrl)("Monat im Nummernformat und durchlaufender Zä
     expect(await finalizeNew("2027-01-02")).toBe("RE-2027-01-0001");
   });
 
+  it("beginnt mit {MM} und Jahr jeden Monat neu und nimmt den Zählerstand beim Einschalten mit", async () => {
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJ}{MM}-{NNNN}", quote: QUOTE });
+    await invoices.setNextNumber(actor, "2026-11-07", 42);
+    expect(await finalizeNew("2026-11-30")).toBe("RE-2611-0042");
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJ}{MM}-{NNNN}", quote: QUOTE, invoiceMonthly: true });
+    expect(await finalizeNew("2026-11-29")).toBe("RE-2611-0043");
+    expect(await finalizeNew("2026-12-01")).toBe("RE-2612-0001");
+    expect(await finalizeNew("2027-01-02")).toBe("RE-2701-0001");
+    expect(await invoices.numbering("2026-12-01")).toMatchObject({ monthly: true, running: false, last: 1, next: "RE-2612-0002" });
+  });
+
+  it("startet den Angebotszähler monatlich hinter vorhandenen Nummern und nimmt ihn beim Jahreswechsel mit", async () => {
+    const format = "AN-{JJ}{MM}-{NNNN}";
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNN}", quote: format });
+    expect(await finalizeQuote("2026-11-01")).toBe("AN-2611-0001");
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNN}", quote: format, quoteMonthly: true });
+    expect(await finalizeQuote("2026-11-02")).toBe("AN-2611-0002");
+    expect(await finalizeQuote("2026-12-01")).toBe("AN-2612-0001");
+    expect(await finalizeQuote("2027-01-02")).toBe("AN-2701-0001");
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNN}", quote: format, quoteMonthly: false });
+    expect(await finalizeQuote("2026-11-03")).toBe("AN-2611-0003");
+  });
+
+  it("beginnt im Monatsformat bei 1, wenn frühere Rechnungen in diesem Monat ein anderes Format haben", async () => {
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNN}", quote: QUOTE });
+    for (let i = 0; i < 4; i++) await finalizeNew("2026-11-01");
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{MM}-{NNN}", quote: QUOTE, invoiceMonthly: true });
+
+    expect(await invoices.numbering("2026-11-02")).toMatchObject({ last: 0, next: "RE-2026-11-001" });
+    await invoices.setNextNumber(actor, "2026-11-02", 1);
+    expect(await finalizeNew("2026-11-02")).toBe("RE-2026-11-001");
+  });
+
+  it("verlangt für den monatlichen Neustart {MM} und das Jahr und lehnt den durchlaufenden Modus gleichzeitig ab", async () => {
+    await expect(formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNNN}", quote: QUOTE, invoiceMonthly: true })).rejects.toThrow(/\{MM\}/);
+    await expect(formats.saveNumberFormats(actor, { invoice: "RE-{MM}-{NNNN}", quote: QUOTE, invoiceMonthly: true })).rejects.toThrow(/Jahr/);
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJ}{MM}-{NNNN}", quote: QUOTE, invoiceMonthly: true });
+    await expect(formats.saveNumberFormats(actor, { invoice: "RE-{JJ}{MM}-{NNNN}", quote: QUOTE, invoiceMonthly: true, invoiceRunning: true })).rejects.toThrow(
+      /zugleich/,
+    );
+  });
+
+  it("verlangt auch bei Angeboten, Auftragsbestätigungen und Lieferscheinen {MM} und ein Jahr", async () => {
+    const base = { invoice: "RE-{JJJJ}-{NNN}", quote: "AN-{JJ}{MM}-{NNNN}" };
+    await expect(formats.saveNumberFormats(actor, { ...base, quote: "AN-{JJJJ}-{NNNN}", quoteMonthly: true })).rejects.toThrow(/Angebote: .*\{MM\}/);
+    await expect(formats.saveNumberFormats(actor, { ...base, orderConfirmation: "AB-{JJJJ}-{NNNN}", orderConfirmationMonthly: true })).rejects.toThrow(
+      /Auftragsbestätigungen: .*\{MM\}/,
+    );
+    await expect(formats.saveNumberFormats(actor, { ...base, deliveryNote: "LS-{JJJJ}-{NNNN}", deliveryNoteMonthly: true })).rejects.toThrow(
+      /Lieferscheine: .*\{MM\}/,
+    );
+  });
+
+  it("vergibt bei gleichzeitiger Festschreibung im selben Monat zwei eindeutige Nummern", async () => {
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJ}{MM}-{NNNN}", quote: QUOTE, invoiceMonthly: true });
+    const numbers = await Promise.all([finalizeNew("2026-11-01"), finalizeNew("2026-11-02")]);
+    expect(numbers.sort()).toEqual(["RE-2611-0001", "RE-2611-0002"]);
+  });
+
+  it("führt monatliche Kreise auch je Kunde getrennt", async () => {
+    await formats.saveNumberFormats(actor, {
+      invoice: "RE-{JJ}{MM}-{KUNDENNR}-{NNNN}",
+      quote: QUOTE,
+      invoiceMonthly: true,
+      invoicePerCustomer: true,
+    });
+    expect(await finalizeNew("2026-11-01")).toBe("RE-2611-10001-0001");
+    expect(await finalizeNew("2026-12-01")).toBe("RE-2612-10001-0001");
+  });
+
+  it("übernimmt beim gemeinsamen Einschalten von Monats- und Kundenzähler passende Nummern je Kunde", async () => {
+    const format = "RE-{JJ}{MM}-{KUNDENNR}-{NNNN}";
+    await formats.saveNumberFormats(actor, { invoice: format, quote: QUOTE });
+    expect(await finalizeNew("2026-11-01")).toBe("RE-2611-10001-0001");
+    await formats.saveNumberFormats(actor, { invoice: format, quote: QUOTE, invoiceMonthly: true, invoicePerCustomer: true });
+    expect(await finalizeNew("2026-11-02")).toBe("RE-2611-10001-0002");
+    expect(await finalizeNew("2026-12-01")).toBe("RE-2612-10001-0001");
+  });
+
+  it("übernimmt beim Wechsel zurück auf jährlich den höchsten Monatszähler des Jahres", async () => {
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJ}{MM}-{NNNN}", quote: QUOTE, invoiceMonthly: true });
+    expect(await finalizeNew("2026-11-01")).toBe("RE-2611-0001");
+    expect(await finalizeNew("2026-12-01")).toBe("RE-2612-0001");
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJ}{MM}-{NNNN}", quote: QUOTE, invoiceMonthly: false });
+    expect(await finalizeNew("2026-12-15")).toBe("RE-2612-0002");
+  });
+
   it("lässt den Zähler auf Wunsch über den Jahreswechsel weiterlaufen, ab der letzten Nummer des Kreises", async () => {
     await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{MM}-{NNNN}", quote: QUOTE });
     expect(await finalizeNew("2026-11-30")).toBe("RE-2026-11-0001");

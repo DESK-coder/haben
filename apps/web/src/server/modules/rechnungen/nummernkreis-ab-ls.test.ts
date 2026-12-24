@@ -164,6 +164,38 @@ describe.skipIf(!testDatabaseUrl)("Nummernkreise der Auftragsbestätigungen und 
     expect(await lieferschein("2026-03-04")).toBe("LS0003");
   });
 
+  it("beginnt Auftragsbestätigungen und Lieferscheine monatlich neu und übernimmt passende Nummern", async () => {
+    const abFormat = "AB-{JJ}{MM}-{NNNN}";
+    const lsFormat = "LS-{JJ}{MM}-{NNNN}";
+    await save({ orderConfirmation: abFormat, deliveryNote: lsFormat });
+    const vorher = await bestaetigung("2026-11-01");
+    const davor = await notes.createDeliveryNoteDraft(actor, vorher.id, "2026-11-01");
+    expect((await notes.finalizeDeliveryNote(actor, davor.id)).number).toBe("LS-2611-0001");
+
+    await save({ orderConfirmation: abFormat, deliveryNote: lsFormat, orderConfirmationMonthly: true, deliveryNoteMonthly: true });
+    const november = await bestaetigung("2026-11-02");
+    const novemberNote = await notes.createDeliveryNoteDraft(actor, november.id, "2026-11-02");
+    expect(november.number).toBe("AB-2611-0002");
+    expect((await notes.finalizeDeliveryNote(actor, novemberNote.id)).number).toBe("LS-2611-0002");
+
+    const dezember = await bestaetigung("2026-12-01");
+    const dezemberNote = await notes.createDeliveryNoteDraft(actor, dezember.id, "2026-12-01");
+    expect(dezember.number).toBe("AB-2612-0001");
+    expect((await notes.finalizeDeliveryNote(actor, dezemberNote.id)).number).toBe("LS-2612-0001");
+    expect((await bestaetigung("2027-01-02")).number).toBe("AB-2701-0001");
+
+    await save({ orderConfirmation: abFormat, deliveryNote: lsFormat, orderConfirmationMonthly: false, deliveryNoteMonthly: false });
+    const wiederJaehrlich = await bestaetigung("2026-11-03");
+    const wiederJaehrlichNote = await notes.createDeliveryNoteDraft(actor, wiederJaehrlich.id, "2026-11-03");
+    expect(wiederJaehrlich.number).toBe("AB-2611-0003");
+    expect((await notes.finalizeDeliveryNote(actor, wiederJaehrlichNote.id)).number).toBe("LS-2611-0003");
+  });
+
+  it("verlangt {MM} und ein Jahr für monatliche Auftragsbestätigungen und Lieferscheine", async () => {
+    await expect(save({ orderConfirmation: "AB-{JJJJ}-{NNN}", orderConfirmationMonthly: true })).rejects.toThrow(/Auftragsbestätigungen: .*\{MM\}/);
+    await expect(save({ deliveryNote: "LS-{JJJJ}-{NNN}", deliveryNoteMonthly: true })).rejects.toThrow(/Lieferscheine: .*\{MM\}/);
+  });
+
   it("ändern sich die Einstellungen zwischen Lesen und Verbrauchen der Nummer, rollt das Festschreiben zurück", async () => {
     const counter = await import("./number-counter.ts");
     const { withActor } = await import("../../db/actor.ts");

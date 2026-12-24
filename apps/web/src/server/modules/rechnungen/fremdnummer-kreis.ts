@@ -1,4 +1,4 @@
-import { DEFAULT_INVOICE_NUMBER_FORMAT, parseDocumentNumber, kalenderjahr } from "@haben/core";
+import { DEFAULT_INVOICE_NUMBER_FORMAT, monthlyCounterCircle, parseDocumentNumber, kalenderjahr } from "@haben/core";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
 import { lockNumbering, NumberSettingsChangedError } from "./number-counter.ts";
@@ -21,6 +21,7 @@ const MAX_COUNTER = 2_147_483_647;
 export interface NumberingSettings {
   format: string;
   running: boolean;
+  monthly: boolean;
   perCustomer: boolean;
 }
 
@@ -28,10 +29,15 @@ async function numberingSettings(tx: Tx): Promise<NumberingSettings> {
   const { company } = schema;
   // Nur lesen: loadCompany legte die Firmenzeile mit Audit-Eintrag an; ohne Zeile gilt die Vorgabe
   const [row] = await tx
-    .select({ format: company.invoiceNumberFormat, running: company.invoiceCounterRunning, perCustomer: company.invoiceCounterPerCustomer })
+    .select({
+      format: company.invoiceNumberFormat,
+      running: company.invoiceCounterRunning,
+      monthly: company.invoiceCounterMonthly,
+      perCustomer: company.invoiceCounterPerCustomer,
+    })
     .from(company)
     .where(eq(company.id, 1));
-  return row ?? { format: DEFAULT_INVOICE_NUMBER_FORMAT, running: false, perCustomer: false };
+  return row ?? { format: DEFAULT_INVOICE_NUMBER_FORMAT, running: false, monthly: false, perCustomer: false };
 }
 
 /** Kreis und Zähler einer fremden Nummer nach den Einstellungen; null, wenn sie in keinem eigenen Kreis liegt */
@@ -45,7 +51,7 @@ async function foreignCircle(
   // Eine laufende Nummer, die der eigene Zähler nie erreicht, liegt in keinem eigenen Kreis
   if (!parsed || parsed.counter >= MAX_COUNTER) return null;
   // Das Jahr aus der Nummer: Mit ihm bildete das eigene Format dieselbe Nummer, nicht mit dem Datum der Fremdrechnung
-  const year = settings.running ? 0 : (parsed.year ?? kalenderjahr(issueDate));
+  const year = settings.monthly ? monthlyCounterCircle(issueDate) : settings.running ? 0 : (parsed.year ?? kalenderjahr(issueDate));
   if (!settings.perCustomer) return { year, contactId: null, counter: parsed.counter };
   // Beim Zähler je Kunde gehört die Nummer dem Kontakt mit der Kundennummer aus {KUNDENNR}; sie ist über alle Kontakte
   // eindeutig (customerNumberConflict). Ohne solchen Kontakt gibt es den Kreis noch nicht; bekommt später ein Kontakt
@@ -83,7 +89,7 @@ export async function raiseCounterForForeignNumber(tx: Tx, number: string, issue
  */
 export async function assertForeignNumberingCurrent(tx: Tx, used: NumberingSettings): Promise<void> {
   const now = await numberingSettings(tx);
-  if (now.format !== used.format || now.running !== used.running || now.perCustomer !== used.perCustomer) {
+  if (now.format !== used.format || now.running !== used.running || now.monthly !== used.monthly || now.perCustomer !== used.perCustomer) {
     throw new NumberSettingsChangedError("Die Nummernkreise wurden gerade in den Einstellungen geändert. Bitte noch einmal übernehmen.");
   }
 }
@@ -93,14 +99,14 @@ export async function assertForeignNumberingCurrent(tx: Tx, used: NumberingSetti
  * schon übernommenen Fremdrechnungen, deren Nummer im neuen Format seine Kundennummer trägt. Nach seedCustomerCircles,
  * unter der Sperre der Hash-Kette, damit eine gerade übernommene Fremdrechnung mitzählt (assertForeignNumberingCurrent).
  */
-export async function seedCustomerCirclesFromForeign(tx: Tx, format: string, running: boolean): Promise<void> {
+export async function seedCustomerCirclesFromForeign(tx: Tx, format: string, running: boolean, monthly = false): Promise<void> {
   await tx.execute(sql`select haben_lock_audit_chain()`);
   const { invoices } = schema;
   const rows = await tx
     .select({ number: invoices.number, issueDate: invoices.issueDate })
     .from(invoices)
     .where(and(eq(invoices.status, "final"), eq(invoices.externalSource, schema.FREMDSYSTEM), isNotNull(invoices.number)));
-  const settings = { format, running, perCustomer: true };
+  const settings = { format, running, monthly, perCustomer: true };
   for (const row of rows) {
     const circle = await foreignCircle(tx, settings, row.number!, row.issueDate);
     if (circle) await raiseCounter(tx, circle.year, circle.counter, circle.contactId);

@@ -222,9 +222,14 @@ export const company = pgTable(
     orderConfirmationNumberFormat: text("order_confirmation_number_format").notNull().default("AB-{JJJJ}-{NNN}"),
     /** Zähler je Kreis: false = beginnt jedes Jahr bei 1, true = läuft über den Jahreswechsel weiter (#328) */
     invoiceCounterRunning: boolean("invoice_counter_running").notNull().default(false),
+    /** Rechnungszähler beginnt je Monat neu; erfordert {JJ}/{JJJJ} und {MM} (#3632) */
+    invoiceCounterMonthly: boolean("invoice_counter_monthly").notNull().default(false),
     quoteCounterRunning: boolean("quote_counter_running").notNull().default(false),
     orderConfirmationCounterRunning: boolean("order_confirmation_counter_running").notNull().default(false),
     deliveryNoteCounterRunning: boolean("delivery_note_counter_running").notNull().default(false),
+    quoteCounterMonthly: boolean("quote_counter_monthly").notNull().default(false),
+    orderConfirmationCounterMonthly: boolean("order_confirmation_counter_monthly").notNull().default(false),
+    deliveryNoteCounterMonthly: boolean("delivery_note_counter_monthly").notNull().default(false),
     /** Zähler je Kunde: eigener Nummernkreis pro Kontakt statt gemeinsamem Kreis; {KUNDENNR} wird im Format Pflicht (#1426) */
     invoiceCounterPerCustomer: boolean("invoice_counter_per_customer").notNull().default(false),
     quoteCounterPerCustomer: boolean("quote_counter_per_customer").notNull().default(false),
@@ -1978,7 +1983,7 @@ export const invoices = pgTable(
     /** Vorbelegung neuer Rechnungspositionen. Die Buchung liest die tatsächliche Zuordnung an der Position. */
     defaultKost1Id: uuid("default_kost1_id").references(() => costCenters.id),
     defaultKost2Id: uuid("default_kost2_id").references(() => costCenters.id),
-    /** Kreis des Zählers: Jahr des Belegdatums, 0 = durchlaufender Zähler (counterCircle) */
+    /** Kreis des Zählers: Kalenderjahr, Jahr mal zwölf plus Monat oder 0 = durchlaufend */
     numberYear: smallint("number_year"),
     numberCounter: integer("number_counter"),
     /** Kontakt des Kundenkreises, in dem die Nummer vergeben wurde; NULL = gemeinsamer Kreis (#1426) */
@@ -2490,8 +2495,11 @@ export const orderConfirmations = pgTable(
     uniqueIndex("order_confirmations_external_ref").on(t.externalSource, t.externalId),
     check("order_confirmations_external_ref_pair", sql`(${t.externalSource} is null) = (${t.externalId} is null)`),
     check("order_confirmations_has_pdf", sql`${t.pdf} is not null or ${t.pdfSha256} is not null`),
-    // Kalenderjahr: Nummernkreis des Belegs (SQL), 0 = durchlaufender Zähler (#3610)
-    check("order_confirmations_number_circle", sql`(${t.numberYear} = 0 or ${t.numberYear} = extract(year from ${t.issueDate})) and ${t.numberCounter} > 0`),
+    // Jahr, Jahr mal zwölf plus Monat oder 0 = durchlaufender Zähler (#3610, #3632)
+    check(
+      "order_confirmations_number_circle",
+      sql`(${t.numberYear} = 0 or ${t.numberYear} = extract(year from ${t.issueDate}) or ${t.numberYear} = extract(year from ${t.issueDate}) * 12 + extract(month from ${t.issueDate})) and ${t.numberCounter} > 0`,
+    ),
   ],
 );
 
@@ -2609,8 +2617,11 @@ export const deliveryNotes = pgTable(
     index("delivery_notes_number_trgm_idx").using("gin", sql`haben_unaccent(${t.number}) gin_trgm_ops`),
     index("delivery_notes_customer_trgm_idx").using("gin", sql`haben_unaccent(${t.document} #>> '{buyer,name}') gin_trgm_ops`),
     check("delivery_notes_has_pdf", sql`${t.pdf} is not null or ${t.pdfSha256} is not null`),
-    // Kalenderjahr: Nummernkreis des Belegs (SQL), 0 = durchlaufender Zähler (#3610)
-    check("delivery_notes_number_circle", sql`(${t.numberYear} = 0 or ${t.numberYear} = extract(year from ${t.issueDate})) and ${t.numberCounter} > 0`),
+    // Jahr, Jahr mal zwölf plus Monat oder 0 = durchlaufender Zähler (#3610, #3632)
+    check(
+      "delivery_notes_number_circle",
+      sql`(${t.numberYear} = 0 or ${t.numberYear} = extract(year from ${t.issueDate}) or ${t.numberYear} = extract(year from ${t.issueDate}) * 12 + extract(month from ${t.issueDate})) and ${t.numberCounter} > 0`,
+    ),
   ],
 );
 

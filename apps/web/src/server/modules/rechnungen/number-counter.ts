@@ -8,6 +8,7 @@ import {
   customerNumberProblem,
   documentNumberLengthProblem,
   formatDocumentNumber,
+  monthlyCounterCircle,
   usesCustomerNumber,
   voucherField,
   type FinalizedCircleRef,
@@ -19,7 +20,8 @@ import { UserError } from "../../errors.ts";
 /*
  * Nummernkreise für Rechnungen, Angebote, Auftragsbestätigungen und Lieferscheine (die beiden letzten ohne Zähler je Kunde, #3610), lückenlos je Kreis bis auf die von Hand gesetzte nächste Nummer
  * (setNextNumber) und den Sprung hinter eine Fremdrechnung im eigenen Format (fremdnummer-kreis.ts, #2569). Ein Kreis ist das Jahr des Belegdatums oder, wenn der
- * Zähler in den Einstellungen durchläuft, der eine Kreis 0 (counterCircle, #328); beim Zähler je Kunde trägt jeder
+ * Zähler monatlich neu beginnt, Jahr mal zwölf plus Monat in number_year, beim durchlaufenden Zähler der eine Kreis 0
+ * (counterCircle, #328); beim Zähler je Kunde trägt jeder
  * Kontakt einen eigenen Kreis (contact_id der Zählertabelle, NULL = gemeinsamer Kreis wie bisher, #1426). Die
  * Funktionen unten nehmen den Kreis.
  *
@@ -56,10 +58,20 @@ const NUMBERED = {
 const { company: c } = schema;
 /** Nummerneinstellungen je Art; ohne Zähler je Kunde ist perCustomer immer aus */
 const SETTINGS = {
-  rechnung: { format: c.invoiceNumberFormat, running: c.invoiceCounterRunning, perCustomer: c.invoiceCounterPerCustomer },
-  angebot: { format: c.quoteNumberFormat, running: c.quoteCounterRunning, perCustomer: c.quoteCounterPerCustomer },
-  auftragsbestaetigung: { format: c.orderConfirmationNumberFormat, running: c.orderConfirmationCounterRunning, perCustomer: sql<boolean>`false` },
-  lieferschein: { format: c.deliveryNoteNumberFormat, running: c.deliveryNoteCounterRunning, perCustomer: sql<boolean>`false` },
+  rechnung: { format: c.invoiceNumberFormat, running: c.invoiceCounterRunning, monthly: c.invoiceCounterMonthly, perCustomer: c.invoiceCounterPerCustomer },
+  angebot: { format: c.quoteNumberFormat, running: c.quoteCounterRunning, monthly: c.quoteCounterMonthly, perCustomer: c.quoteCounterPerCustomer },
+  auftragsbestaetigung: {
+    format: c.orderConfirmationNumberFormat,
+    running: c.orderConfirmationCounterRunning,
+    monthly: c.orderConfirmationCounterMonthly,
+    perCustomer: sql<boolean>`false`,
+  },
+  lieferschein: {
+    format: c.deliveryNoteNumberFormat,
+    running: c.deliveryNoteCounterRunning,
+    monthly: c.deliveryNoteCounterMonthly,
+    perCustomer: sql<boolean>`false`,
+  },
 } as const;
 
 export const DEFAULT_NUMBER_FORMATS: Record<NumberKind, string> = {
@@ -69,10 +81,10 @@ export const DEFAULT_NUMBER_FORMATS: Record<NumberKind, string> = {
   lieferschein: DEFAULT_DELIVERY_NOTE_NUMBER_FORMAT,
 };
 
-/** Format, Zähler über den Jahreswechsel und Zähler je Kunde einer Art; nur gelesen, ohne die Firmenzeile anzulegen (loadCompany schriebe Audit) */
-export async function numberSettings(tx: Tx, kind: NumberKind): Promise<{ format: string; running: boolean; perCustomer: boolean }> {
+/** Format, Zählerkreis und Zähler je Kunde einer Art; nur gelesen, ohne die Firmenzeile anzulegen (loadCompany schriebe Audit) */
+export async function numberSettings(tx: Tx, kind: NumberKind): Promise<{ format: string; running: boolean; monthly: boolean; perCustomer: boolean }> {
   const [row] = await tx.select(SETTINGS[kind]).from(c).where(eq(c.id, 1));
-  return row ?? { format: DEFAULT_NUMBER_FORMATS[kind], running: false, perCustomer: false };
+  return row ?? { format: DEFAULT_NUMBER_FORMATS[kind], running: false, monthly: false, perCustomer: false };
 }
 
 export class NumberTakenError extends UserError {}
@@ -85,11 +97,6 @@ export class NumberLengthError extends UserError {}
 
 /** Nummer sieht im DATEV-Belegfeld 1 aus wie eine vergebene (#1426) */
 export class NumberCollisionError extends UserError {}
-
-/** Ob der Zähler des Kreises durchläuft; nur gelesen, ohne die Firmenzeile anzulegen (loadCompany schriebe Audit) */
-export async function countsRunning(tx: Tx, kind: NumberKind): Promise<boolean> {
-  return (await numberSettings(tx, kind)).running;
-}
 
 /** Ob der Zähler dieser Art je Kunde kreist; nur gelesen, ohne die Firmenzeile anzulegen (loadCompany schriebe Audit) */
 export async function countsPerCustomer(tx: Tx, kind: NumberKind): Promise<boolean> {
@@ -117,7 +124,8 @@ export async function customerNumberConflict(tx: Tx, contact: { id: string; kund
 
 /** Kreis für ein Belegdatum, nach der Einstellung des Kreises */
 export async function circleFor(tx: Tx, kind: NumberKind, date: string): Promise<number> {
-  return counterCircle(await countsRunning(tx, kind), date);
+  const settings = await numberSettings(tx, kind);
+  return settings.monthly ? monthlyCounterCircle(date) : counterCircle(settings.running, date);
 }
 
 /**
@@ -220,7 +228,9 @@ export async function assertNumberingCurrent(
   const [row] = await tx.select(SETTINGS[kind]).from(c).where(eq(c.id, 1));
   if (
     row &&
-    (row.format !== used.format || counterCircle(row.running, used.date) !== used.year || circleContact(row.perCustomer, customerId) !== used.contactId)
+    (row.format !== used.format ||
+      (row.monthly ? monthlyCounterCircle(used.date) : counterCircle(row.running, used.date)) !== used.year ||
+      circleContact(row.perCustomer, customerId) !== used.contactId)
   ) {
     throw new NumberSettingsChangedError("Die Nummernkreise wurden gerade in den Einstellungen geändert. Bitte noch einmal festschreiben.");
   }
@@ -266,6 +276,164 @@ export async function startRunning(tx: Tx, kind: NumberKind, contactId: string |
     .onConflictDoUpdate({ target: [counter.year, counter.contactId], set: { last: sql`excluded.last` }, setWhere: sql`${counter.last} < excluded.last` });
 }
 
+interface NumberedRecord {
+  number: string | null;
+  date: string;
+  counter: number | null;
+  contactId: string | null;
+  customerNumber: string | null;
+}
+
+/** Bereits festgeschriebene Belege der Art; Auftragsbestätigungen und Lieferscheine sind immer festgeschrieben. */
+async function finalizedNumbers(tx: Tx, kind: NumberKind): Promise<NumberedRecord[]> {
+  const { contacts } = schema;
+  const project = (rows: readonly { number: string | null; date: string; counter: number | null; contactId: string | null; customerNumber: string | null }[]) =>
+    rows.map(({ number, date, counter, contactId, customerNumber }) => ({ number, date, counter, contactId, customerNumber }));
+  if (kind === "rechnung") {
+    const table = schema.invoices;
+    return project(
+      await tx
+        .select({
+          number: table.number,
+          date: table.issueDate,
+          counter: table.numberCounter,
+          contactId: table.contactId,
+          customerNumber: contacts.kundennummer,
+        })
+        .from(table)
+        .leftJoin(contacts, eq(contacts.id, table.contactId))
+        .where(and(eq(table.status, "final"), isNotNull(table.numberCounter)))
+        .orderBy(table.issueDate, table.contactId, table.numberCounter),
+    );
+  }
+  if (kind === "angebot") {
+    const table = schema.quotes;
+    return project(
+      await tx
+        .select({
+          number: table.number,
+          date: table.issueDate,
+          counter: table.numberCounter,
+          contactId: table.contactId,
+          customerNumber: contacts.kundennummer,
+        })
+        .from(table)
+        .leftJoin(contacts, eq(contacts.id, table.contactId))
+        .where(and(eq(table.status, "final"), isNotNull(table.numberCounter)))
+        .orderBy(table.issueDate, table.contactId, table.numberCounter),
+    );
+  }
+  if (kind === "auftragsbestaetigung") {
+    const table = schema.orderConfirmations;
+    return project(
+      await tx
+        .select({
+          number: table.number,
+          date: table.issueDate,
+          counter: table.numberCounter,
+          contactId: table.contactId,
+          customerNumber: contacts.kundennummer,
+        })
+        .from(table)
+        .leftJoin(contacts, eq(contacts.id, table.contactId))
+        .orderBy(table.issueDate, table.contactId, table.numberCounter),
+    );
+  }
+  const table = schema.deliveryNotes;
+  return project(
+    await tx
+      .select({ number: table.number, date: table.issueDate, counter: table.numberCounter, contactId: table.contactId, customerNumber: contacts.kundennummer })
+      .from(table)
+      .leftJoin(contacts, eq(contacts.id, table.contactId))
+      .orderBy(table.issueDate, table.contactId, table.numberCounter),
+  );
+}
+
+/** Beim Einschalten eines Monatszählers passende alte Nummern des neuen Formats je Monat übernehmen. */
+function monthlySeeds(documents: NumberedRecord[], format: string, perCustomer: boolean) {
+  const result = new Map<string, { year: number; last: number; contactId: string | null }>();
+  for (const document of documents) {
+    const last = document.counter;
+    if (
+      last === null ||
+      document.number === null ||
+      formatDocumentNumber(format, document.date, last, document.customerNumber ?? undefined) !== document.number
+    )
+      continue;
+    const year = monthlyCounterCircle(document.date);
+    const contactId = perCustomer ? document.contactId : null;
+    const key = `${year}:${contactId ?? ""}`;
+    const month = result.get(key);
+    if (!month || last > month.last) result.set(key, { year, last, contactId });
+  }
+  return [...result.values()].sort((a, b) => a.year - b.year || (a.contactId ?? "").localeCompare(b.contactId ?? ""));
+}
+
+/** Alle betroffenen Monatskreise vor der Audit-Kette sperren, auch wenn mehrere Belegarten gleichzeitig wechseln. */
+export async function lockMonthlyCounterCircles(tx: Tx, kind: NumberKind, format: string, perCustomer: boolean): Promise<void> {
+  for (const month of monthlySeeds(await finalizedNumbers(tx, kind), format, perCustomer)) {
+    await lockNumbering(tx, kind, month.year, month.contactId);
+  }
+}
+
+export async function startMonthlyCounter(tx: Tx, kind: NumberKind, format: string, perCustomer: boolean, circlesLocked = false): Promise<void> {
+  // Dieselbe Reihenfolge wie beim Festschreiben: Nummernkreise zuerst, Audit-Kette danach. Erst die bekannten
+  // Monatskreise sperren, dann die Belege unter der Audit-Sperre erneut lesen. So zählen auch Festschreibungen mit,
+  // die vor der Audit-Sperre noch fertig werden; nach ihr kann kein Zähler mehr parallel geschrieben werden.
+  if (!circlesLocked) await lockMonthlyCounterCircles(tx, kind, format, perCustomer);
+  await tx.execute(sql`select haben_lock_audit_chain()`);
+  const currentMonths = monthlySeeds(await finalizedNumbers(tx, kind), format, perCustomer);
+  const counter = COUNTERS[kind];
+  for (const month of currentMonths) {
+    await tx
+      .insert(counter)
+      .values({ year: month.year, last: month.last, contactId: month.contactId })
+      .onConflictDoUpdate({
+        target: [counter.year, counter.contactId],
+        set: { last: sql`excluded.last` },
+        setWhere: sql`${counter.last} < excluded.last`,
+      });
+  }
+}
+
+/** Beim Wechsel von monatlich zu jährlich jeden Jahreskreis hinter seine bisherigen Nummern setzen. */
+function yearlySeeds(documents: NumberedRecord[], perCustomer: boolean) {
+  const result = new Map<string, { year: number; last: number; contactId: string | null }>();
+  for (const document of documents) {
+    if (document.counter === null) continue;
+    const year = Number(document.date.slice(0, 4));
+    const contactId = perCustomer ? document.contactId : null;
+    const key = `${year}:${contactId ?? ""}`;
+    const latest = result.get(key);
+    if (!latest || document.counter > latest.last) result.set(key, { year, last: document.counter, contactId });
+  }
+  return [...result.values()].sort((a, b) => a.year - b.year || (a.contactId ?? "").localeCompare(b.contactId ?? ""));
+}
+
+/** Alle betroffenen Jahreskreise vor der Audit-Kette sperren, auch wenn mehrere Belegarten gleichzeitig wechseln. */
+export async function lockYearlyCounterCircles(tx: Tx, kind: NumberKind, perCustomer: boolean): Promise<void> {
+  for (const year of yearlySeeds(await finalizedNumbers(tx, kind), perCustomer)) await lockNumbering(tx, kind, year.year, year.contactId);
+}
+
+export async function seedYearlyCounters(tx: Tx, kind: NumberKind, perCustomer: boolean, circlesLocked = false): Promise<void> {
+  // Wie beim monatlichen Einschalten erst die betroffenen Kreise, dann die Audit-Kette sperren. Unter der
+  // Audit-Sperre erneut lesen, damit eine parallel zuvor abgeschlossene Festschreibung nicht verloren geht.
+  if (!circlesLocked) await lockYearlyCounterCircles(tx, kind, perCustomer);
+  await tx.execute(sql`select haben_lock_audit_chain()`);
+  const currentYears = yearlySeeds(await finalizedNumbers(tx, kind), perCustomer);
+  const counter = COUNTERS[kind];
+  for (const year of currentYears) {
+    await tx
+      .insert(counter)
+      .values({ year: year.year, last: year.last, contactId: year.contactId })
+      .onConflictDoUpdate({
+        target: [counter.year, counter.contactId],
+        set: { last: sql`excluded.last` },
+        setWhere: sql`${counter.last} < excluded.last`,
+      });
+  }
+}
+
 /**
  * Beim Umschalten auf den Zähler je Kunde: Jeder Kontakt beginnt hinter der höchsten Nummer, die seine
  * festgeschriebenen Belege im gemeinsamen Kreis schon verbraucht haben — beim Format mit {KUNDENNR} ergäbe sonst die
@@ -278,16 +446,18 @@ export async function startRunning(tx: Tx, kind: NumberKind, contactId: string |
  * startCircles ihn danach braucht und wer dort zählt, nach seinem Kreis auf die Kette wartet. Die Kundenkreise kommen
  * hier ausnahmsweise nach der Kette: Solange der Zähler je Kunde aus war, zählt niemand in ihnen.
  */
-export async function seedCustomerCircles(tx: Tx, kind: CustomerNumberKind, running: boolean): Promise<void> {
+export async function seedCustomerCircles(tx: Tx, kind: CustomerNumberKind, running: boolean, monthly = false): Promise<void> {
   const numbered = NUMBERED[kind];
   const counter = COUNTERS[kind];
   await lockNumbering(tx, kind, 0, null);
   await tx.execute(sql`select haben_lock_audit_chain()`);
   // Durchlaufende Altbelege tragen Kreis 0. Für einen Jahreskreis zählt ihr Belegjahr.
   // Kalenderjahr (#2880): Nummernkreise zählen je Kalenderjahr, auch bei abweichendem Wirtschaftsjahr.
-  const year = running
-    ? numbered.numberYear
-    : sql<number>`case when ${numbered.numberYear} = 0 then extract(year from ${numbered.issueDate})::smallint else ${numbered.numberYear} end`;
+  const year = monthly
+    ? sql<number>`(extract(year from ${numbered.issueDate})::integer * 12 + extract(month from ${numbered.issueDate})::integer)::smallint`
+    : running
+      ? numbered.numberYear
+      : sql<number>`case when ${numbered.numberYear} = 0 then extract(year from ${numbered.issueDate})::smallint else ${numbered.numberYear} end`;
   const rows = await tx
     .select({ year, contactId: numbered.contactId, last: sql<number>`max(${numbered.numberCounter})` })
     .from(numbered)
@@ -321,8 +491,8 @@ export async function seedCustomerCircles(tx: Tx, kind: CustomerNumberKind, runn
  * das PDF, erst dann verbraucht takeDocumentNumber die Nummer. Einen Zähler je Kunde gibt es hier nicht.
  */
 export async function peekDocumentNumber(tx: Tx, kind: DocumentNumberKind, date: string, customerNumber?: string) {
-  const { format, running } = await numberSettings(tx, kind);
-  const numberYear = counterCircle(running, date);
+  const { format, running, monthly } = await numberSettings(tx, kind);
+  const numberYear = monthly ? monthlyCounterCircle(date) : counterCircle(running, date);
   const numberCounter = await peekNumber(tx, kind, numberYear, null);
   const number = await documentNumber(tx, kind, format, date, numberCounter, customerNumber);
   return { number, numberYear, numberCounter, format };
@@ -348,7 +518,7 @@ export async function counterContacts(tx: Tx, kind: NumberKind): Promise<string[
 
 /**
  * Zuletzt festgeschriebene Rechnung je Nummernkreis, für die Datumsprüfung beim Festschreiben (#713). Der Schlüssel ist
- * der Kreis: das Jahr, beim Kundenkreis Jahr:Kontakt (circleKey, #1426).
+ * der Kreis: Kalenderjahr, Jahr mal zwölf plus Monat bei Monatszähler, beim Kundenkreis Kreis:Kontakt (circleKey, #1426).
  */
 export async function lastFinalizedByCircle(q: Db | Tx = db): Promise<Record<string, FinalizedCircleRef>> {
   const rows = await q

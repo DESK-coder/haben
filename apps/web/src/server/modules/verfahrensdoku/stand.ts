@@ -42,7 +42,11 @@ export interface InstanzStand {
     orderConfirmationCounterRunning: boolean;
     deliveryNoteCounterRunning: boolean;
     invoiceCounterRunning: boolean;
+    invoiceCounterMonthly: boolean;
     quoteCounterRunning: boolean;
+    quoteCounterMonthly: boolean;
+    orderConfirmationCounterMonthly: boolean;
+    deliveryNoteCounterMonthly: boolean;
     invoiceCounterPerCustomer: boolean;
     quoteCounterPerCustomer: boolean;
     customerNumberFormat: string;
@@ -97,7 +101,11 @@ async function company(): Promise<InstanzStand["company"]> {
       orderConfirmationCounterRunning: c.orderConfirmationCounterRunning,
       deliveryNoteCounterRunning: c.deliveryNoteCounterRunning,
       invoiceCounterRunning: c.invoiceCounterRunning,
+      invoiceCounterMonthly: c.invoiceCounterMonthly,
       quoteCounterRunning: c.quoteCounterRunning,
+      quoteCounterMonthly: c.quoteCounterMonthly,
+      orderConfirmationCounterMonthly: c.orderConfirmationCounterMonthly,
+      deliveryNoteCounterMonthly: c.deliveryNoteCounterMonthly,
       invoiceCounterPerCustomer: c.invoiceCounterPerCustomer,
       quoteCounterPerCustomer: c.quoteCounterPerCustomer,
       customerNumberFormat: c.customerNumberFormat,

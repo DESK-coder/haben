@@ -163,6 +163,11 @@ export function counterCircle(running: boolean, date: string): number {
   return running ? 0 : Number(date.slice(0, 4));
 }
 
+/** Schlüssel des monatlichen Nummernkreises im bestehenden smallint-Feld number_year: Jahr mal zwölf plus Monat. */
+export function monthlyCounterCircle(date: string): number {
+  return Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
+}
+
 /** Zuletzt festgeschriebene Rechnung eines Nummernkreises (für die Datumsprüfung beim Festschreiben, #713) */
 export type FinalizedCircleRef = { number: string; issueDate: string };
 
@@ -184,9 +189,10 @@ export function issueDateBeforeLastFinalized(
   running: boolean,
   issueDate: string,
   contactId: string | null = null,
+  monthly = false,
 ): FinalizedCircleRef | null {
   if (!issueDate) return null;
-  const last = lastFinalized(byCircle, running, counterCircle(running, issueDate), contactId);
+  const last = lastFinalized(byCircle, running, monthly ? monthlyCounterCircle(issueDate) : counterCircle(running, issueDate), contactId);
   if (!last || issueDate >= last.issueDate) return null;
   return last;
 }

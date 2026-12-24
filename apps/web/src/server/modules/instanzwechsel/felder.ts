@@ -86,9 +86,13 @@ export const FELDER = {
       "deliveryNoteNumberFormat",
       "orderConfirmationNumberFormat",
       "invoiceCounterRunning",
+      "invoiceCounterMonthly",
       "quoteCounterRunning",
+      "quoteCounterMonthly",
       "orderConfirmationCounterRunning",
+      "orderConfirmationCounterMonthly",
       "deliveryNoteCounterRunning",
+      "deliveryNoteCounterMonthly",
       "customerNumberFormat",
       // Die Kontakte behalten ihre Kundennummern, der Zähler muss dahinter weiterlaufen
       "customerNumberNext",

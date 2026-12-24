@@ -47,9 +47,14 @@ export function allgemein(s: InstanzStand, angaben: ProcedureDetails): Verfahren
   });
 }
 
-function nummernkreis(name: string, format: string, laufend: boolean, jeKunde: boolean): string {
+function nummernkreis(name: string, format: string, laufend: boolean, jeKunde: boolean, monatlich = false): string {
   const kreis = jeKunde ? ", jeder Kunde hat einen eigenen Zähler; Storno und Korrektur zählen im Kreis, den die Einstellung beim Festschreiben ergibt" : "";
-  return `${name}: Format „${format}“, ${laufend ? "der Zähler läuft über den Jahreswechsel weiter" : "der Zähler beginnt jedes Jahr bei 1"}${kreis}`;
+  const neustart = monatlich
+    ? "der Zähler beginnt jeden Monat neu"
+    : laufend
+      ? "der Zähler läuft über den Jahreswechsel weiter"
+      : "der Zähler beginnt jedes Jahr bei 1";
+  return `${name}: Format „${format}“, ${neustart}${kreis}`;
 }
 
 function bank(s: InstanzStand): string[] {
@@ -133,10 +138,16 @@ export function anwender(s: InstanzStand, angaben: ProcedureDetails): Verfahrens
     liste: [
       ...(c
         ? [
-            nummernkreis("Rechnungsnummern", c.invoiceNumberFormat, c.invoiceCounterRunning, c.invoiceCounterPerCustomer),
-            nummernkreis("Angebotsnummern", c.quoteNumberFormat, c.quoteCounterRunning, c.quoteCounterPerCustomer),
-            nummernkreis("Nummern der Auftragsbestätigungen", c.orderConfirmationNumberFormat, c.orderConfirmationCounterRunning, false),
-            nummernkreis("Lieferscheinnummern", c.deliveryNoteNumberFormat, c.deliveryNoteCounterRunning, false),
+            nummernkreis("Rechnungsnummern", c.invoiceNumberFormat, c.invoiceCounterRunning, c.invoiceCounterPerCustomer, c.invoiceCounterMonthly),
+            nummernkreis("Angebotsnummern", c.quoteNumberFormat, c.quoteCounterRunning, c.quoteCounterPerCustomer, c.quoteCounterMonthly),
+            nummernkreis(
+              "Nummern der Auftragsbestätigungen",
+              c.orderConfirmationNumberFormat,
+              c.orderConfirmationCounterRunning,
+              false,
+              c.orderConfirmationCounterMonthly,
+            ),
+            nummernkreis("Lieferscheinnummern", c.deliveryNoteNumberFormat, c.deliveryNoteCounterRunning, false, c.deliveryNoteCounterMonthly),
             c.customerNumberFormat ? `Kundennummern: Format „${c.customerNumberFormat}“, fortlaufend ohne Jahr` : "Kundennummern: von Hand",
           ]
         : []),

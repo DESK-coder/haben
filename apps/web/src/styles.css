@@ -1105,6 +1105,7 @@ section.elster-zu { gap: 4px; }
 /* Ein Raster für die Felder jedes Formulars (DESIGN.md, Seitenbreite): so viele Spalten zu mindestens 220px, wie passen, aber höchstens
    drei, damit Felder auf breiten Bildschirmen nicht schmal werden; ein langes Feld mit gridColumn 1 / -1 über alle */
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(220px, calc((100% - 32px) / 3)), 1fr)); gap: 16px; }
+.nummernformat-grid { grid-template-columns: repeat(auto-fit, minmax(max(220px, calc((100% - 16px) / 2)), 1fr)); }
 .checkbox { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; }
 .checkbox input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--accent); }
 /* Browser zeichnen die gesperrte Auswahl zu blass (#3172). Im Druck können Hintergrundfarben und damit die Zeichen entfallen. */

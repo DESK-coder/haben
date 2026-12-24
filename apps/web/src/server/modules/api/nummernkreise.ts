@@ -35,7 +35,12 @@ export const invoiceNumberingSchema = z
     running: z.boolean().describe("true: Der Zähler läuft über den Jahreswechsel weiter; false: Er beginnt jedes Jahr neu"),
     monthly: z.boolean().describe("true: Der Zähler beginnt jeden Monat neu; false: jährlich oder durchlaufend gemäß running"),
     perCustomer: z.boolean().describe("true: Jeder Kunde hat einen eigenen Zähler; seinen Kreis liefert contactId"),
-    circle: z.number().int().describe("Kennung des Nummernkreises: 0 bei durchlaufendem Zähler, Kalenderjahr bei jährlichem Zähler, Kalenderjahr × 12 + Monat bei monatlichem Zähler"),
+    circle: z
+      .number()
+      .int()
+      .describe(
+        "Kennung des Nummernkreises: 0 bei durchlaufendem Zähler, Kalenderjahr bei jährlichem Zähler, Kalenderjahr × 12 + Monat bei monatlichem Zähler",
+      ),
     last: z
       .number()
       .int()

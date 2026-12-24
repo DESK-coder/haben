@@ -126,7 +126,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API Nummernkreise (Postgres, #3689)", ()
     taxes: [{ rate: 1900 as const, net: 50_000, tax: 9_500 }],
   });
 
-  const formate = (invoice: string, extra: { invoiceRunning?: boolean; invoicePerCustomer?: boolean } = {}) =>
+  const formate = (invoice: string, extra: { invoiceRunning?: boolean; invoiceMonthly?: boolean; invoicePerCustomer?: boolean } = {}) =>
     rechnungen.saveNumberFormats(actor, { invoice, quote: "AN-{JJJJ}-{NNN}", ...extra });
 
   /** Alles, was ein lesender Aufruf nicht ändern darf */
@@ -199,7 +199,14 @@ describe.skipIf(!testDatabaseUrl)("REST-API Nummernkreise (Postgres, #3689)", ()
       await formate("RE-{NNNNN}", { invoiceRunning: true });
       expect(await eigene("2026-12-30")).toBe("RE-00001");
       const januar = await kreis("date=2027-01-02");
-      expect(januar).toMatchObject({ running: true, monthly: false, circle: 0, last: 1, next: "RE-00002", lastInvoice: { number: "RE-00001", issueDate: "2026-12-30" } });
+      expect(januar).toMatchObject({
+        running: true,
+        monthly: false,
+        circle: 0,
+        last: 1,
+        next: "RE-00002",
+        lastInvoice: { number: "RE-00001", issueDate: "2026-12-30" },
+      });
       expect(await eigene("2027-01-02")).toBe(januar.next);
     });
 

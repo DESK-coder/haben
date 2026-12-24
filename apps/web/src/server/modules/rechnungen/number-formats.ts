@@ -169,7 +169,7 @@ async function synchronizeCounters(
   if (invoicePerCustomer && !current.invoiceCounterPerCustomer && !startMonthlyInvoices) {
     await seedCustomerCirclesFromForeign(tx, invoice, invoiceRunning, invoiceMonthly);
   }
-  if (seedQuotes && !startMonthlyQuotes) await seedCustomerCircles(tx, "angebot", quoteRunning);
+  if (seedQuotes && !startMonthlyQuotes) await seedCustomerCircles(tx, "angebot", quoteRunning, quoteMonthly);
   if (startMonthlyInvoices) await startMonthlyCounter(tx, "rechnung", invoice, invoicePerCustomer, true);
   if (startInvoices) await startCircles(tx, "rechnung");
   if (startMonthlyQuotes) await startMonthlyCounter(tx, "angebot", quote, quotePerCustomer, true);

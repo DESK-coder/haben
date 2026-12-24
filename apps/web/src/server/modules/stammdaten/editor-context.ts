@@ -137,7 +137,7 @@ export async function editorContext(kind: "rechnung" | "angebot", status: "draft
     /** Letzte Nummer je Kreis: Jahr, YYYYMM monatlich oder 0 durchlaufend; beim Kundenkreis Kreis:Kontakt (#1426) */
     numberCounters: Object.fromEntries(counters.map((c) => [circleKey(c.year, c.contactId), c.last])) as Record<string, number>,
     numberRunning: kind === "rechnung" ? company.invoiceCounterRunning : company.quoteCounterRunning,
-    numberMonthly: kind === "rechnung" && company.invoiceCounterMonthly,
+    numberMonthly: kind === "rechnung" ? company.invoiceCounterMonthly : company.quoteCounterMonthly,
     /** Zähler kreist je Kunde (#1426): der Editor zeigt den Kreis des gewählten Kontakts */
     numberPerCustomer: kind === "rechnung" ? company.invoiceCounterPerCustomer : company.quoteCounterPerCustomer,
   };

@@ -105,6 +105,21 @@ describe.skipIf(!testDatabaseUrl)("Monat im Nummernformat und durchlaufender Zä
     expect(await finalizeQuote("2026-11-03")).toBe("AN-2611-0003");
   });
 
+  it("übernimmt Angebotsnummern je Kunde im vorhandenen Monatskreis", async () => {
+    const format = "AN-{JJ}{MM}-{KUNDENNR}-{NNNN}";
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNN}", quote: format, quoteMonthly: true });
+    expect(await finalizeQuote("2026-11-01")).toBe("AN-2611-10001-0001");
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNN}", quote: format, quoteMonthly: true, quotePerCustomer: true });
+    expect(await finalizeQuote("2026-11-02")).toBe("AN-2611-10001-0002");
+    expect(await finalizeQuote("2026-12-01")).toBe("AN-2612-10001-0001");
+  });
+
+  it("gibt dem Angebotseditor den monatlichen Nummernkreis", async () => {
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNN}", quote: "AN-{JJ}{MM}-{NNNN}", quoteMonthly: true });
+    const { editorContext } = await import("../stammdaten/editor-context.ts");
+    expect((await editorContext("angebot", "draft")).numberMonthly).toBe(true);
+  });
+
   it("beginnt im Monatsformat bei 1, wenn frühere Rechnungen in diesem Monat ein anderes Format haben", async () => {
     await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNN}", quote: QUOTE });
     for (let i = 0; i < 4; i++) await finalizeNew("2026-11-01");

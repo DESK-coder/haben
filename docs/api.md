@@ -434,6 +434,7 @@ curl -s "$HABEN/rechnungen/nummernkreis?date=2027-03-01" -H "Authorization: Bear
   "date": "2027-03-01",
   "format": "RE-{JJJJ}-{NNNN}",
   "running": false,
+  "monthly": false,
   "perCustomer": false,
   "circle": 2027,
   "last": 41,
@@ -442,7 +443,7 @@ curl -s "$HABEN/rechnungen/nummernkreis?date=2027-03-01" -H "Authorization: Bear
 }
 ```
 
-- **Rechnungen:** `date` ist das Rechnungsdatum (Vorgabe heute), `last` der Stand des [Zählers](einrichtung.md#zähler) und `lastInvoice` die zuletzt in Haben festgeschriebene Rechnung des Kreises. Eine von Hand gesetzte nächste Nummer oder eine übernommene Fremdrechnung mit höherer Nummer im eigenen Format hebt `last` darüber.
+- **Rechnungen:** `date` ist das Rechnungsdatum (Vorgabe heute), `monthly` zeigt den monatlichen Neustart an, `circle` ist `0` bei `running: true`, das Kalenderjahr bei einem jährlichen Zähler oder Kalenderjahr × 12 + Monat bei `monthly: true`. `last` ist der Stand des [Zählers](einrichtung.md#zähler) und `lastInvoice` die zuletzt in Haben festgeschriebene Rechnung des Kreises. Eine von Hand gesetzte nächste Nummer oder eine übernommene Fremdrechnung mit höherer Nummer im eigenen Format hebt `last` darüber.
 - **Selbst mitzählen:** Eine eingelieferte Rechnung ändert `next` erst beim Übernehmen. Schreibt Haben vorher eine eigene Rechnung fest, bekommt sie dieselbe Nummer, und das Übernehmen scheitert. Dein Programm zählt hinter seinen vergebenen Nummern weiter, solange `next` nicht höher ist, und du übernimmst vor dem Festschreiben. Serienvorlagen, die selbst festschreiben, warten nicht. Ganz vermeidet das nur ein eigenes Format, etwa `SHOP-1042`.
 - **Schon vergeben:** Nach einem Wechsel von Format oder Zähler kann es `next` schon geben. Das Festschreiben lehnt die Nummer dann ab; setze eine höhere: in den Einstellungen, beim Zähler je Kunde auf der Seite des Kontakts.
 - **Zähler je Kunde:** Ist `perCustomer` `true`, liefert `contactId` den Kreis des Kunden. Ohne sie bleibt `{KUNDENNR}` in `next` stehen, und `last` und `lastInvoice` gehören zum früheren gemeinsamen Kreis. Ist `perCustomer` `false`, setzt dein Programm `{KUNDENNR}` selbst ein; `contactId` ergibt dann `422`, ebenso ein unbekannter Kontakt.

@@ -163,6 +163,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API Nummernkreise (Postgres, #3689)", ()
         date: "2027-03-01",
         format: "RE-{JJJJ}-{NNNN}",
         running: false,
+        monthly: false,
         perCustomer: false,
         circle: 2027,
         last: 0,
@@ -188,11 +189,17 @@ describe.skipIf(!testDatabaseUrl)("REST-API Nummernkreise (Postgres, #3689)", ()
       expect(await kreis("")).toMatchObject({ date: today(), running: false });
     });
 
+    it("monatlicher Zähler: monthly und circle benennen den Monatskreis", async () => {
+      await formate("RE-{JJ}-{MM}-{NNNN}", { invoiceMonthly: true });
+      const antwort = await kreis("date=2027-03-01");
+      expect(antwort).toMatchObject({ running: false, monthly: true, circle: 2027 * 12 + 3, next: "RE-27-03-0001" });
+    });
+
     it("durchlaufender Zähler: ein Kreis 0 über den Jahreswechsel", async () => {
       await formate("RE-{NNNNN}", { invoiceRunning: true });
       expect(await eigene("2026-12-30")).toBe("RE-00001");
       const januar = await kreis("date=2027-01-02");
-      expect(januar).toMatchObject({ running: true, circle: 0, last: 1, next: "RE-00002", lastInvoice: { number: "RE-00001", issueDate: "2026-12-30" } });
+      expect(januar).toMatchObject({ running: true, monthly: false, circle: 0, last: 1, next: "RE-00002", lastInvoice: { number: "RE-00001", issueDate: "2026-12-30" } });
       expect(await eigene("2027-01-02")).toBe(januar.next);
     });
 

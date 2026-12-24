@@ -509,7 +509,7 @@ Kläre einen Wechsel vorher mit deiner Steuerberatung.
 
 Rechnungsnummern haben ab Werk die Form `JAHR-NNN`, zum Beispiel `2026-034`; das Format lässt sich ändern ([Nummernformat](#nummernformat)). Fortlaufend und ohne Lücken außer den unten genannten Sprüngen sollen die Nummern sein, damit das Finanzamt bei einer Prüfung sieht, dass keine Rechnung fehlt.
 
-- **Zähler:** beginnt jedes Jahr neu, wahlweise jeden Monat neu, oder läuft weiter (siehe [Zähler](#zähler)); Jahr und Monat kommen aus dem Belegdatum.
+- **Zähler:** beginnt jedes Jahr neu, wahlweise jeden Monat neu, oder läuft weiter (siehe [Zähler](#zähler)); eigene Belege werden nach dem Belegdatum eingeordnet, übernommene Fremdrechnungen im eigenen Nummernformat nach ihrer Nummer.
 - **Vergabe:** erst beim Festschreiben, in derselben Transaktion wie PDF, XML und Buchung. Schlägt dabei etwas fehl, wird keine Nummer verbraucht. Entwürfe haben noch keine Nummer, deshalb entstehen keine Lücken.
 - **Rechnungen aus einem Fremdsystem** im selben Format: Übernimmst du eine mit einer höheren Nummer, springt der Zähler ihres Kreises dahinter: das Jahr in ihrer Nummer, bei durchlaufendem Zähler der eine Kreis, beim Zähler je Kunde der Kreis der Kundennummer in der Nummer ([Rechnungen aus einem Fremdsystem](rechnungen.md#rechnungen-aus-einem-fremdsystem)). Die übersprungenen Nummern sind eine Lücke wie beim Setzen der nächsten Nummer, zulässig wie unter [Zähler](#zähler). Den Sprung hält das Audit-Protokoll mit der übernommenen Rechnung fest.
 

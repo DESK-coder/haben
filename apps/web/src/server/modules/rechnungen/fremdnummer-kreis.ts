@@ -67,10 +67,10 @@ async function foreignCircle(
 
 /** Kreis aus der Nummer ermitteln, denn das Rechnungsdatum kann in einem anderen Monat liegen. */
 function monthlyCircleFromNumber(format: string, number: string, counter: number, customerNumber: string | null, year: number): number {
-  for (let month = 1; month <= 12; month++) {
-    const date = `${year}-${String(month).padStart(2, "0")}-01`;
-    if (formatDocumentNumber(format, date, counter, customerNumber ?? undefined) === number) return monthlyCounterCircle(date);
-  }
+  const date = Array.from({ length: 12 }, (_, index) => `${year}-${String(index + 1).padStart(2, "0")}-01`).find(
+    (candidate) => formatDocumentNumber(format, candidate, counter, customerNumber ?? undefined) === number,
+  );
+  if (date) return monthlyCounterCircle(date);
   throw new Error("Die Monatsnummer passt zu keinem Monat ihres Nummernformats.");
 }
 

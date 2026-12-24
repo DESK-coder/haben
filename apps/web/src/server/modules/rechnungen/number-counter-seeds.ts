@@ -85,14 +85,10 @@ function monthlySeeds(documents: NumberedRecord[], format: string, perCustomer: 
     if (!parsed) continue;
     const last = document.counter ?? parsed.counter;
     const calendarYear = parsed.year ?? Number(document.date.slice(0, 4));
-    let year = monthlyCounterCircle(document.date);
-    for (let monthNumber = 1; monthNumber <= 12; monthNumber++) {
-      const date = `${calendarYear}-${String(monthNumber).padStart(2, "0")}-01`;
-      if (formatDocumentNumber(format, date, last, document.customerNumber ?? undefined) === document.number) {
-        year = monthlyCounterCircle(date);
-        break;
-      }
-    }
+    const date = Array.from({ length: 12 }, (_, index) => `${calendarYear}-${String(index + 1).padStart(2, "0")}-01`).find(
+      (candidate) => formatDocumentNumber(format, candidate, last, document.customerNumber ?? undefined) === document.number,
+    );
+    const year = monthlyCounterCircle(date ?? document.date);
     const contactId = perCustomer ? document.contactId : null;
     const key = `${year}:${contactId ?? ""}`;
     const month = result.get(key);

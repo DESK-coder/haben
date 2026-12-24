@@ -263,8 +263,8 @@ describe.skipIf(!testDatabaseUrl)("Monat im Nummernformat und durchlaufender Zä
   it("startet den durchlaufenden Kreis hinter der höchsten Nummer aller Monatskreise", async () => {
     const format = "RE-{JJ}{MM}-{NNNN}";
     await formats.saveNumberFormats(actor, { invoice: format, quote: QUOTE, invoiceMonthly: true });
-    await invoices.setNextNumber(actor, "2026-10-01", 8);
-    await invoices.setNextNumber(actor, "2026-11-01", 3);
+    await invoices.setNextNumber(actor, "2026-10-01", 9);
+    await invoices.setNextNumber(actor, "2026-11-01", 4);
     await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNNN}", quote: QUOTE, invoiceMonthly: false, invoiceRunning: true });
     expect(await finalizeNew("2026-12-01")).toBe("RE-2026-0009");
   });

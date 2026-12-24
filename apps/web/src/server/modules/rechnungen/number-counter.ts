@@ -303,7 +303,7 @@ async function finalizedNumbers(tx: Tx, kind: NumberKind): Promise<NumberedRecor
         })
         .from(table)
         .leftJoin(contacts, eq(contacts.id, table.contactId))
-        .where(and(eq(table.status, "final"), isNotNull(table.numberCounter)))
+        .where(eq(table.status, "final"))
         .orderBy(table.issueDate, table.contactId, table.numberCounter),
     );
   }

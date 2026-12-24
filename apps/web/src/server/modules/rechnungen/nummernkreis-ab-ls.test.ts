@@ -191,6 +191,32 @@ describe.skipIf(!testDatabaseUrl)("Nummernkreise der Auftragsbestätigungen und 
     expect((await notes.finalizeDeliveryNote(actor, wiederJaehrlichNote.id)).number).toBe("LS-2611-0003");
   });
 
+  it("nimmt beim Wechsel von Monatskreisen zu „läuft weiter“ den höchsten Zählerstand mit", async () => {
+    await save({
+      orderConfirmation: "AB-{JJ}{MM}-{NNNN}",
+      deliveryNote: "LS-{JJ}{MM}-{NNNN}",
+      orderConfirmationMonthly: true,
+      deliveryNoteMonthly: true,
+    });
+    for (const date of ["2026-10-01", "2026-10-02", "2026-10-03", "2026-11-01"]) {
+      const confirmation = await bestaetigung(date);
+      const draft = await notes.createDeliveryNoteDraft(actor, confirmation.id, date);
+      await notes.finalizeDeliveryNote(actor, draft.id);
+    }
+
+    await save({
+      orderConfirmation: "AB-{JJ}{MM}-{NNNN}",
+      deliveryNote: "LS-{JJ}{MM}-{NNNN}",
+      orderConfirmationMonthly: false,
+      deliveryNoteMonthly: false,
+      orderConfirmationRunning: true,
+      deliveryNoteRunning: true,
+    });
+
+    expect((await bestaetigung("2026-10-04")).number).toBe("AB-2610-0004");
+    expect(await lieferschein("2026-10-05")).toBe("LS-2610-0004");
+  });
+
   it("verlangt {MM} und ein Jahr für monatliche Auftragsbestätigungen und Lieferscheine", async () => {
     await expect(save({ orderConfirmation: "AB-{JJJJ}-{NNN}", orderConfirmationMonthly: true })).rejects.toThrow(/Auftragsbestätigungen: .*\{MM\}/);
     await expect(save({ deliveryNote: "LS-{JJJJ}-{NNN}", deliveryNoteMonthly: true })).rejects.toThrow(/Lieferscheine: .*\{MM\}/);

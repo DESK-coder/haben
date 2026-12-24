@@ -269,12 +269,52 @@ describe.skipIf(!testDatabaseUrl)("Monat im Nummernformat und durchlaufender Zä
     expect(await finalizeNew("2026-12-01")).toBe("RE-2026-0009");
   });
 
+  it("übernimmt bei Auftragsbestätigungen und Lieferscheinen beim Wechsel aus Monatskreisen den höchsten Stand", async () => {
+    const format = "AB-{JJ}{MM}-{NNNN}";
+    await formats.saveNumberFormats(actor, {
+      invoice: "RE-{JJJJ}-{NNN}",
+      quote: QUOTE,
+      orderConfirmation: format,
+      orderConfirmationMonthly: true,
+      deliveryNote: format,
+      deliveryNoteMonthly: true,
+    });
+    for (const kind of ["auftragsbestaetigung", "lieferschein"] as const) {
+      await invoices.setNextNumber(actor, "2026-10-01", 4, kind);
+      await invoices.setNextNumber(actor, "2026-11-01", 2, kind);
+    }
+    await formats.saveNumberFormats(actor, {
+      invoice: "RE-{JJJJ}-{NNN}",
+      quote: QUOTE,
+      orderConfirmation: "AB-{JJJJ}-{NNNN}",
+      orderConfirmationMonthly: false,
+      deliveryNote: "LS-{JJJJ}-{NNNN}",
+      deliveryNoteMonthly: false,
+      orderConfirmationRunning: true,
+      deliveryNoteRunning: true,
+    });
+    expect(await invoices.numbering("2026-10-01", "auftragsbestaetigung")).toMatchObject({ running: true, last: 3, next: "AB-2026-0004" });
+    expect(await invoices.numbering("2026-10-01", "lieferschein")).toMatchObject({ running: true, last: 3, next: "LS-2026-0004" });
+  });
+
   it("nimmt beim jährlichen Wechsel in den durchlaufenden Kreis das jüngste Kalenderjahr", async () => {
     await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNNN}", quote: QUOTE });
     await invoices.setNextNumber(actor, "2025-11-01", 100);
     await invoices.setNextNumber(actor, "2026-11-01", 4);
     await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNNN}", quote: QUOTE, invoiceRunning: true });
     expect(await finalizeNew("2027-01-01")).toBe("RE-2027-0004");
+  });
+
+  it("zählt nach Monats- und Jahreswechsel im durchlaufenden Kreis ohne doppelte Nummer weiter", async () => {
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJ}{MM}-{NNNN}", quote: QUOTE, invoiceMonthly: true });
+    await invoices.setNextNumber(actor, "2026-12-01", 1);
+    await finalizeNew("2026-12-01");
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNNN}", quote: QUOTE, invoiceMonthly: false });
+    await finalizeNew("2027-01-01");
+    await finalizeNew("2027-01-02");
+    await finalizeNew("2027-01-03");
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNNN}", quote: QUOTE, invoiceRunning: true });
+    expect(await finalizeNew("2027-01-04")).toBe("RE-2027-0004");
   });
 
   it("zählt beim erneuten Einschalten des durchlaufenden Zählers hinter der letzten Nummer des Jahres weiter", async () => {

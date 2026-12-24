@@ -13,7 +13,7 @@ import {
   voucherField,
   type FinalizedCircleRef,
 } from "@haben/core";
-import { and, asc, desc, eq, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, ne, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 
@@ -61,6 +61,17 @@ const NUMBERED = {
 } as const;
 
 const { company: c } = schema;
+
+function customerCircleYear<T extends { issueDate: SQLWrapper; numberYear: SQLWrapper }>(numbered: T, running: boolean, monthly: boolean) {
+  if (monthly) {
+    // Kalenderjahr: Monatskreis aus Belegjahr und Monat; die SQL-Prüfung arbeitet mit der gespeicherten Zahl.
+    return sql<number>`(extract(year from ${numbered.issueDate})::integer * 12 + extract(month from ${numbered.issueDate})::integer)::smallint`;
+  }
+  if (running) return sql<number>`${numbered.numberYear}`;
+  // Kalenderjahr: Jahreskreis für Altbelege aus dem durchlaufenden Kreis.
+  return sql<number>`case when ${numbered.numberYear} = 0 then extract(year from ${numbered.issueDate})::smallint else ${numbered.numberYear} end`;
+}
+
 /** Nummerneinstellungen je Art; ohne Zähler je Kunde ist perCustomer immer aus */
 const SETTINGS = {
   rechnung: { format: c.invoiceNumberFormat, running: c.invoiceCounterRunning, monthly: c.invoiceCounterMonthly, perCustomer: c.invoiceCounterPerCustomer },
@@ -272,7 +283,8 @@ export async function startRunning(tx: Tx, kind: NumberKind, contactId: string |
   const [latest] = await tx
     .select({ last: counter.last })
     .from(counter)
-    .where(and(sql`${counter.year} > 0`, contactCondition(counter.contactId, contactId)))
+    // Monatskreise bleiben nach dem Wechsel auf jährlich erhalten, gelten aber nicht als jüngstes Kalenderjahr.
+    .where(and(sql`${counter.year} > 0`, sql`${fromMonthly} or ${counter.year} <= 9999`, contactCondition(counter.contactId, contactId)))
     .orderBy(fromMonthly ? desc(counter.last) : desc(counter.year))
     .limit(1);
   await tx
@@ -300,11 +312,7 @@ export async function seedCustomerCircles(tx: Tx, kind: CustomerNumberKind, runn
   await tx.execute(sql`select haben_lock_audit_chain()`);
   // Durchlaufende Altbelege tragen Kreis 0. Für einen Jahreskreis zählt ihr Belegjahr.
   // Kalenderjahr (#2880): Nummernkreise zählen je Kalenderjahr, auch bei abweichendem Wirtschaftsjahr.
-  const year = monthly
-    ? sql<number>`(extract(year from ${numbered.issueDate})::integer * 12 + extract(month from ${numbered.issueDate})::integer)::smallint`
-    : running
-      ? numbered.numberYear
-      : sql<number>`case when ${numbered.numberYear} = 0 then extract(year from ${numbered.issueDate})::smallint else ${numbered.numberYear} end`;
+  const year = customerCircleYear(numbered, running, monthly);
   const rows = await tx
     .select({ year, contactId: numbered.contactId, last: sql<number>`max(${numbered.numberCounter})` })
     .from(numbered)

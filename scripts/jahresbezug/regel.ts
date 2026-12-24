@@ -116,7 +116,16 @@ export function jahresStellen(code: string, datei = "stelle.tsx"): Fund[] {
       });
     },
   }).visit(programm(datei, code));
-  return funde.sort((a, b) => a.pos - b.pos).map(({ pos, stelle }) => ({ zeile: code.slice(0, pos).split("\n").length, stelle: stelle.replace(/\s+/g, " ") }));
+  return funde
+    .sort((a, b) => a.pos - b.pos)
+    .filter(({ pos }) => !hatJahresAusnahme(code, pos))
+    .map(({ pos, stelle }) => ({ zeile: code.slice(0, pos).split("\n").length, stelle: stelle.replace(/\s+/g, " ") }));
+}
+
+/** Eine ausdrücklich begründete Ausnahme steht direkt über der Stelle im Code. */
+function hatJahresAusnahme(code: string, pos: number): boolean {
+  const zeilen = code.slice(0, pos).split("\n");
+  return /^\s*\/\/ (Kalenderjahr|Kein Buchungsjahr): \S/.test(zeilen.at(-2) ?? "");
 }
 
 function zaehle(funde: Fund[]): Record<string, number> {

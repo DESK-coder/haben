@@ -171,8 +171,8 @@ async function synchronizeCounters(
   if (resumeYearlyConfirmations) await seedYearlyCounters(tx, "auftragsbestaetigung", false, true);
   if (resumeYearlyDeliveryNotes) await seedYearlyCounters(tx, "lieferschein", false, true);
   if (startQuotes) await startCircles(tx, "angebot", current.quoteCounterMonthly);
-  if (startConfirmations) await startRunning(tx, "auftragsbestaetigung", null);
-  if (startDeliveryNotes) await startRunning(tx, "lieferschein", null);
+  if (startConfirmations) await startRunning(tx, "auftragsbestaetigung", null, current.orderConfirmationCounterMonthly);
+  if (startDeliveryNotes) await startRunning(tx, "lieferschein", null, current.deliveryNoteCounterMonthly);
 }
 
 /** saveNumberFormats in der Transaktion des Aufrufers; `current` sagt, wie die Formate bisher lauten und welche Zähler schon über den Jahreswechsel laufen und je Kunde kreisen */

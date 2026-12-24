@@ -67,9 +67,9 @@ export async function saveNumberFormats(actor: string, formats: NumberFormats): 
 }
 
 /** Den durchlaufenden Kreis für den gemeinsamen und jeden vorhandenen Kundenkreis dieser Art hinter dessen Jahresnummer starten */
-async function startCircles(tx: Tx, kind: NumberKind): Promise<void> {
-  await startRunning(tx, kind, null);
-  for (const contactId of await counterContacts(tx, kind)) await startRunning(tx, kind, contactId);
+async function startCircles(tx: Tx, kind: NumberKind, fromMonthly = false): Promise<void> {
+  await startRunning(tx, kind, null, fromMonthly);
+  for (const contactId of await counterContacts(tx, kind)) await startRunning(tx, kind, contactId, fromMonthly);
 }
 
 function validateNumberFormatSettings(settings: readonly { label: string; format: string; monthly: boolean; running: boolean; perCustomer: boolean }[]): void {
@@ -171,7 +171,7 @@ async function synchronizeCounters(
   }
   if (seedQuotes && !startMonthlyQuotes) await seedCustomerCircles(tx, "angebot", quoteRunning, quoteMonthly);
   if (startMonthlyInvoices) await startMonthlyCounter(tx, "rechnung", invoice, invoicePerCustomer, true);
-  if (startInvoices) await startCircles(tx, "rechnung");
+  if (startInvoices) await startCircles(tx, "rechnung", current.invoiceCounterMonthly);
   if (startMonthlyQuotes) await startMonthlyCounter(tx, "angebot", quote, quotePerCustomer, true);
   if (startMonthlyConfirmations) await startMonthlyCounter(tx, "auftragsbestaetigung", orderConfirmation, false, true);
   if (startMonthlyDeliveryNotes) await startMonthlyCounter(tx, "lieferschein", deliveryNote, false, true);
@@ -179,7 +179,7 @@ async function synchronizeCounters(
   if (resumeYearlyQuotes) await seedYearlyCounters(tx, "angebot", quotePerCustomer, true);
   if (resumeYearlyConfirmations) await seedYearlyCounters(tx, "auftragsbestaetigung", false, true);
   if (resumeYearlyDeliveryNotes) await seedYearlyCounters(tx, "lieferschein", false, true);
-  if (startQuotes) await startCircles(tx, "angebot");
+  if (startQuotes) await startCircles(tx, "angebot", current.quoteCounterMonthly);
   if (startConfirmations) await startRunning(tx, "auftragsbestaetigung", null);
   if (startDeliveryNotes) await startRunning(tx, "lieferschein", null);
 }

@@ -262,14 +262,14 @@ export async function setNextNumber(
  * durchlaufend), rückt er nur vor, wenn das jüngste Jahr inzwischen weiter ist; sonst ergäbe ein Format mit Jahr eine
  * schon vergebene Nummer.
  */
-export async function startRunning(tx: Tx, kind: NumberKind, contactId: string | null): Promise<void> {
+export async function startRunning(tx: Tx, kind: NumberKind, contactId: string | null, fromMonthly = false): Promise<void> {
   const counter = COUNTERS[kind];
   await lockNumbering(tx, kind, 0, contactId);
   const [latest] = await tx
     .select({ last: counter.last })
     .from(counter)
     .where(and(sql`${counter.year} > 0`, contactCondition(counter.contactId, contactId)))
-    .orderBy(sql`${counter.year} desc`)
+    .orderBy(fromMonthly ? desc(counter.last) : desc(counter.year))
     .limit(1);
   await tx
     .insert(counter)

@@ -265,8 +265,16 @@ describe.skipIf(!testDatabaseUrl)("Monat im Nummernformat und durchlaufender Zä
     await formats.saveNumberFormats(actor, { invoice: format, quote: QUOTE, invoiceMonthly: true });
     await invoices.setNextNumber(actor, "2026-10-01", 8);
     await invoices.setNextNumber(actor, "2026-11-01", 3);
-    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNNN}", quote: QUOTE, invoiceRunning: true });
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNNN}", quote: QUOTE, invoiceMonthly: false, invoiceRunning: true });
     expect(await finalizeNew("2026-12-01")).toBe("RE-2026-0009");
+  });
+
+  it("nimmt beim jährlichen Wechsel in den durchlaufenden Kreis das jüngste Kalenderjahr", async () => {
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNNN}", quote: QUOTE });
+    await invoices.setNextNumber(actor, "2025-11-01", 100);
+    await invoices.setNextNumber(actor, "2026-11-01", 4);
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNNN}", quote: QUOTE, invoiceRunning: true });
+    expect(await finalizeNew("2027-01-01")).toBe("RE-2027-0004");
   });
 
   it("zählt beim erneuten Einschalten des durchlaufenden Zählers hinter der letzten Nummer des Jahres weiter", async () => {

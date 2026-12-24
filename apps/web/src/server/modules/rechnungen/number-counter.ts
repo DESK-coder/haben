@@ -354,10 +354,10 @@ async function finalizedNumbers(tx: Tx, kind: NumberKind): Promise<NumberedRecor
 function monthlySeeds(documents: NumberedRecord[], format: string, perCustomer: boolean) {
   const result = new Map<string, { year: number; last: number; contactId: string | null }>();
   for (const document of documents) {
-    const last = document.counter;
-    if (last === null || document.number === null) continue;
+    if (document.number === null) continue;
     const parsed = parseDocumentNumber(format, document.number, document.date);
     if (!parsed) continue;
+    const last = document.counter ?? parsed.counter;
     const calendarYear = parsed.year ?? Number(document.date.slice(0, 4));
     let year = monthlyCounterCircle(document.date);
     for (let monthNumber = 1; monthNumber <= 12; monthNumber++) {

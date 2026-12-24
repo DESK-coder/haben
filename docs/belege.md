@@ -148,7 +148,9 @@ Für Ausgaben, die in festen Abständen mit gleichem Betrag anfallen, etwa Büro
 | Vertrags- oder Kundennummer | steht als Rechnungsnummer an jedem Beleg, im Verwendungszweck einer [SEPA-Überweisung](belege-bezahlen.md#überweisen-sepa-datei) und des [GiroCodes](belege-bezahlen.md#überweisen-per-girocode) und hilft dem Bankabgleich. Mit [Platzhaltern](#platzhalter) steht der Zeitraum des Termins darin. |
 | Bezahlung | wie am Beleg (siehe [Bezahlung](belege-bezahlen.md#bezahlung)). |
 
-Jede Position hat ihre eigene **Kategorie**, die Vorlage selbst hat keine. Jeder Steuersatz ist je Kategorie einmal möglich. Ein Privatanteil gehört zu seiner Position, so haben etwa Miete und Arbeitszimmer je einen nach Fläche zum selben Satz. **Position hinzufügen** übernimmt die Kategorie der letzten Position mit einem Satz, den es dort noch nicht gibt. Ist dort jeder Satz vergeben, wählst du die Kategorie an der neuen Position.
+Jede Position hat ihre eigene **Kategorie**, die Vorlage selbst hat keine. Wie [am Beleg](#kategorien) stehen deine [eigenen Konten](buchhaltung.md#eigene-konten) in der Auswahl direkt unter ihrer Kategorie, etwa „Telefon: Mobilfunk (4926)“ unter „Telefon (4920)“; die Belege zu den Terminen übernehmen das Konto.
+
+Jeder Steuersatz ist je Kategorie und je eigenem Konto einmal möglich: „Telefon“ und „Telefon: Mobilfunk“ dürfen beide 19 % tragen. Ein Privatanteil gehört zu seiner Position, so haben etwa Miete und Arbeitszimmer je einen nach Fläche zum selben Satz. **Position hinzufügen** übernimmt Kategorie und eigenes Konto der letzten Position mit einem Satz, den es dort noch nicht gibt. Ist dort jeder Satz vergeben, wählst du die Kategorie an der neuen Position.
 
 Eine **Beschreibung** ist optional und steht am Termin-Beleg an der Position; wie die [Jahresaufstellung für den Steuerberater](pauschalen.md#jahresaufstellung-für-den-steuerberater) sie verwendet, steht dort. Die Beschreibung gilt für künftig erzeugte Termin-Belege; eine nachträglich am Dauerbeleg eingetragene Beschreibung tragen schon erzeugte Termin-Belege nicht an der Position, sie stehen unter dem Namen des Dauerbelegs, bis du sie im [Beleg](#beträge) änderst.
 
@@ -735,7 +737,7 @@ Filter, Suche, Zeitraum und Sortierung stehen in der Adresse; ein Link zeigt die
 | Wartend | Zum Buchen freigegeben, wartet auf den USt-Umrechnungskurs des Monats. Haben versucht die Buchung, sobald der Kurs da ist ([Fremdwährung](belege-ausland.md#fremdwährung)). |
 | Offen | Gebucht, über das Geschäftskonto zu bezahlen, noch keine Zahlung zugeordnet; dahinter „fällig …“, wenn der Beleg eine Fälligkeit hat. |
 | Teilbezahlt | Gebucht, ein Teil ist im [Bankabgleich](bank.md) zugeordnet oder ausgebucht oder am Beleg [verrechnet](belege-bezahlen.md#verrechnen-ohne-zahlung); dahinter „100,00 € von 238,00 €“. |
-| Bezahlt | Gebucht und ganz bezahlt, auch mit ausgebuchtem Skonto oder verrechnet; dahinter der Tag der letzten Zahlung. Die einzelnen Zahlungen stehen am Beleg unter **Zahlungen** ([Belege bezahlen](belege-bezahlen.md#bezahlung)). |
+| Bezahlt | Gebucht und ganz bezahlt, auch mit ausgebuchtem Skonto oder verrechnet; dahinter der Tag der letzten Zahlung. Die einzelnen Zahlungen stehen am Beleg unter **Zahlungen** ([Belege bezahlen](belege-bezahlen.md#zahlungen-am-gebuchten-beleg)). |
 | Storniert | Gebucht und per Gegenbuchung aufgehoben, siehe [Stornieren und neu erfassen](#stornieren-und-neu-erfassen). |
 
 Mit **Original herunterladen** im Menü **⋯** bekommst du die Datei so zurück, wie du sie hochgeladen hast. Für XML und HEIC zeigt Haben keine Vorschau, sondern einen Link zum Öffnen der Datei.

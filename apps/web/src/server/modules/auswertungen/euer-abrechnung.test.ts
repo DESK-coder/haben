@@ -235,7 +235,7 @@ describe.skipIf(!testDatabaseUrl)("EÜR einer Abrechnung: die Differenz, nicht d
   it("übergibt dem Nebenbuch für eine Abrechnung keine Aufteilung der Kostenpositionen", async () => {
     await reset();
     const id = await abrechnung(10_000);
-    const neben = (await nebenbuch.belegNebenbuecher(db, [id])).get(id)!;
+    const neben = (await nebenbuch.belegNebenbuecher(db, [id], new Map())).get(id)!;
     expect(neben.splits).toBeUndefined();
     // Der volle Differenzbetrag gezahlt: dieselbe Wirkung, auch ohne Ereigniskennung (direkt aus dem Nebenbuch)
     const wirkung = nebenbuch.belegTeilzahlung(2026, neben, 4_500);
@@ -247,7 +247,7 @@ describe.skipIf(!testDatabaseUrl)("EÜR einer Abrechnung: die Differenz, nicht d
     await reset();
     const id = await abrechnungMitPrivat();
     await documents.bookDocument(actor, id);
-    const neben = (await nebenbuch.belegNebenbuecher(db, [id])).get(id)!;
+    const neben = (await nebenbuch.belegNebenbuecher(db, [id], new Map())).get(id)!;
     // Volle Differenz 357,00 €: 20 % privat sind 60,00 € netto und 11,40 € Steuer; betrieblich 240,00 € und 45,60 €
     const wirkung = nebenbuch.belegTeilzahlung(2026, neben, 35_700);
     expect(wirkung.zeilen["ausgabe:miete"]).toBe(24_000);

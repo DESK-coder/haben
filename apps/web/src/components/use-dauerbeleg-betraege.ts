@@ -91,14 +91,14 @@ export function useBetraege(initial: DauerbelegValues) {
   }
 
   /**
-   * Eine Position mit der Kategorie der letzten und deren erstem freien Satz, wie am Beleg (#2274). Ist dort jeder Satz
+   * Eine Position mit Kategorie und eigenem Konto der letzten und deren erstem freien Satz, wie am Beleg (#2274). Ist dort jeder Satz
    * vergeben, kommt sie ohne Kategorie: Gewählt wird sie dann an der Position, der doppelte Satz meldet sich am Feld.
    */
   function addRate() {
     setAmounts((prev) => {
       // Ohne Steuerausweis gibt es nur 0 %: Trägt die Kategorie ihn schon, kommt die Position ohne Kategorie
-      const { taxRate, category } = neuePosition(prev, nachweis === "keine" ? KEIN_SATZ : RATES);
-      return [...prev, { ...betragszeileAus(nextKey++, taxRate, 0, 0, true, false), category, zeilenKey: crypto.randomUUID() }];
+      const { taxRate, ...kategorie } = neuePosition(prev, nachweis === "keine" ? KEIN_SATZ : RATES);
+      return [...prev, { ...betragszeileAus(nextKey++, taxRate, 0, 0, true, false), ...kategorie, zeilenKey: crypto.randomUUID() }];
     });
   }
 

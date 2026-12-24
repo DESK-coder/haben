@@ -60,6 +60,8 @@ Haben rechnet die EÜR nach § 4 Abs. 3 EStG: Es zählt, wann Geld fließt, nich
 
 Bei Teilzahlungen teilt Haben die Zahlung im Verhältnis der Rechnung bzw. des Belegs auf Netto und Steuer je Steuersatz auf. Eine aufgehobene Zuordnung hebt die Zahlung in derselben EÜR-Position auf, auch eine Umsatzsteuerzahlung; sie zählt nicht als Erstattung des Finanzamts ([amtliche Anleitung EÜR 2025, Zeilen 18 und 58](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_euer_ufa_77_2025)).
 
+Raten rechnet Haben über alle Zahlungen fort, auch über den Jahreswechsel: Ist alles bezahlt, ergeben sie auf den Cent die gebuchten Beträge.
+
 **Konten ohne eigene Zeile.** Eine Kanzlei bucht auch auf Erfolgskonten, die Haben selbst nicht bebucht, etwa SKR03 4127 „Geschäftsführergehälter“. Übernimmt der [Datenimport](belegimport.md#zahlungen-journal-und-eür) solche Buchungen bei GmbH und UG, zählen die Auswertungen sie nach dem GuV-Posten des Kontos im DATEV-Kontenrahmen bei den Einnahmen bzw. Ausgaben; eine Erstattung auf ein Aufwandskonto mindert die Ausgaben. Im Einzelunternehmen und in der GbR lehnt der Import sie ab; was vorher übernommen wurde, nennt der [Abgleich](buchhaltung.md#abgleich-im-journal).
 
 Nicht als Einnahme oder Ausgabe zählen bei GmbH und UG:

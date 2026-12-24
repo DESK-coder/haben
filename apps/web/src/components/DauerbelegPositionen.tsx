@@ -1,4 +1,4 @@
-import { flaecheMoeglich, formatEuro, PRIVATENTNAHME } from "@haben/core";
+import { dauerbelegKonto, flaecheMoeglich, formatEuro, PRIVATENTNAHME } from "@haben/core";
 import type { CSSProperties } from "react";
 import type { Betragszeile } from "../lib/betragszeile.ts";
 import { dauerbelegUnterzeile, satzVergeben } from "../lib/dauerbeleg.ts";
@@ -8,8 +8,10 @@ import { CategoryCombobox } from "./CategoryCombobox.tsx";
 import type { SteuerNachweis } from "./DauerbelegDokument.tsx";
 import { DauerbelegFlaeche, flaecheMenuePunkt } from "./DauerbelegFlaeche.tsx";
 import { type Fehler, RATES, type Rate } from "./DauerbelegTeile.tsx";
+import type { OwnAccountChoice } from "./EigenesKontoWahl.tsx";
 import { Field } from "./Field.tsx";
 import { Icon } from "./Icon.tsx";
+import { ausWahl, gruppeMitKonten, kategorienMitKonten, wahlWert } from "./KategorieMitKonten.ts";
 import { LineActions, LineHeader } from "./LineHeader.tsx";
 import { asCombobox, PlaceholderField } from "./PlaceholderField.tsx";
 import type { PlaceholderGroup } from "../lib/placeholders.ts";
@@ -32,6 +34,8 @@ export const positionenStep = (px: number) => (px >= 720 ? "breit" : "schmal");
 export function DauerbelegPositionen(props: {
   error: Fehler;
   categories: { value: string; label: string }[];
+  /** Eigene Konten der Firma, in der Auswahl unter ihrer Kategorie wie am Beleg (#3673) */
+  ownAccounts: readonly OwnAccountChoice[];
   amounts: Betragszeile[];
   /** Platzhalter für die Beschreibung der Positionen (dauerbelegPlatzhalter) */
   platzhalter: readonly PlaceholderGroup[];
@@ -83,10 +87,11 @@ export function DauerbelegPositionen(props: {
   );
 }
 
-/** Sätze, die eine Position anbietet: je Kategorie einmal, eine Position in einer anderen darf denselben tragen (#2816) */
+/** Sätze, die eine Position anbietet: je Kategorie oder eigenem Konto einmal, eine andere darf denselben tragen (#2816, #3673) */
 export function satzAuswahl(amounts: readonly Betragszeile[], i: number) {
   const a = amounts[i]!;
-  return RATES.filter((r) => r === a.taxRate || !a.category || !satzVergeben(amounts, r, a.category, i)).map((r) => ({
+  const konto = dauerbelegKonto(a);
+  return RATES.filter((r) => r === a.taxRate || !konto || !satzVergeben(amounts, r, konto, i)).map((r) => ({
     value: String(r),
     label: `${r / 100} %`,
   }));
@@ -122,7 +127,7 @@ export function BeschreibungFeld(
 }
 
 function Position(props: Parameters<typeof DauerbelegPositionen>[0] & { a: Betragszeile; nummer: number; letzte: boolean; einzige: boolean }) {
-  const { error, categories, amounts, platzhalter, parsed, nachweis, updateAmount, removeAmount, addFlaeche, a, nummer, letzte, einzige } = props;
+  const { error, categories, ownAccounts, amounts, platzhalter, parsed, nachweis, updateAmount, removeAmount, addFlaeche, a, nummer, letzte, einzige } = props;
   const taxShown = nachweis === "ausweis";
   // Ohne Steuerausweis: der Satz fest 0 % (eine ältere Vorlage behält ihren, ohneSteuerausweisBeimLaden), das einzige Feld
   // ist der Betrag (#355)
@@ -177,9 +182,15 @@ function Position(props: Parameters<typeof DauerbelegPositionen>[0] & { a: Betra
             <CategoryCombobox
               {...control}
               label={`Kategorie Position ${nummer}`}
-              categories={categories}
-              value={eigene}
-              onChoose={(category) => updateAmount(a.key, { category: category === "" ? null : category })}
+              categories={kategorienMitKonten(categories, ownAccounts, a.ownAccountId ?? "")}
+              sortieren={false}
+              gruppe={gruppeMitKonten(categories, ownAccounts)}
+              value={wahlWert(eigene, a.ownAccountId ?? "")}
+              onChoose={(wert) => {
+                const { category, ownAccountId } = ausWahl(wert, ownAccounts);
+                // Ohne Konto undefined statt "": Zurückgewählt gilt das Formular wieder als ungeändert
+                updateAmount(a.key, { category: category || null, ownAccountId: ownAccountId || undefined });
+              }}
             />
           )}
         </Field>

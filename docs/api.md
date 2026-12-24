@@ -285,7 +285,7 @@ Skonto steht in `skonto` als Liste von Stufen, Frist in Tagen ab dem Rechnungsda
 
 Endpreise inklusive Umsatzsteuer, wie in Shops üblich, gehen mit `"priceMode": "brutto"`; dann ist `unitPrice` der Bruttopreis in Cent. Einheiten sind `Std.`, `Tag`, `Monat`, `Stk.`, `Psch.`, `km` und die [eigenen Einheiten](rechnungen-texte.md#eigene-einheiten), mit ihrer Bezeichnung als Text.
 
-`PATCH` ändert nur die genannten Felder bearbeitbarer Entwürfe. `lines` ersetzt alle Positionen. Gibt es eine Kostenstellenvorgabe oder Positionszuordnung, liefert `lines` den Status `422`. Bearbeite diese Positionen in Haben. Ohne `lines` bleiben Positionen samt Kostenstellen erhalten. An Rechnungen enthält REST keine Kostenstellenfelder.
+`PATCH` ändert nur die genannten Felder bearbeitbarer Entwürfe. Mit einem neuen `contactId` kommt auch dessen [Markenprofil](beleggestaltung.md#markenprofile) und mit ihm dessen Kopf- und Fußtext, solange `intro` und `note` noch dem Standard entsprechen. `lines` ersetzt alle Positionen. Gibt es eine Kostenstellenvorgabe oder Positionszuordnung, liefert `lines` den Status `422`. Bearbeite diese Positionen in Haben. Ohne `lines` bleiben Positionen samt Kostenstellen erhalten. An Rechnungen enthält REST keine Kostenstellenfelder.
 
 Bei eingeschalteten [Sphären](buchhaltung.md#sphären) braucht jede Position mit Erlös eine KOST1 mit Sphäre. Wähle sie nach dem Anlegen in Haben. Bis dahin liefert das [Festschreiben](#festschreiben-und-versenden) den Status `422` und nennt die Positionen in `issues`.
 
@@ -472,7 +472,9 @@ Ein ungültiges Intervall lehnt Haben mit `400` ab. Ohne `paymentTermDays` gilt 
 
 Die Antwort `201 Created` enthält die ID und unter `url` den Link zur Vorlage. Öffne die pausierte Vorlage in Haben, prüfe die Daten und aktiviere sie dort. Nach der Aktivierung legt Haben zu jedem Termin einen Rechnungsentwurf an.
 
-`PATCH /rechnungen/wiederkehrend/{id}` ändert eine pausierte Vorlage. Sende die Felder, die du ändern willst, etwa `{"name":"Neuer Name"}`. `lines` ersetzt alle Positionen, `"endDate": null` entfernt das Enddatum. Je nach Steuerbehandlung leitet Haben die Preisart und den Befreiungshinweis ab. Ablaufmodus und E-Mail-Versand stellst du in Haben ein. Die Antwort `200 OK` enthält `id`, `active: false` und `url`. Für eine aktive Vorlage meldet Haben `409 Conflict`. Beim Ersetzen der `lines` einer pausierten Vorlage mit Kostenstellen meldet Haben `422 Unprocessable Content`. Die Kostenstellen bearbeitest du in Haben. Andere Felder dieser pausierten Vorlage kannst du weiterhin über `PATCH` ändern.
+`PATCH /rechnungen/wiederkehrend/{id}` ändert eine pausierte Vorlage. Sende die Felder, die du ändern willst, etwa `{"name":"Neuer Name"}`. `lines` ersetzt alle Positionen, `"endDate": null` entfernt das Enddatum. Je nach Steuerbehandlung leitet Haben die Preisart und den Befreiungshinweis ab. Ablaufmodus, E-Mail-Versand und [Ansprechpartner](kontakte.md#ansprechpartner) stellst du in Haben ein; mit einem anderen Kunden (`contactId`) hat die Vorlage keinen Ansprechpartner mehr. Die Antwort `200 OK` enthält `id`, `active: false` und `url`.
+
+Für eine aktive Vorlage meldet Haben `409 Conflict`. Beim Ersetzen der `lines` einer pausierten Vorlage mit Kostenstellen meldet Haben `422 Unprocessable Content`. Die Kostenstellen bearbeitest du in Haben. Andere Felder dieser pausierten Vorlage kannst du weiterhin über `PATCH` ändern.
 
 `DELETE /rechnungen/wiederkehrend/{id}` löscht eine Vorlage und antwortet mit `204 No Content`. Solange eine daraus erzeugte Rechnung oder ein Entwurf vorhanden ist, meldet Haben `409 Conflict`. Fehlt die Vorlage, antworten alle Endpunkte mit `{id}` mit `404 Not Found`.
 
@@ -494,7 +496,7 @@ Mit `angebote:entwuerfe` legt `POST /angebote` einen Entwurf an, etwa aus einer 
 
 Mit `externalSource` (z. B. `desk`) und `externalId` (stabile Vorgangs-ID) legst du je Referenz ein Angebot an. Beide Felder gehören zusammen. Beim Anlegen antwortet Haben mit `201`. Wiederholungen liefern mit `200` dasselbe Angebot in seinem aktuellen Stand zurück, auch nach dem Festschreiben. Beide Antworten haben einen `Location`-Header. Eine Wiederholung ändert das Angebot nicht. Wurde der Entwurf bewusst gelöscht, kann die Referenz erneut verwendet werden. Ohne Referenz legt jeder Aufruf einen eigenen Entwurf an.
 
-`PATCH /angebote/{id}` ändert nur die genannten Felder, `lines` ersetzt alle Positionen. Rabatte, Zahlungsplan, Ansprechpartner, Zahlungskonto und Markenprofil setzt nur Haben; passen sie nicht mehr zu den neuen Positionen, antwortet die API mit `409`. `DELETE /angebote/{id}` löscht den Entwurf mit seinen Anhängen. Ein festgeschriebenes Angebot lässt sich über die API weder ändern noch löschen (`409`).
+`PATCH /angebote/{id}` ändert nur die genannten Felder, `lines` ersetzt alle Positionen; ein neues `contactId` wirkt auf Markenprofil und Texte wie bei [Rechnungen](#beispiele). Rabatte, Zahlungsplan, Ansprechpartner, Zahlungskonto und Markenprofil setzt nur Haben; passen sie nicht mehr zu den neuen Positionen, antwortet die API mit `409`. `DELETE /angebote/{id}` löscht den Entwurf mit seinen Anhängen. Ein festgeschriebenes Angebot lässt sich über die API weder ändern noch löschen (`409`).
 
 ### Rechnung aus einem Angebot
 

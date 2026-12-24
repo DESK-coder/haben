@@ -9,6 +9,7 @@ import {
   newQuoteDefaults,
   quoteDraftInputOf,
   quoteDraftSchema,
+  texteNachKundenwechsel,
   updateQuoteDraft,
 } from "../rechnungen/index.ts";
 import { getContact } from "../stammdaten/index.ts";
@@ -150,7 +151,7 @@ export async function createQuoteHandler(request: ApiRequest): Promise<ApiResult
   const problem = await contactProblem(shape.data.contactId);
   if (problem) return problem;
   const contact = shape.data.contactId ? (await getContact(shape.data.contactId))?.contact : undefined;
-  const defaults = await newQuoteDefaults(shape.data.issueDate ?? request.today);
+  const defaults = await newQuoteDefaults(shape.data.issueDate ?? request.today, contact?.letterheadProfileId);
   const steuer = await kundenSteuer(contact, request.body);
   const merged = { ...defaults, ...(contact ? { language: contact.language } : {}), ...steuer, ...(request.body as Record<string, unknown>) };
   const input = validate(quoteDraftSchema, merged);
@@ -200,12 +201,14 @@ export async function updateQuoteHandler(request: ApiRequest): Promise<ApiResult
   const body = { ...(request.body as Record<string, unknown>) };
   // Zod nimmt die UUID auch in Großbuchstaben an, Postgres liefert sie klein; so ist derselbe Kunde kein Wechsel
   if (typeof body.contactId === "string") body.contactId = body.contactId.toLowerCase();
-  const merged = { ...quoteDraftInputOf(quote, lines), ...body };
+  const neuerKunde = "contactId" in body && body.contactId !== quote.contactId;
+  // Mit dem Markenprofil des neuen Kunden kommen dessen Standardtexte (#245), wie im Editor
+  const texte = neuerKunde ? await texteNachKundenwechsel("angebot", quote, body.contactId as string | null) : {};
+  const merged = { ...quoteDraftInputOf(quote, lines), ...texte, ...body };
   // Ein Ansprechpartner gehört zu genau einem Kunden (#424): Wechselt der Kunde, entfällt die Person, die jemand in Haben gewählt hat
   // Ebenso die Bankverbindung (#1887): Ohne Angabe gilt dann die Vorgabe des neuen Kunden (bankverbindungFuerEntwurf)
   // und das Markenprofil (#245, markenprofilFuerEntwurf)
-  if ("contactId" in body && body.contactId !== quote.contactId)
-    Object.assign(merged, { contactPersonId: null, bankverbindungId: undefined, letterheadProfileId: undefined });
+  if (neuerKunde) Object.assign(merged, { contactPersonId: null, bankverbindungId: undefined, letterheadProfileId: undefined });
   const input = validatePatched(merged);
   if ("failure" in input) return input.failure;
   const problem = await contactProblem(input.data.contactId);

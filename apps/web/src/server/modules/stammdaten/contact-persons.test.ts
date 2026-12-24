@@ -92,19 +92,24 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner am Kontakt (Postgres, #424)",
     await expect(persons.deleteContactPerson(actor, mara)).rejects.toThrow("Ansprechpartner nicht gefunden.");
   });
 
-  const belegMit = (tabelle: "invoices" | "quotes", id: string | null) =>
-    tabelle === "invoices"
-      ? sql`insert into invoices (contact_id, contact_person_id, issue_date, due_date) values (${contactId}, ${id}, '2026-01-10', '2026-01-24')`
-      : sql`insert into quotes (contact_id, contact_person_id, issue_date, valid_until) values (${contactId}, ${id}, '2026-01-10', '2026-01-24')`;
+  const belegMit = (tabelle: "invoices" | "quotes" | "recurring_invoices", id: string | null) =>
+    ({
+      invoices: () => sql`insert into invoices (contact_id, contact_person_id, issue_date, due_date) values (${contactId}, ${id}, '2026-01-10', '2026-01-24')`,
+      quotes: () => sql`insert into quotes (contact_id, contact_person_id, issue_date, valid_until) values (${contactId}, ${id}, '2026-01-10', '2026-01-24')`,
+      recurring_invoices: () => sql`insert into recurring_invoices (name, contact_id, contact_person_id, lines, recurrence, anchor_day, next_date)
+        values ('Wartung', ${contactId}, ${id}, '[]', 'P1M', 1, '2026-01-01')`,
+    })[tabelle]();
 
-  it.each(["invoices", "quotes"] as const)(
-    "löscht keine Person, die schon ein Entwurf in %s nennt, auch nicht an der Anwendung vorbei (#3832)",
+  it.each(["invoices", "quotes", "recurring_invoices"] as const)(
+    "löscht keine Person, die schon ein Entwurf oder eine Vorlage in %s nennt, auch nicht an der Anwendung vorbei (#3832, #3465)",
     async (tabelle) => {
       const mara = await persons.createContactPerson(actor, contactId, person());
       const frei = await persons.createContactPerson(actor, contactId, person({ name: "Jonas Muster" }));
       await belegMit(tabelle, mara);
       expect(await persons.contactPersonsInUse([mara, frei])).toEqual(new Set([mara]));
-      await expect(persons.deleteContactPerson(actor, mara)).rejects.toThrow(/steht auf einem Angebot oder einer Rechnung.*deaktivieren/);
+      await expect(persons.deleteContactPerson(actor, mara)).rejects.toThrow(
+        /steht auf einem Angebot, einer Rechnung oder in der Vorlage einer wiederkehrenden Rechnung.*deaktivieren/,
+      );
       await expect(sql`delete from contact_persons where id = ${mara}`).rejects.toThrow(/foreign key/);
       expect(await persons.listContactPersons(contactId)).toHaveLength(2);
     },
@@ -127,7 +132,7 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner am Kontakt (Postgres, #424)",
       });
       expect(fertig).toBe(false);
     });
-    expect(String(await loeschen)).toMatch(/steht auf einem Angebot oder einer Rechnung/);
+    expect(String(await loeschen)).toMatch(/steht auf einem Angebot, einer Rechnung/);
     expect(await persons.listContactPersons(contactId)).toHaveLength(1);
   });
 

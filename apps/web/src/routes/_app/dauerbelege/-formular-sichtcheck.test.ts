@@ -77,7 +77,7 @@ describe("Bestehender Dauerbeleg: Sichtcheck vor dem Sperren (#3386)", () => {
   beforeEach(() => {
     pruefe.mockReset();
     state.sichtcheck = null;
-    state.data = { vorlage, belege: [], sevdesk: null, suppliers: [], categories: [], kostenstellen: [], kleinunternehmer: false };
+    state.data = { vorlage, belege: [], sevdesk: null, suppliers: [], categories: [], ownAccounts: [], kostenstellen: [], kleinunternehmer: false };
   });
 
   it("fragt bei einer neuen Datei über die Datei, nicht über eine Beleg-Kennung", async () => {

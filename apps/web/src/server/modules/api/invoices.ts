@@ -13,6 +13,7 @@ import {
   listInvoices,
   newDraftDefaults,
   rechnungZahlungen,
+  texteNachKundenwechsel,
   updateDraft,
   type Invoice,
   type InvoiceLine,
@@ -270,7 +271,13 @@ async function createInvoice(request: ApiRequest): Promise<ApiResult | null> {
   // einem gesendeten Zahlungsziel; in Fremdwährung und bei Lastschrift keins
   const zahlung = zahlungsVorgabe(company, contact, shape.data.paymentTermDays);
   if (!isEuro(fields.currency) || fields.paymentMethod === "lastschrift") zahlung.skonto = [];
-  const merged: Record<string, unknown> = { ...(await newDraftDefaults(request.today)), ...contactDefaults(contact), ...zahlung, ...steuer, ...fields };
+  const merged: Record<string, unknown> = {
+    ...(await newDraftDefaults(request.today, contact?.letterheadProfileId)),
+    ...contactDefaults(contact),
+    ...zahlung,
+    ...steuer,
+    ...fields,
+  };
   // Vor der Prüfung: Der Gesamtrabatt rechnet je Steuersatz
   if (steuer) merged.lines = mitFestemSatz(shape.data.lines, steuer.taxTreatment);
   const input = validateDraft(merged);
@@ -302,15 +309,17 @@ export async function updateInvoiceHandler(request: ApiRequest): Promise<ApiResu
     );
   }
   const body = request.body as Record<string, unknown>;
-  const merged = { ...draftInputOf(invoice, lines), ...body, factoring: invoice.factoring };
+  const neuerKunde = "contactId" in body && body.contactId !== invoice.contactId;
+  // Mit dem Markenprofil des neuen Kunden kommen dessen Standardtexte (#245), wie im Editor
+  const texte = neuerKunde ? await texteNachKundenwechsel("rechnung", invoice, shape.data.contactId) : {};
+  const merged = { ...draftInputOf(invoice, lines), ...texte, ...body, factoring: invoice.factoring };
   // Ein Ansprechpartner gehört zu genau einem Kunden (#424): Wechselt der Kunde, entfällt die Person, die jemand in Haben gewählt hat;
   // die API selbst setzt keine
   // Ebenso die Bankverbindung (#1887): Ohne Angabe gilt dann die Vorgabe des neuen Kunden (bankverbindungFuerEntwurf)
   // und das Markenprofil (#245, markenprofilFuerEntwurf)
-  if ("contactId" in body && body.contactId !== invoice.contactId)
-    Object.assign(merged, { contactPersonId: null, bankverbindungId: undefined, letterheadProfileId: undefined });
+  if (neuerKunde) Object.assign(merged, { contactPersonId: null, bankverbindungId: undefined, letterheadProfileId: undefined });
   // Das Mandat gehört zu einem Kunden: Wechselt er, gilt ohne Angabe wieder dessen einziges gültiges Mandat
-  if ("contactId" in body && body.contactId !== invoice.contactId && !("sepaMandateId" in body)) merged.sepaMandateId = null;
+  if (neuerKunde && !("sepaMandateId" in body)) merged.sepaMandateId = null;
   // Ohne Angabe passt sich das Skonto an wie beim Anlegen, damit ein Client ohne Skonto Zahlungsziel und Währung ändern
   // kann: Fristen über das neue Zahlungsziel hinaus entfallen, in Fremdwährung und bei Lastschrift keins
   if (!("skonto" in body)) {

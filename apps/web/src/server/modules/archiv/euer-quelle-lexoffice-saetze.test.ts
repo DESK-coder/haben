@@ -169,7 +169,9 @@ describe.skipIf(!testDatabaseUrl)("Übernommene Lexoffice-Posten mit mehreren St
 
 /**
  * Feste Werte der EÜR je Test und Jahr. Bis #1116 verglich der Test die EÜR aus dem Journal mit der aus den Nebenbüchern;
- * die Werte sind die der Nebenbücher, wie sie die Rechnung aus dem Journal seither ergeben muss.
+ * die Werte sind die der Nebenbücher, wie sie die Rechnung aus dem Journal seither ergeben muss. Die beiden Raten auf den
+ * Beleg (11,11 € und 7,77 € von 48,88 €) ergeben zusammen dasselbe wie eine Zahlung über 18,88 €: 4,44 € × 18,88 / 48,88 =
+ * 1,71 € Vorsteuer, der Rest von 17,17 € ist Aufwand.
  */
 const ERWARTET: Record<string, ReturnType<typeof kurz>> = {
   "Teilzahlungen auf übernommene Rechnung und Beleg mit 7 % und 19 % (SKR03, ist, Bürobedarf)|2026": {
@@ -180,14 +182,14 @@ const ERWARTET: Record<string, ReturnType<typeof kurz>> = {
       ["erstatteteUst", 0],
     ],
     ausgaben: [
-      ["ausgabe:buero", 1716],
-      ["vorsteuer", 172],
+      ["ausgabe:buero", 1717],
+      ["vorsteuer", 171],
       ["gezahlteUst", 0],
     ],
     gewinn: 11446,
     bewirtung: 0,
     gewerbesteuer: 0,
-    monate: { einnahmen: [0, 0, 0, 0, 0, 0, 0, 0, 0, 12122, 0, 0], ausgaben: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1716, 0, 0] },
+    monate: { einnahmen: [0, 0, 0, 0, 0, 0, 0, 0, 0, 12122, 0, 0], ausgaben: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1717, 0, 0] },
   },
   "Teilzahlungen auf übernommene Rechnung und Beleg mit 7 % und 19 % (SKR03, ist, Bewirtung)|2026": {
     einnahmen: [
@@ -197,14 +199,14 @@ const ERWARTET: Record<string, ReturnType<typeof kurz>> = {
       ["erstatteteUst", 0],
     ],
     ausgaben: [
-      ["ausgabe:bewirtung", 1201, "Abziehbarer Teil (70 %)"],
-      ["vorsteuer", 172],
+      ["ausgabe:bewirtung", 1202, "Abziehbarer Teil (70 %)"],
+      ["vorsteuer", 171],
       ["gezahlteUst", 0],
     ],
     gewinn: 11961,
     bewirtung: 515,
     gewerbesteuer: 0,
-    monate: { einnahmen: [0, 0, 0, 0, 0, 0, 0, 0, 0, 12122, 0, 0], ausgaben: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1201, 0, 0] },
+    monate: { einnahmen: [0, 0, 0, 0, 0, 0, 0, 0, 0, 12122, 0, 0], ausgaben: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1202, 0, 0] },
   },
   "Teilzahlungen auf übernommene Rechnung und Beleg mit 7 % und 19 % (SKR03, soll, Bürobedarf)|2026": {
     einnahmen: [
@@ -214,14 +216,14 @@ const ERWARTET: Record<string, ReturnType<typeof kurz>> = {
       ["erstatteteUst", 0],
     ],
     ausgaben: [
-      ["ausgabe:buero", 1716],
-      ["vorsteuer", 172],
+      ["ausgabe:buero", 1717],
+      ["vorsteuer", 171],
       ["gezahlteUst", 0],
     ],
     gewinn: 11446,
     bewirtung: 0,
     gewerbesteuer: 0,
-    monate: { einnahmen: [0, 0, 0, 0, 0, 0, 0, 0, 0, 12122, 0, 0], ausgaben: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1716, 0, 0] },
+    monate: { einnahmen: [0, 0, 0, 0, 0, 0, 0, 0, 0, 12122, 0, 0], ausgaben: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1717, 0, 0] },
   },
   "Teilzahlungen auf übernommene Rechnung und Beleg mit 7 % und 19 % (SKR03, soll, Bewirtung)|2026": {
     einnahmen: [
@@ -231,14 +233,14 @@ const ERWARTET: Record<string, ReturnType<typeof kurz>> = {
       ["erstatteteUst", 0],
     ],
     ausgaben: [
-      ["ausgabe:bewirtung", 1201, "Abziehbarer Teil (70 %)"],
-      ["vorsteuer", 172],
+      ["ausgabe:bewirtung", 1202, "Abziehbarer Teil (70 %)"],
+      ["vorsteuer", 171],
       ["gezahlteUst", 0],
     ],
     gewinn: 11961,
     bewirtung: 515,
     gewerbesteuer: 0,
-    monate: { einnahmen: [0, 0, 0, 0, 0, 0, 0, 0, 0, 12122, 0, 0], ausgaben: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1201, 0, 0] },
+    monate: { einnahmen: [0, 0, 0, 0, 0, 0, 0, 0, 0, 12122, 0, 0], ausgaben: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1202, 0, 0] },
   },
   "Teilzahlungen auf übernommene Rechnung und Beleg mit 7 % und 19 % (SKR04, ist, Bürobedarf)|2026": {
     einnahmen: [
@@ -248,14 +250,14 @@ const ERWARTET: Record<string, ReturnType<typeof kurz>> = {
       ["erstatteteUst", 0],
     ],
     ausgaben: [
-      ["ausgabe:buero", 1716],
-      ["vorsteuer", 172],
+      ["ausgabe:buero", 1717],
+      ["vorsteuer", 171],
       ["gezahlteUst", 0],
     ],
     gewinn: 11446,
     bewirtung: 0,
     gewerbesteuer: 0,
-    monate: { einnahmen: [0, 0, 0, 0, 0, 0, 0, 0, 0, 12122, 0, 0], ausgaben: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1716, 0, 0] },
+    monate: { einnahmen: [0, 0, 0, 0, 0, 0, 0, 0, 0, 12122, 0, 0], ausgaben: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1717, 0, 0] },
   },
   "Teilzahlungen auf übernommene Rechnung und Beleg mit 7 % und 19 % (SKR04, ist, Bewirtung)|2026": {
     einnahmen: [
@@ -265,14 +267,14 @@ const ERWARTET: Record<string, ReturnType<typeof kurz>> = {
       ["erstatteteUst", 0],
     ],
     ausgaben: [
-      ["ausgabe:bewirtung", 1201, "Abziehbarer Teil (70 %)"],
-      ["vorsteuer", 172],
+      ["ausgabe:bewirtung", 1202, "Abziehbarer Teil (70 %)"],
+      ["vorsteuer", 171],
       ["gezahlteUst", 0],
     ],
     gewinn: 11961,
     bewirtung: 515,
     gewerbesteuer: 0,
-    monate: { einnahmen: [0, 0, 0, 0, 0, 0, 0, 0, 0, 12122, 0, 0], ausgaben: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1201, 0, 0] },
+    monate: { einnahmen: [0, 0, 0, 0, 0, 0, 0, 0, 0, 12122, 0, 0], ausgaben: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1202, 0, 0] },
   },
   "Teilzahlungen auf übernommene Rechnung und Beleg mit 7 % und 19 % (SKR04, soll, Bürobedarf)|2026": {
     einnahmen: [
@@ -282,14 +284,14 @@ const ERWARTET: Record<string, ReturnType<typeof kurz>> = {
       ["erstatteteUst", 0],
     ],
     ausgaben: [
-      ["ausgabe:buero", 1716],
-      ["vorsteuer", 172],
+      ["ausgabe:buero", 1717],
+      ["vorsteuer", 171],
       ["gezahlteUst", 0],
     ],
     gewinn: 11446,
     bewirtung: 0,
     gewerbesteuer: 0,
-    monate: { einnahmen: [0, 0, 0, 0, 0, 0, 0, 0, 0, 12122, 0, 0], ausgaben: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1716, 0, 0] },
+    monate: { einnahmen: [0, 0, 0, 0, 0, 0, 0, 0, 0, 12122, 0, 0], ausgaben: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1717, 0, 0] },
   },
   "Teilzahlungen auf übernommene Rechnung und Beleg mit 7 % und 19 % (SKR04, soll, Bewirtung)|2026": {
     einnahmen: [
@@ -299,13 +301,13 @@ const ERWARTET: Record<string, ReturnType<typeof kurz>> = {
       ["erstatteteUst", 0],
     ],
     ausgaben: [
-      ["ausgabe:bewirtung", 1201, "Abziehbarer Teil (70 %)"],
-      ["vorsteuer", 172],
+      ["ausgabe:bewirtung", 1202, "Abziehbarer Teil (70 %)"],
+      ["vorsteuer", 171],
       ["gezahlteUst", 0],
     ],
     gewinn: 11961,
     bewirtung: 515,
     gewerbesteuer: 0,
-    monate: { einnahmen: [0, 0, 0, 0, 0, 0, 0, 0, 0, 12122, 0, 0], ausgaben: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1201, 0, 0] },
+    monate: { einnahmen: [0, 0, 0, 0, 0, 0, 0, 0, 0, 12122, 0, 0], ausgaben: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1202, 0, 0] },
   },
 };

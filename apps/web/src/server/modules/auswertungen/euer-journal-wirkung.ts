@@ -6,12 +6,13 @@ import {
   istAusbuchung,
   istUstAufrechnung,
   istUstVerrechnung,
-  kalenderjahr,
   kontenAnteilig,
+  kumulierteWirkungen,
   leereEuerAusJournal,
   zahlungsAnteil,
   type EuerAusJournal,
   type EuerHerkunft,
+  type EuerKontoBetrag,
   type Kontenrahmen,
 } from "@haben/core";
 import type { Db, Tx } from "../../db/index.ts";
@@ -20,9 +21,8 @@ import { type Buchung, offenerPosten, ohneVorgetrageneUst, type Zeile, zwischenk
 import { belegTeilzahlung, nachbauHinweis, uebernommeneZeilen, type BelegNebenbuch } from "./euer-journal-nebenbuch.ts";
 import { offenerSaldo as offen, rechnungsAnteile, type Rechnungskosten } from "./euer-journal-anteile.ts";
 import type { importAnteile } from "./euer-import.ts";
-import { kleinunternehmerForMonth } from "../stammdaten/index.ts";
 import { belegKostenwirkungen } from "./euer-beleg-kosten.ts";
-import type { belegZahlungsHistorie } from "./euer-belegzahlungen.ts";
+import type { BelegZahlungsEreignis } from "./euer-belegzahlungen.ts";
 
 /*
  * Was eine Buchung bzw. eine Verrechnung in der EÜR aus dem Journal bewirkt (euerAusJournal in euer-journal.ts), mit den
@@ -73,7 +73,8 @@ interface Ursprung {
   anteile?: Map<string, number[]>;
   kosten?: Rechnungskosten;
   beleg?: BelegNebenbuch;
-  belegKosten?: ReturnType<typeof belegKostenwirkungen>;
+  /** Beleg: Wirkung jeder Zahlung seiner Historie, auch früherer Jahre (zahlungsWirkungen) */
+  zahlungen?: ReadonlyMap<string, EuerAusJournal>;
   /** Übernommen und nicht nachzubauen: steht statt der fehlenden Wirkung in der EÜR (nachbauHinweis) */
   hinweis?: string;
 }
@@ -102,8 +103,8 @@ export interface EuerLauf {
   /** Für die BWA (#1635): die Wirkungen mit ihren Konten (EuerAusJournal.konten) */
   mitKonten?: boolean;
   mitKostenstellen?: boolean;
-  belegHistorie?: Awaited<ReturnType<typeof belegZahlungsHistorie>>;
-  kuHistorie: Map<string, Promise<boolean>>;
+  /** Ausgleiche der Belege in ihrer Reihenfolge, auch aus anderen Jahren */
+  belegHistorie: ReadonlyMap<string, readonly BelegZahlungsEreignis[]>;
 }
 
 const alsZeilen = (zeilen: Zeile[], anteil: number[], kosten?: ReturnType<Rechnungskosten["get"]>): Zeile[] =>
@@ -177,9 +178,7 @@ async function ursprungVon(l: EuerLauf, typ: "invoice" | "document", id: string,
     ...(typ === "document" ? { beleg: l.nebenbuchVon.get(id) } : {}),
     ...(istUebernommen && !ersatz ? { hinweis: await nachbauHinweis(l.q, typ, id) } : {}),
   };
-  if (typ === "document" && !ohneStorno && gesamt !== 0 && zeilen.some((z) => z.kostenanteile)) {
-    u.belegKosten = await vorherigeBelegkosten(l, u, id);
-  }
+  if (typ === "document" && !ohneStorno && gesamt !== 0) u.zahlungen = zahlungsWirkungen(l, u, l.belegHistorie.get(id) ?? []);
   l.ursprung.set(key, u);
   return u;
 }
@@ -195,80 +194,77 @@ export async function wirkungVerrechnung(l: EuerLauf, v: Verrechnung, belegKonte
   const u = await ursprungVon(l, "document", v.dokumentId, belegKontenrahmen);
   if (u.hinweis || u.gesamt === 0) return mitHinweis(leereEuerAusJournal(l.mitKonten), u, "sonstigeAusgaben");
   // betrag trägt das Vorzeichen des offenen Postens wie eine Buchung, ausgeglichen ist das Umgekehrte
-  const kleinunternehmer = l.kuMonate[Number(v.date.slice(5, 7)) - 1];
-  return kostenDesZahlungsereignisses(u, v.id, beitragZurBelegzahlung(u, l.year, -v.betrag, v.id, kleinunternehmer, l.mitKonten));
+  return belegzahlung(l, u, v.id, -v.betrag);
 }
 
 /**
  * Zahlung auf einen Beleg, gerundet über das Nebenbuch (belegTeilzahlung). Für die BWA (#1635) mit den Konten seiner
  * Buchungszeilen anteilig, sonst fehlten Vorsteuer und Kosten im Kontennachweis ihr Konto.
  */
-function nebenbuchZahlung(
-  u: Ursprung,
-  beleg: BelegNebenbuch,
-  year: number,
-  paid: number,
-  summe: EuerAusJournal,
-  eventId: string,
-  kleinunternehmer: boolean | undefined,
-): void {
-  if (!summe.konten) {
-    belegTeilzahlung(year, beleg, paid, summe, eventId);
-    return;
-  }
-  const teil = belegTeilzahlung(year, beleg, paid, leereEuerAusJournal(), eventId);
+function nebenbuchZahlung(l: EuerLauf, u: Ursprung, beleg: BelegNebenbuch, paid: number, eventId?: string): EuerAusJournal {
+  const teil = belegTeilzahlung(l.year, beleg, paid, leereEuerAusJournal(), eventId);
+  if (!l.mitKonten) return teil;
   const { bewirtungNichtAbziehbar, geschenkeNichtAbziehbar, gewerbesteuerNichtAbziehbar } = teil;
-  teil.konten = kontenAnteilig(
-    u.kontenrahmen,
-    u.zeilen,
-    u.herkunft,
-    { ...teil.zeilen, bewirtungNichtAbziehbar, geschenkeNichtAbziehbar, gewerbesteuerNichtAbziehbar },
-    kleinunternehmer,
-  );
-  dazu(summe, teil);
+  teil.konten = kontenAnteilig(u.kontenrahmen, u.zeilen, u.herkunft, {
+    ...teil.zeilen,
+    bewirtungNichtAbziehbar,
+    geschenkeNichtAbziehbar,
+    gewerbesteuerNichtAbziehbar,
+  });
+  return teil;
 }
 
-function beitragZurBelegzahlung(u: Ursprung, year: number, paid: number, id: string, ku: boolean | undefined, mitKonten?: boolean) {
-  const summe = leereEuerAusJournal(mitKonten);
-  if (u.beleg && (u.beleg.effects?.has(id) || -paid !== u.gesamt)) nebenbuchZahlung(u, u.beleg, year, paid, summe, id, ku);
-  else euerAusZeilen(u.kontenrahmen, zahlungsAnteil(u.kontenrahmen, u.zeilen, u.gesamt, -paid), u.herkunft, summe, ku);
+/**
+ * Was der Beleg bewirkt hat, wenn `paid` bezahlt ist: voll bezahlt genau seine gebuchten Zeilen, sonst ein Anteil. Ob das
+ * Unternehmen Kleinunternehmer ist, ändert keine Zeile eines Belegs, nur Erlöse (euerZuordnung).
+ */
+function belegStand(l: EuerLauf, u: Ursprung, paid: number): EuerAusJournal {
+  if (u.beleg && -paid !== u.gesamt) return nebenbuchZahlung(l, u, u.beleg, paid);
+  return euerAusZeilen(u.kontenrahmen, zahlungsAnteil(u.kontenrahmen, u.zeilen, u.gesamt, -paid), u.herkunft, leereEuerAusJournal(l.mitKonten));
+}
+
+/** Je Zeile und Konto ein Betrag, ohne die mit 0; die Kostenstellen verteilt belegKostenwirkungen danach neu */
+function kontenZusammen(konten: readonly EuerKontoBetrag[]): EuerKontoBetrag[] {
+  const result = new Map<string, EuerKontoBetrag>();
+  for (const { zeile, kontenrahmen, konto, betrag } of konten) {
+    const key = JSON.stringify([zeile, kontenrahmen, konto]);
+    result.set(key, { zeile, kontenrahmen, konto, betrag: (result.get(key)?.betrag ?? 0) + betrag });
+  }
+  return [...result.values()].filter((k) => k.betrag !== 0);
+}
+
+function addiert(a: EuerAusJournal, b: EuerAusJournal, vorzeichen: 1 | -1): EuerAusJournal {
+  const summe = leereEuerAusJournal(a.konten !== undefined);
+  dazu(summe, a);
+  dazu(summe, b, vorzeichen);
+  summe.zeilen = Object.fromEntries(Object.entries(summe.zeilen).filter(([, betrag]) => betrag !== 0));
+  if (summe.konten) summe.konten = kontenZusammen(summe.konten);
   return summe;
 }
 
-async function vorherigeBelegkosten(l: EuerLauf, u: Ursprung, id: string) {
-  const historie = l.belegHistorie?.get(id) ?? [];
-  const ereignisse = await Promise.all(
-    historie.map(async (ereignis) => {
-      const year = kalenderjahr(ereignis.date);
-      const monat = Number(ereignis.date.slice(5, 7));
-      const periode = ereignis.date.slice(0, 7);
-      if (year !== l.year && !l.kuHistorie.has(periode)) l.kuHistorie.set(periode, kleinunternehmerForMonth(year, monat, l.q));
-      const ku = year === l.year ? l.kuMonate[monat - 1] : await l.kuHistorie.get(periode);
-      const beitrag = beitragZurBelegzahlung(u, year, ereignis.paid, ereignis.id, ku, true);
-      return { id: ereignis.id, reversesId: ereignis.reversesId, konten: beitrag.konten ?? [] };
-    }),
-  );
+/**
+ * Wirkung jeder Zahlung eines Belegs, kumuliert über alle bisherigen, auch über den Jahreswechsel, wie bei einer Rechnung
+ * (rechnungsAnteile): Raten ergeben zusammen genau die gebuchten Beträge, eine aufgehobene nimmt genau ihre zurück. Ein
+ * Jahr hängt nur von den Zahlungen bis dahin ab, spätere ändern es nicht.
+ */
+function zahlungsWirkungen(l: EuerLauf, u: Ursprung, historie: readonly BelegZahlungsEreignis[]): Map<string, EuerAusJournal> {
+  const { beleg } = u;
+  // Teilabzug und Entnahmezeile sind im Nebenbuch schon über die Historie gerechnet (belegZahlungsWirkungen)
+  const ausNebenbuch = beleg && historie.some((z) => beleg.effects?.has(z.id));
+  const wirkungen = ausNebenbuch
+    ? new Map(historie.map((z) => [z.id, nebenbuchZahlung(l, u, beleg, z.paid, z.id)]))
+    : kumulierteWirkungen(historie, (paid) => belegStand(l, u, paid), leereEuerAusJournal(l.mitKonten), addiert);
+  if (!l.mitKonten || !u.zeilen.some((z) => z.kostenanteile)) return wirkungen;
   const grundlage = euerAusZeilen(u.kontenrahmen, u.zeilen, u.herkunft, leereEuerAusJournal(true)).konten ?? [];
-  return belegKostenwirkungen(grundlage, ereignisse);
+  const kosten = belegKostenwirkungen(
+    grundlage,
+    historie.map((z) => ({ id: z.id, reversesId: z.reversesId, konten: wirkungen.get(z.id)?.konten ?? [] })),
+  );
+  return new Map([...wirkungen].map(([id, wirkung]) => [id, { ...wirkung, konten: kosten.get(id) }]));
 }
 
-function kostenDesZahlungsereignisses(u: Ursprung, id: string, beitrag: EuerAusJournal): EuerAusJournal {
-  const konten = u.belegKosten?.get(id);
-  if (!konten || !beitrag.konten) return beitrag;
-  // Kostenstellen zerlegen den amtlichen Kontonachweis, eine abweichend berechnete Vorgeschichte ersetzt ihn nicht.
-  const summen = (zeilen: NonNullable<EuerAusJournal["konten"]>) => {
-    const result = new Map<string, number>();
-    for (const z of zeilen) {
-      const key = JSON.stringify([z.zeile, z.kontenrahmen, z.konto]);
-      result.set(key, (result.get(key) ?? 0) + z.betrag);
-    }
-    return result;
-  };
-  const geplant = summen(konten);
-  const tatsaechlich = summen(beitrag.konten);
-  if (geplant.size === tatsaechlich.size && [...tatsaechlich].every(([key, betrag]) => geplant.get(key) === betrag)) beitrag.konten = konten;
-  return beitrag;
-}
+/** Eine Zahlung auf einen Beleg; außerhalb der Historie (Kasse, Zahltag eines privat bezahlten Belegs, #2147) steht sie für sich */
+const belegzahlung = (l: EuerLauf, u: Ursprung, id: string, paid: number): EuerAusJournal => u.zahlungen?.get(id) ?? belegStand(l, u, paid);
 
 /** Was eine Buchung in der EÜR bewirkt */
 export async function wirkung(l: EuerLauf, b: Buchung): Promise<EuerAusJournal> {
@@ -333,7 +329,7 @@ export async function wirkung(l: EuerLauf, b: Buchung): Promise<EuerAusJournal> 
   // Storniert: nichts mehr offen, Zahlung und Gegenbuchung heben sich auf
   if (u.gesamt === 0) return summe;
   if (typ === "document") {
-    dazu(summe, kostenDesZahlungsereignisses(u, b.sourceId, beitragZurBelegzahlung(u, l.year, ausgeglichen, b.sourceId, kleinunternehmer, l.mitKonten)));
+    dazu(summe, belegzahlung(l, u, b.sourceId, ausgeglichen));
     return summe;
   }
   const anteil = u.anteile?.get(b.id);

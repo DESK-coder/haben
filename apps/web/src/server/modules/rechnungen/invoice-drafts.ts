@@ -362,10 +362,10 @@ export async function deleteDraft(actor: string, id: string) {
   await removeFiles(unused);
 }
 
-/** Neue Rechnung mit den Vorgaben aus den Firmendaten */
-export async function newDraftDefaults(today: string) {
+/** Neue Rechnung mit den Vorgaben aus den Firmendaten; `profil` ist ihr Markenprofil (#245), null das Standardprofil */
+export async function newDraftDefaults(today: string, profil: string | null = null) {
   // Standard-Textbausteine für Rechnungen (#1494): Kopftext als Einleitung, Fußtext als Hinweis
-  const [company, standard] = await Promise.all([loadCompany(), standardTexte("rechnung")]);
+  const [company, standard] = await Promise.all([loadCompany(), standardTexte("rechnung", profil)]);
   return {
     contactId: null,
     issueDate: today,

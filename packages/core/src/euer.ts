@@ -2,7 +2,7 @@ import type { InvoiceTotals } from "./invoice.ts";
 import { toCsv, type BasisPoints, type Cents, type Prozent } from "./money.ts";
 import { EXPENSE_CATEGORIES, type ExpenseCategory, type TaxShare } from "./posting.ts";
 import type { DocumentEuerEffect } from "./euer-beleg.ts";
-export { documentEuerEffects, journalDocumentEuerEffects, type DocumentEuerEffect, type DocumentEuerEvent } from "./euer-beleg.ts";
+export { documentEuerEffects, journalDocumentEuerEffects, kumulierteWirkungen, type DocumentEuerEffect, type DocumentEuerEvent } from "./euer-beleg.ts";
 export { computeEuer } from "./euer-zahlungen.ts";
 import type { AllocatedSplitLine } from "./document-split.ts";
 import { PAUSCHALE_LABEL, type PauschaleArt } from "./pauschalen.ts";

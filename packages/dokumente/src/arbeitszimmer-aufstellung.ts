@@ -80,12 +80,10 @@ function ustHinweisText(a: ArbeitszimmerAufstellung): string {
 /**
  * Die Zeile unter der Jahresübersicht (#3624): der Betrag, den die Anlage EÜR in Kennzahl E6003101 führt
  * (`ArbeitszimmerAufstellung.e6003101`, ohne die Jahrespauschale): ab 2024 die tatsächlichen Aufwendungen, für 2023 samt
- * der verbleibenden Tagespauschale, die dort kein eigenes Feld hatte. Sie kann bei einer Ratenzahlung
- * über die Jahresgrenze um einen Cent von der Summe `betrieblich` der Zeilen abweichen; der Abgleich-Hinweis nennt
- * beide. Ist zusätzlich die Jahrespauschale gebucht (gesperrter Fehlerfall), trägt die Zeile nur die tatsächlichen
- * Aufwendungen und sagt das mit „ohne Jahrespauschale“; die Pauschale steht in ihrem eigenen Block. Ohne Vorsteuerabzug
- * ist der Betrag brutto (§ 9b Abs. 1 EStG). Ein Jahr ohne datierte Zeilen hat keine Jahresübersicht und damit auch
- * diese Zeile nicht.
+ * der verbleibenden Tagespauschale, die dort kein eigenes Feld hatte. Ist zusätzlich die Jahrespauschale gebucht
+ * (gesperrter Fehlerfall), trägt die Zeile nur die tatsächlichen Aufwendungen und sagt das mit „ohne Jahrespauschale“;
+ * die Pauschale steht in ihrem eigenen Block. Ohne Vorsteuerabzug ist der Betrag brutto (§ 9b Abs. 1 EStG). Ein Jahr
+ * ohne datierte Zeilen hat keine Jahresübersicht und damit auch diese Zeile nicht.
  */
 function e6003101ZeileText(a: ArbeitszimmerAufstellung): string {
   if (a.kopf.zeilen === 0) return "";

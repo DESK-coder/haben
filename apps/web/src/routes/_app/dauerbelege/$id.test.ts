@@ -84,6 +84,7 @@ const detail = (v: Vorlage) => ({
   sevdesk: null,
   suppliers: [],
   categories: [],
+  ownAccounts: [],
   kostenstellen: [],
   kleinunternehmer: false,
   today: "2027-02-01",
@@ -112,5 +113,30 @@ describe("Bestehende Vorlage: gespeicherter Ankertag bleibt in Formular und Vors
     const html = renderDetail();
     expect(html).toMatch(/name="anchorDay"[^>]*value="15"/);
     expect(html).toContain("Danach am 15.03.2027 und 15.04.2027.");
+  });
+});
+
+describe("Eigenes Konto aus einem anderen Kontenrahmen (#3673)", () => {
+  const mobilfunk = { id: "11111111-1111-4111-8111-111111111111", account: "4926", name: "Mobilfunk", parentCategory: "telefon", archived: false };
+  const telefon = { taxRate: 1900, net: 2_000, tax: 380, category: "telefon", ownAccountId: mobilfunk.id } as Vorlage["amounts"][number];
+  const mit = (ownAccounts: (typeof mobilfunk)[], felder: Partial<Vorlage> = {}) => ({
+    ...detail(vorlage({ amounts: [telefon], taxShown: true, ...felder })),
+    categories: [{ value: "telefon", label: "Telefon (4920)" }],
+    ownAccounts,
+  });
+
+  it("die Seite weist darauf hin, die Position zeigt nur noch ihre Kategorie", () => {
+    state.data = mit([]);
+    const html = renderDetail();
+    expect(html).toContain("gehört zu einem anderen Kontenrahmen");
+    expect(html).toContain('value="Telefon (4920)"');
+  });
+
+  it("kein Hinweis bei einem Konto der Firma und an einer beendeten Vorlage, die kein Formular zeigt", () => {
+    state.data = mit([mobilfunk]);
+    expect(renderDetail()).toContain('value="Mobilfunk (4926)"');
+    expect(renderDetail()).not.toContain("anderen Kontenrahmen");
+    state.data = mit([], { status: "beendet" });
+    expect(renderDetail()).not.toContain("anderen Kontenrahmen");
   });
 });

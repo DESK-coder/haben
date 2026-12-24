@@ -58,7 +58,7 @@ export async function belegZahlungsHistorie(q: Db | Tx, ids: string[]): Promise<
 export async function belegZahlungsWirkungen(
   q: Db | Tx,
   ids: string[],
-  zahlungsHistorie?: ReadonlyMap<string, readonly BelegZahlungsEreignis[]>,
+  historie: ReadonlyMap<string, readonly BelegZahlungsEreignis[]>,
 ): Promise<Map<string, DocumentEuerEffect>> {
   const result = new Map<string, DocumentEuerEffect>();
   if (ids.length === 0) return result;
@@ -98,7 +98,6 @@ export async function belegZahlungsWirkungen(
     "document",
     partial.filter((id) => mitEntnahme.has(id)),
   );
-  const history = zahlungsHistorie ?? (await belegZahlungsHistorie(q, partial));
   for (const doc of docs) {
     // § 13b: die Zeilen behalten ihre Steuer; die EÜR rechnet mit selbstGeschuldet nur netto (euer-beleg.ts, #1975)
     const positionenDesBelegs = positionen.get(doc.id) ?? [];
@@ -117,7 +116,7 @@ export async function belegZahlungsWirkungen(
       ...(privat && !privat.verschieden && privat.privatteil.length > 0 ? { entnahme: privat.privatteil } : {}),
       ...(selbstGeschuldet.has(doc.id) ? { selbstGeschuldet: selbstGeschuldet.get(doc.id)! } : {}),
     };
-    const events = history.get(doc.id) ?? [];
+    const events = historie.get(doc.id) ?? [];
     const nebenbuch = documentEuerEffects(payment, events);
     if (!mitEntnahme.has(doc.id)) {
       for (const [id, effect] of nebenbuch) result.set(id, effect);

@@ -230,6 +230,15 @@ export async function deleteOwnAccount(actor: string, id: string): Promise<void>
     if (zeile?.vorlage) {
       throw new OwnAccountError(`Das Konto ${konto.account} wird in einer Vorlagegrundlage verwendet; es lässt sich nur archivieren.`);
     }
+    // Eine Vorlage nennt das Konto je Position in `amounts` (#3673), auch eine pausierte oder beendete
+    const r = schema.recurringDocuments;
+    const [vorlage] = await tx
+      .select({ name: r.name })
+      .from(r)
+      .where(sql`${r.amounts} @> ${JSON.stringify([{ ownAccountId: id }])}::jsonb`)
+      .orderBy(asc(r.name))
+      .limit(1);
+    if (vorlage) throw new OwnAccountError(`Das Konto ${konto.account} steht im Dauerbeleg „${vorlage.name}“; es lässt sich nur archivieren.`);
     // Eine Zuordnung im Bankabgleich (#270) steht auch dann noch auf dem Konto, wenn ihre Journalzeile aufgehoben ist
     const [zuordnung] = await tx.select({ id: schema.allocations.id }).from(schema.allocations).where(eq(schema.allocations.ownAccountId, id)).limit(1);
     if (zuordnung) {

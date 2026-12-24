@@ -241,7 +241,7 @@ function documentTarget(p: DocumentPayment, paid: Cents): DocumentEuerEffect {
   return { expenses, vorsteuer, bewirtungNichtAbziehbar, geschenkeNichtAbziehbar, privateUst };
 }
 
-/** Teilabzüge mit Zahlstand werden kumuliert gerundet; alte 100-/0-%-Wege rechnen weiter je Zahlung. */
+/** Mit Zahlstand (`paidBefore`) kumuliert gerundet, ohne ihn der Anteil von `paid` für sich */
 export function documentEuer(p: DocumentPayment, paid: Cents): DocumentEuerEffect {
   if (p.effect) return p.effect;
   if (p.paidBefore === undefined) return documentTarget(p, paid);
@@ -254,29 +254,31 @@ export function documentEuer(p: DocumentPayment, paid: Cents): DocumentEuerEffec
  * berücksichtigt auch deren Rundungsrest, wie settlementTaxShares bei der Umsatzsteuer.
  */
 export function documentEuerEffects(p: DocumentPayment, events: readonly DocumentEuerEvent[]): Map<string, DocumentEuerEffect> {
-  return kumulierteWirkungen(events, (paid) => documentTarget(p, paid), documentTarget(p, 0));
+  return kumulierteWirkungen(events, (paid) => documentTarget(p, paid), documentTarget(p, 0), addDocumentEffects);
 }
 
 /**
  * Wirkung je Ereignis, kumuliert über die Zahlungshistorie: Eine reguläre Zahlung ergänzt das Ziel des kumulierten
  * Zahlbetrags (`ziel`) um den Rest zum bisher Erfassten, eine Rücknahme dreht die Wirkung ihres Ursprungs exakt um.
- * `leer` ist die Wirkung ohne Zahlung; `anpassen` ändert eine Wirkung, bevor sie zählt.
+ * `leer` ist die Wirkung ohne Zahlung, `addiere` zählt zwei Wirkungen zusammen oder zieht die zweite ab; `anpassen` ändert
+ * eine Wirkung, bevor sie zählt.
  */
-function kumulierteWirkungen(
+export function kumulierteWirkungen<W>(
   events: readonly DocumentEuerEvent[],
-  ziel: (paid: Cents) => DocumentEuerEffect,
-  leer: DocumentEuerEffect,
-  anpassen: (effect: DocumentEuerEffect, event: DocumentEuerEvent) => DocumentEuerEffect = (effect) => effect,
-): Map<string, DocumentEuerEffect> {
-  const result = new Map<string, DocumentEuerEffect>();
+  ziel: (paid: Cents) => W,
+  leer: W,
+  addiere: (a: W, b: W, vorzeichen: 1 | -1) => W,
+  anpassen: (wirkung: W, event: DocumentEuerEvent) => W = (wirkung) => wirkung,
+): Map<string, W> {
+  const result = new Map<string, W>();
   let paid = 0;
   let recorded = leer;
   for (const event of events) {
     paid += event.paid;
     const original = event.reversesId ? result.get(event.reversesId) : undefined;
-    const effect = anpassen(original ? addDocumentEffects(leer, original, -1) : addDocumentEffects(ziel(paid), recorded, -1), event);
+    const effect = anpassen(original !== undefined ? addiere(leer, original, -1) : addiere(ziel(paid), recorded, -1), event);
     result.set(event.id, effect);
-    recorded = addDocumentEffects(recorded, effect);
+    recorded = addiere(recorded, effect, 1);
   }
   return result;
 }
@@ -310,7 +312,7 @@ export function journalDocumentEuerEffects(
 ): Map<string, DocumentEuerEffect> {
   const ziel = (ausgeglichen: Cents) =>
     effectAusJournal(euerAusZeilen(kontenrahmen, zahlungsAnteil(kontenrahmen, zeilen, gesamt, -ausgeglichen), herkunft, leereEuerAusJournal()));
-  return kumulierteWirkungen(events, ziel, LEERE_WIRKUNG, (basis, event) =>
+  return kumulierteWirkungen(events, ziel, LEERE_WIRKUNG, addDocumentEffects, (basis, event) =>
     geparkteVorsteuer ? { ...basis, vorsteuer: geparkteVorsteuer.get(event.id) ?? 0 } : basis,
   );
 }

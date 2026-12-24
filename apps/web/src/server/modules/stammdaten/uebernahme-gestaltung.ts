@@ -6,6 +6,7 @@ import {
   type LayoutAssignment,
   type LetterheadDesignInput,
   letterheadDesignInputSchema,
+  mailTemplateMapSchema,
   STANDARD_LAYOUT_ID,
 } from "@haben/core";
 import { eq, sql } from "drizzle-orm";
@@ -14,9 +15,11 @@ import { schema, type Tx } from "../../db/index.ts";
 import { geprueft, mitBezeichnung } from "../../errors.ts";
 import { putBackground } from "./background.ts";
 import { bankverbindungProblem } from "./bankverbindungen.ts";
+import { belegtexteSchema } from "./belegtexte.ts";
 import { insertImportedLayout } from "./layout-uebernahme.ts";
 import { artFor, type LayoutArt } from "./layouts.ts";
 import { putLogo } from "./logo.ts";
+import { markenAbsenderSchema } from "./markenprofil-versand.ts";
 import { anzahlMarkenprofile, MAX_MARKENPROFILE, markenprofilSchema } from "./markenprofile.ts";
 import { putFont } from "./schriften.ts";
 import { genannt, UebernahmeError } from "./uebernahme.ts";
@@ -55,6 +58,9 @@ const profilSchema = z.object({
   bankverbindungId: z.uuid().nullable().default(null),
 });
 
+/** Absender, E-Mail-Vorlagen und Belegtexte (#245), ab Version 42; was fehlt, bleibt in dieser Instanz, wie es ist */
+const versandSchema = z.object({ ...markenAbsenderSchema.shape, mailTemplates: mailTemplateMapSchema, belegtexte: belegtexteSchema }).partial();
+
 type ProfilDatei = { logo: Uint8Array | null; background: Uint8Array | null };
 
 export interface Gestaltung {
@@ -85,7 +91,8 @@ export async function gestaltungUebernehmen(tx: Tx, gestaltung: Gestaltung): Pro
   for (const raw of profile) {
     const bezeichnung = raw.isDefault === true ? "Beleggestaltung" : `Markenprofil ${genannt(raw, "name")}`;
     const profil = geprueft(profilSchema, raw, bezeichnung);
-    const id = await mitBezeichnung(bezeichnung, () => profilUebernehmen(tx, profil, arten));
+    const versand = geprueft(versandSchema, raw, bezeichnung);
+    const id = await mitBezeichnung(bezeichnung, () => profilUebernehmen(tx, profil, versand, arten));
     if (profil.id) ids.set(profil.id, id);
     if (raw.logo) await mitBezeichnung(`Logo: ${bezeichnung}`, () => putLogo(tx, raw.logo!, id));
     if (raw.background) await mitBezeichnung(`Briefpapier: ${bezeichnung}`, () => putBackground(tx, raw.background!, false, id));
@@ -101,11 +108,16 @@ export async function gestaltungUebernehmen(tx: Tx, gestaltung: Gestaltung): Pro
  * Ein Profil mit seinen Layouts: das Standardprofil ersetzt das dieser Instanz, ein weiteres das gleichen Namens (wie die
  * übrige Gestaltung); sonst kommt es mit seiner Id dazu, höchstens bis MAX_MARKENPROFILE (#3881)
  */
-async function profilUebernehmen(tx: Tx, profil: z.infer<typeof profilSchema>, arten: ReadonlyMap<string, LayoutArt>): Promise<string> {
+async function profilUebernehmen(
+  tx: Tx,
+  profil: z.infer<typeof profilSchema>,
+  versand: z.infer<typeof versandSchema>,
+  arten: ReadonlyMap<string, LayoutArt>,
+): Promise<string> {
   const settings = einstellungen(profil, arten);
   const name = profil.name || "Standard";
-  const kontakt = geprueft(markenprofilSchema.omit({ name: true }), profil, `Markenprofil ${name}`);
-  if (await bankverbindungProblem(tx, kontakt.bankverbindungId)) throw new UebernahmeError("Das Zahlungskonto des Markenprofils fehlt in der Datei.");
+  const angaben = { ...geprueft(markenprofilSchema.omit({ name: true }), profil, `Markenprofil ${name}`), ...versand };
+  if (await bankverbindungProblem(tx, angaben.bankverbindungId)) throw new UebernahmeError("Das Zahlungskonto des Markenprofils fehlt in der Datei.");
   const profiles = schema.letterheadProfiles;
   if (!profil.isDefault) {
     const [vorhanden] = await tx.select({ id: profiles.id, isDefault: profiles.isDefault }).from(profiles).where(sql`lower(${profiles.name}) = lower(${name})`);
@@ -113,7 +125,7 @@ async function profilUebernehmen(tx: Tx, profil: z.infer<typeof profilSchema>, a
     if (vorhanden) {
       await tx
         .update(profiles)
-        .set({ name, settings, ...kontakt, updatedAt: new Date() })
+        .set({ name, settings, ...angaben, updatedAt: new Date() })
         .where(eq(profiles.id, vorhanden.id));
       return vorhanden.id;
     }
@@ -125,14 +137,14 @@ async function profilUebernehmen(tx: Tx, profil: z.infer<typeof profilSchema>, a
     }
     const [row] = await tx
       .insert(profiles)
-      .values({ ...(profil.id ? { id: profil.id } : {}), name, isDefault: false, settings, ...kontakt })
+      .values({ ...(profil.id ? { id: profil.id } : {}), name, isDefault: false, settings, ...angaben })
       .returning({ id: profiles.id });
     return row!.id;
   }
   const [row] = await tx
     .insert(profiles)
-    .values({ name, isDefault: true, settings, ...kontakt })
-    .onConflictDoUpdate({ target: profiles.isDefault, targetWhere: sql`${profiles.isDefault}`, set: { settings, ...kontakt, updatedAt: new Date() } })
+    .values({ name, isDefault: true, settings, ...angaben })
+    .onConflictDoUpdate({ target: profiles.isDefault, targetWhere: sql`${profiles.isDefault}`, set: { settings, ...angaben, updatedAt: new Date() } })
     .returning({ id: profiles.id });
   return row!.id;
 }

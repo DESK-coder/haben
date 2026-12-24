@@ -2,16 +2,18 @@ import { expect, type Page, test } from "@playwright/test";
 import { testClient } from "../src/server/test-db-client.ts";
 import { belegPdf } from "../src/server/testdaten/beleg-pdf.ts";
 import { abzugEinspielen } from "./abzug.ts";
-import { nettoEintragen } from "./beleg-positionen.ts";
+import { bezahlungWaehlen, nettoEintragen } from "./beleg-positionen.ts";
 import { day } from "./daten.ts";
 import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
-import { bestaetigen, durchlaufSeite, kontoVerbinden, kontrasteInThemes, lieferantWaehlen, ohneAxeVerstoesse } from "./einrichtung.ts";
+import { axeVerstoesse, bestaetigen, durchlaufSeite, kontoVerbinden, kontrasteInThemes, lieferantWaehlen, ohneAxeVerstoesse } from "./einrichtung.ts";
 import { waehleKategorie } from "./kategorie.ts";
+import { pickTaxRate } from "./pick-tax-rate.ts";
 import { bilder, gehe, mitServerAufrufen, warteAufHydrierung } from "./warten.ts";
 
 /**
  * Abschnitt von belege-steuern (#1742) mit eigenem Server und eigener Datenbank, parallel zu den anderen Abschnitten:
- * Hinweis auf eine von der KI gelesene IBAN, die von der des Kontakts abweicht (#487). Den Abgleich der E-Rechnung prüft
+ * Hinweise am ungebuchten Beleg: eine von der KI gelesene IBAN, die von der des Kontakts abweicht (#487), und passende
+ * Bankumsätze (#3876). Den Abgleich der E-Rechnung prüft
  * belege-steuern-bank.spec.ts. Beginnt mit dem Abzug nach Einrichtung und Steuerdaten in belege-steuern.spec.ts (e2e/abzug.ts).
  */
 
@@ -34,6 +36,8 @@ const go = (path: string) => gehe(page, path);
 
 /** Beleg mit abweichender, von der KI gelesener IBAN aus dem Test unten, für die Prüfung mit axe */
 let kiIbanBeleg = "";
+/** Ungebuchter Beleg mit passendem Bankumsatz, ebenso */
+let umsatzBeleg = "";
 
 test("Abweichende IBAN auf einem PDF: Hinweis mit Fundstelle vor und nach dem Buchen, Überweisung an den Kontakt (#487)", async () => {
   await go("/kontakte/neu");
@@ -140,9 +144,66 @@ test("Abweichende IBAN auf einem PDF: Hinweis mit Fundstelle vor und nach dem Bu
   await expect(zeile).not.toContainText("DE02 1203 0000 0000 2020 51");
 });
 
+test("Passender Bankumsatz am ungebuchten Beleg: Gründe, falsches Jahr übernehmen, Link zum Umsatz (#3876)", async () => {
+  const zahltag = day(-1);
+  const richtig = day(-3);
+  const falsch = `${Number(richtig.slice(0, 4)) - 3}${richtig.slice(4)}`;
+  const deutsch = (iso: string) => iso.split("-").reverse().join(".");
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  try {
+    await sql`with konto as (select id from bank_accounts where name = 'Geschäftskonto'),
+      quelle as (insert into bank_imports (bank_account_id, filename, sha256, format, added, skipped)
+        select id, 'marktplatz.csv', ${"c".repeat(64)}, 'swan', 1, 0 from konto returning id, bank_account_id)
+      insert into bank_transactions (bank_account_id, import_id, booking_date, amount, counterparty_name, purpose, dedup_hash)
+        select bank_account_id, id, ${zahltag}, -8560, 'Kartenzahlung Marktplatz', 'Einkauf', 'marktplatz' from quelle`;
+  } finally {
+    await sql.end();
+  }
+  await go("/belege");
+  const pdf = belegPdf(["Fachbuch Musterstadt", "Rechnung F-2001", "Gesamt 85,60 €"]);
+  await page.locator("input[type=file][multiple]").setInputFiles([{ name: "f-2001.pdf", mimeType: "application/pdf", buffer: Buffer.from(pdf) }]);
+  await expect(page.getByText("f-2001.pdf: abgelegt.")).toBeVisible();
+  await page
+    .getByRole("link", { name: /f-2001\.pdf/ })
+    .first()
+    .click();
+  await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
+  umsatzBeleg = new URL(page.url()).pathname;
+  await warteAufHydrierung(page);
+
+  const hinweis = page.locator(".beleg-umsaetze");
+  await expect(hinweis).toBeEmpty();
+  await page.getByLabel("Belegdatum").fill(falsch);
+  await waehleKategorie(page.getByLabel("Kategorie Position 1"), "literatur");
+  await pickTaxRate(page.getByLabel("Satz Position 1"), "7");
+  await nettoEintragen(page, "80,00");
+  // Ohne zu speichern
+  await expect(hinweis).toContainText(`${deutsch(zahltag)}, Kartenzahlung Marktplatz`);
+  await expect(hinweis).toContainText("nur der Betrag passt, das kann Zufall sein");
+  await expect(hinweis).toContainText(`Ist das Belegdatum der ${deutsch(richtig)} statt ${deutsch(falsch)}?`);
+  expect(await axeVerstoesse(page)).toEqual([]);
+  await hinweis.getByRole("button", { name: "übernehmen" }).press("Enter");
+  await expect(page.getByLabel("Belegdatum")).toHaveValue(deutsch(richtig));
+  await expect(page.getByLabel("Belegdatum")).toBeFocused();
+  await expect(hinweis).toContainText("2 Tage nach dem Belegdatum");
+  await expect(hinweis).not.toContainText("Ist das Belegdatum");
+
+  // Bar bezahlt: Der Betrag allein genügt nicht, mit passendem Lieferanten fragt Haben nach der Bezahlung
+  await bezahlungWaehlen(page, "kasse");
+  await expect(hinweis).toBeEmpty();
+  await page.getByRole("combobox", { name: "Lieferant" }).fill("Marktplatz Musterstadt");
+  await expect(hinweis).toContainText("Auf dem Geschäftskonto gibt es dazu einen Umsatz. Stimmt die Bezahlung?");
+  await bezahlungWaehlen(page, "bank");
+  await expect(hinweis).toContainText("Name passt");
+  await mitServerAufrufen(page, () => page.locator(".page-head").getByRole("button", { name: "Speichern" }).click());
+  await hinweis.getByRole("link", { name: /Kartenzahlung Marktplatz/ }).click();
+  await page.waitForURL(/\/bank\?/);
+  await expect(page.getByRole("heading", { name: "Kartenzahlung Marktplatz" })).toBeVisible();
+});
+
 test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {
-  await ohneAxeVerstoesse(page, [kiIbanBeleg]);
-  await kontrasteInThemes(page, [kiIbanBeleg]);
+  await ohneAxeVerstoesse(page, [kiIbanBeleg, umsatzBeleg]);
+  await kontrasteInThemes(page, [kiIbanBeleg, umsatzBeleg]);
 });
 
 test("Keine Fehler im Browser", async () => {

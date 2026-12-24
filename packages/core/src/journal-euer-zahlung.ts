@@ -3,6 +3,7 @@ import { euerAusZeilen, istEuerSteueranteil, leereEuerAusJournal, type EuerHerku
 import type { JournalZeile } from "./journal-kennzahlen.ts";
 import { roundHalfAwayFromZero, type Cents } from "./money.ts";
 import type { Kontenrahmen } from "./posting.ts";
+import { selbstGeschuldeteSteuerzeilen } from "./selbst-geschuldete-steuer.ts";
 
 /*
  * Anteil einer Zahlung an den Zeilen der Rechnung bzw. des Belegs, die sie ausgleicht (#542, Schritt 5b), gerundet wie die
@@ -32,9 +33,8 @@ export function kontenAnteilig(
   zeilen: readonly EuerJournalZeile[],
   herkunft: EuerHerkunft,
   betraege: Partial<Record<EuerKontoZeile, Cents>>,
-  kleinunternehmer = false,
 ): EuerKontoBetrag[] {
-  const voll = euerAusZeilen(kontenrahmen, zeilen, herkunft, leereEuerAusJournal(true), kleinunternehmer).konten ?? [];
+  const voll = euerAusZeilen(kontenrahmen, zeilen, herkunft, leereEuerAusJournal(true)).konten ?? [];
   return (Object.entries(betraege) as [EuerKontoZeile, Cents][]).flatMap(([zeile, betrag]) => {
     const konten = voll.filter((k) => k.zeile === zeile);
     const gesamt = konten.reduce((s, k) => s + k.betrag, 0);
@@ -54,8 +54,9 @@ export function kontenAnteilig(
 
 /**
  * Anteil (Soll − Haben) jeder Zeile, wenn `bezahlt` von `gesamt` ausgeglichen ist, gerundet wie paidTaxShares: erst die
- * Steuer, das Übrige ist Netto, der Rest auf die größte Zeile. Für den Anteil einer Zahlung gegen das schon Erfasste
- * (wie settlementTaxShares) zieht der Aufrufer die bisherigen Anteile ab.
+ * Steuer, das Übrige ist Netto, der Rest auf die größte Zeile. Die selbst geschuldete Steuer (§ 13b, Erwerb) rundet für sich:
+ * Sie steckt nicht im Zahlbetrag, und ein Rest des Nettos auf ihrer Zeile fehlte im Aufwand. Für den Anteil einer Zahlung
+ * gegen das schon Erfasste (wie settlementTaxShares) zieht der Aufrufer die bisherigen Anteile ab.
  */
 export function zahlungsStand(
   kontenrahmen: Kontenrahmen,
@@ -66,17 +67,18 @@ export function zahlungsStand(
 ): Cents[] {
   if (gesamt === 0) return zeilen.map(() => 0);
   const anteil = (v: Cents) => roundHalfAwayFromZero((v * bezahlt) / gesamt);
-  const istSteuer = zeilen.map((z) => istEuerSteueranteil(kontenrahmen, z, herkunft));
-  const gruppe = (steuer: boolean) => zeilen.map((z, i) => ({ i, saldo: sollSaldo(z) })).filter((x) => istSteuer[x.i] === steuer);
-  const steuer = gruppe(true);
-  const netto = gruppe(false);
+  const selbstGeschuldet = selbstGeschuldeteSteuerzeilen(kontenrahmen, zeilen);
+  const gruppen = zeilen.map((z, i) => (istEuerSteueranteil(kontenrahmen, z, herkunft) ? "steuer" : selbstGeschuldet[i] ? "selbstGeschuldet" : "netto"));
+  const zeilenDer = (gruppe: (typeof gruppen)[number]) => zeilen.map((z, i) => ({ i, saldo: sollSaldo(z) })).filter((x) => gruppen[x.i] === gruppe);
+  const [steuer, selbst] = [zeilenDer("steuer"), zeilenDer("selbstGeschuldet")];
   const steuerSumme = anteil(steuer.reduce((s, x) => s + x.saldo, 0));
-  // Die Zeilen ohne offenen Posten ergeben zusammen −gesamt; ihr Anteil −bezahlt
-  const nettoSumme = -bezahlt - steuerSumme;
+  const selbstSumme = anteil(selbst.reduce((s, x) => s + x.saldo, 0));
   const ergebnis: Cents[] = zeilen.map(() => 0);
   for (const [teil, summe] of [
     [steuer, steuerSumme],
-    [netto, nettoSumme],
+    [selbst, selbstSumme],
+    // Die Zeilen ohne offenen Posten ergeben zusammen −gesamt; ihr Anteil −bezahlt
+    [zeilenDer("netto"), -bezahlt - steuerSumme - selbstSumme],
   ] as const) {
     const werte = mitRest(
       teil.map((x) => anteil(x.saldo)),

@@ -4170,8 +4170,43 @@
     {
       "idx": 595,
       "version": "7",
-      "when": 1798122362574,
-      "tag": "0595_material_franklin_richards",
+      "when": 1798120359429,
+      "tag": "0595_ansprechpartner_serienrechnung",
+      "breakpoints": true
+    },
+    {
+      "idx": 596,
+      "version": "7",
+      "when": 1798122354589,
+      "tag": "0596_markenprofile_versand",
+      "breakpoints": true
+    },
+    {
+      "idx": 597,
+      "version": "7",
+      "when": 1798123758846,
+      "tag": "0597_liquiditaet_momentaufnahmen",
+      "breakpoints": true
+    },
+    {
+      "idx": 598,
+      "version": "7",
+      "when": 1798123771112,
+      "tag": "0598_liquiditaet_momentaufnahmen_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 599,
+      "version": "7",
+      "when": 1798124923319,
+      "tag": "0599_verfahrensdoku_kasse",
+      "breakpoints": true
+    },
+    {
+      "idx": 600,
+      "version": "7",
+      "when": 1798127299734,
+      "tag": "0600_monatliche_nummernkreise",
       "breakpoints": true
     }
   ]

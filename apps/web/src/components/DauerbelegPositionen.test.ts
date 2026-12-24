@@ -6,6 +6,7 @@ import { dauerbelegPlatzhalter } from "../lib/dauerbeleg.ts";
 import type { PlaceholderGroup } from "../lib/placeholders.ts";
 import { flaecheMenuePunkt } from "./DauerbelegFlaeche.tsx";
 import { BeschreibungFeld, DauerbelegPositionen, positionenStep, satzAuswahl } from "./DauerbelegPositionen.tsx";
+import type { OwnAccountChoice } from "./EigenesKontoWahl.tsx";
 import type { PlaceholderControlProps } from "./PlaceholderField.tsx";
 
 // Die Kontaktauswahl des Formulars zieht die Server Functions und damit die Umgebungsprüfung nach; hier wird nichts davon
@@ -35,6 +36,11 @@ const zeile = (patch: Partial<Betragszeile>): Betragszeile => ({
   ...patch,
 });
 
+const konten: OwnAccountChoice[] = [
+  { id: "mobil", account: "4926", name: "Mobilfunk", parentCategory: "telefon", archived: false },
+  { id: "alt", account: "4927", name: "Autotelefon", parentCategory: "telefon", archived: true },
+];
+
 const render = (amounts: Betragszeile[], parsed: { net: number; tax: number }[], platzhalter: PlaceholderGroup[] = []) =>
   renderToStaticMarkup(
     createElement(DauerbelegPositionen, {
@@ -44,6 +50,7 @@ const render = (amounts: Betragszeile[], parsed: { net: number; tax: number }[],
         { value: "telefon", label: "Telefon" },
         { value: "internet", label: "Internet" },
       ],
+      ownAccounts: konten,
       amounts,
       platzhalter,
       parsed,
@@ -78,6 +85,23 @@ describe("Positionen: Kategorie und Fläche je Position (#2816, #2812)", () => {
     expect(html).toContain('aria-label="Kategorie Position 2"');
     expect(html).not.toContain('value="Miete"');
     expect(html).toContain('value="Telefon"');
+  });
+
+  it("eine Position mit eigenem Konto zeigt das Konto statt der Kategorie, auch ein archiviertes (#3673)", () => {
+    const betrag = { net: 100_000, tax: 19_000 };
+    const html = render([zeile({ category: "telefon", ownAccountId: "mobil" }), zeile({ key: 2, category: "telefon", ownAccountId: "alt" })], [betrag, betrag]);
+    expect(html).toContain('value="Mobilfunk (4926)"');
+    expect(html).toContain('value="Autotelefon (4927) (archiviert)"');
+    expect(html).not.toContain('value="Telefon"');
+  });
+
+  it("bietet einer Position mit eigenem Konto die Sätze an, die dieses Konto noch nicht trägt (#3673)", () => {
+    const amounts = [zeile({ category: "telefon" }), zeile({ key: 2, taxRate: 700, category: "telefon", ownAccountId: "mobil" })];
+    expect(satzAuswahl(amounts, 1).map((s) => s.value)).toEqual(["1900", "700", "0"]);
+    expect(satzAuswahl([...amounts, zeile({ key: 3, taxRate: 0, category: "telefon", ownAccountId: "mobil" })], 1).map((s) => s.value)).toEqual([
+      "1900",
+      "700",
+    ]);
   });
 
   it("jede Position zeigt ihr Beschreibungsfeld mit ihrem Wert und höchstens 200 Zeichen (#3612)", () => {

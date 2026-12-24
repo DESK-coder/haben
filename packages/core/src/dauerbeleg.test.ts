@@ -279,7 +279,12 @@ describe("Dauerbelege: Prüfung der Vorlage", () => {
           { taxRate: 1900, net: 2, tax: 0, category: "telefon" },
         ],
       }),
-    ).toContain("Jeder Steuersatz nur einmal je Kategorie.");
+    ).toContain("Jeder Steuersatz nur einmal je Kategorie oder eigenem Konto.");
+    // Ein eigenes Konto steht für sich: neben seiner Kategorie und neben einem anderen Konto, aber nicht doppelt (#3673)
+    const amKonto = (...konten: (string | null)[]) =>
+      dauerbelegProbleme({ ...vorlage, amounts: konten.map((ownAccountId) => ({ taxRate: 1900, net: 100, tax: 19, category: "telefon", ownAccountId })) });
+    expect(amKonto(null, "mobilfunk", "festnetz")).toEqual([]);
+    expect(amKonto("mobilfunk", "mobilfunk")).toEqual(["Jeder Steuersatz nur einmal je Kategorie oder eigenem Konto."]);
     // Eine Entnahmezeile steht neben der betrieblichen Zeile mit demselben Satz (#1975)
     expect(
       dauerbelegProbleme({
@@ -413,7 +418,7 @@ describe("Zwei Entnahmen nach Fläche mit demselben Satz (#355)", () => {
     const zweite = { ...entnahme!, key: "e", allocation: undefined };
     expect(dauerbelegProbleme({ ...vorlage, taxShown: false, amounts: [miete!, entnahme!, zweite] })).toContain("Position 1 hat mehr als einen Privatanteil");
     expect(dauerbelegProbleme({ ...vorlage, taxShown: false, amounts: [miete!, { ...miete!, key: "f" }] })).toContain(
-      "Jeder Steuersatz nur einmal je Kategorie.",
+      "Jeder Steuersatz nur einmal je Kategorie oder eigenem Konto.",
     );
   });
 });

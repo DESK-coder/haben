@@ -34,6 +34,17 @@ Ein abweichender Tag bucht den Beleg am Belegdatum gegen Verbindlichkeiten (bei 
 
 Die Vorsteuer zählt im Monat des Belegdatums, soweit die Leistung bis dahin ausgeführt ist (§ 15 Abs. 1 Satz 1 Nr. 1 UStG), und mit abweichendem „Bezahlt am“ vor der Ausführung im Monat dieser Zahlung (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG). Liegt die Leistung danach, steht sie unter [Vorsteuer (Kz 66)](umsatzsteuer.md#vorsteuer-kz-66), greift § 13b, unter [§ 13b als Leistungsempfänger](umsatzsteuer.md#-13b-als-leistungsempfänger) (Vorsteuer in Kz 67). Das Feld gibt es nur bei dieser Zahlungsart; Pauschalen, Fahrten und Sacheinlagen haben keine Belegzahlung.
 
+### Passende Bankumsätze vor dem Buchen
+
+Steht die Zahlung schon auf dem Konto, zeigt Haben sie am ungebuchten Beleg unter **Bezahlung**: höchstens drei ganz offene Umsätze mit genau dem Betrag, mit Datum, Gegenüber, Konto, Abstand zum Belegdatum und Link zum Umsatz. Dabei stehen die Gründe aus dem [Bankabgleich](bank.md#vorschläge). Passt nur der Betrag, steht auch das da, denn bei kleinen Beträgen ist es oft Zufall.
+
+- Der Hinweis folgt den Eingaben, auch vor dem Speichern. Zugeordnet wird nichts; das machst du nach dem Buchen im Bankabgleich.
+- **Falsches Jahr:** Passt genau ein Umsatz, aber erst mit einem anderen Jahr im Belegdatum (Zahlung vom selben Tag bis 60 Tage danach), fragt Haben danach. **übernehmen** ändert das Belegdatum im Formular.
+- **Privat oder bar bezahlt:** Der Hinweis erscheint nur, wenn außer Betrag und Datum noch Name, IBAN oder Rechnungsnummer passt, und nicht für Umsätze auf einem privaten Konto.
+- Es fehlen Umsätze, die im Bankabgleich mindestens so gut zu einem gebuchten Beleg, einer Rechnung oder einer Voranmeldung passen oder einen gebuchten Beleg nennen und nicht diesen, dazu Dubletten, Geldtransit und Überweisungen auf dein Privatkonto. Teilzahlungen, Skonto, Sammelzahlungen und Belege in Fremdwährung zeigt erst der Bankabgleich.
+
+### Zahlungen am gebuchten Beleg
+
 Unter **Zahlungen** stehen an einem gebuchten, nicht stornierten Beleg, der über das Geschäftskonto oder bar bezahlt wird, seine Zahlungen mit Datum und Betrag, jede einzeln, auch Teilzahlungen und mehrere Umsätze zu einem Beleg:
 
 - „Bank“ für eine Zuordnung im [Bankabgleich](bank.md); der Link öffnet den Umsatz, auch wenn er ganz zugeordnet ist.

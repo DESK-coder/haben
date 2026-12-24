@@ -33,8 +33,8 @@ export function OwnAccountsCard({ overview }: { overview: Overview }) {
       <h2 style={{ margin: 0 }}>Eigene Konten</h2>
       <p className="muted small" style={{ margin: 0, maxWidth: 720 }}>
         Ein Aufwandskonto mit eigener Nummer und eigenem Namen, etwa „4999 Software: Entwicklung“. Es zählt für Umsatzsteuer, EÜR und Bilanz wie seine
-        Elternkategorie; die Steuerberatung bekommt im DATEV-Export die eigene Nummer. Am Beleg wählst du es bei der Kategorie, bei einem aufgeteilten Beleg je
-        Zeile. Nummer und Elternkategorie lassen sich nach dem Anlegen nicht mehr ändern.
+        Elternkategorie; die Steuerberatung bekommt im DATEV-Export die eigene Nummer. An Beleg und Dauerbeleg wählst du es bei der Kategorie einer Position.
+        Nummer und Elternkategorie lassen sich nach dem Anlegen nicht mehr ändern.
       </p>
       <NoticeBanner notice={notice} />
       <ConfirmDialog
@@ -59,7 +59,9 @@ export function OwnAccountsCard({ overview }: { overview: Overview }) {
         }
         onClose={() => setConfirm(null)}
       >
-        <p>Das Konto wird gelöscht. Wird es schon in einem Beleg oder im Journal verwendet, geht das nicht; dann bleibt nur, es zu archivieren.</p>
+        <p>
+          Das Konto wird gelöscht. Wird es schon in einem Beleg, einem Dauerbeleg oder im Journal verwendet, geht das nicht; dann bleibt nur, es zu archivieren.
+        </p>
       </ConfirmDialog>
       <NewOwnAccountForm overview={overview} busy={busy} run={run} />
       {overview.accounts.length === 0 ? (
@@ -78,7 +80,7 @@ export function OwnAccountsCard({ overview }: { overview: Overview }) {
           {archived.length > 0 && (
             <>
               <div className="small muted" style={{ padding: "8px 12px 0" }}>
-                Archiviert: nicht mehr zur Auswahl, Belege darauf bleiben.
+                Archiviert: nicht mehr zur Auswahl, Belege und Dauerbelege darauf bleiben.
               </div>
               {archived.map(row)}
             </>

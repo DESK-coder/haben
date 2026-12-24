@@ -47,7 +47,7 @@ interface DraftPerson {
 }
 
 /**
- * Welcher Ansprechpartner im neuen Entwurf von Rechnung und Angebot gleich ausgewählt ist: der Standard des Kunden (#3880),
+ * Welcher Ansprechpartner im neuen Entwurf von Rechnung und Angebot und beim Wählen des Kunden in einer Vorlage gleich ausgewählt ist: der Standard des Kunden (#3880),
  * ohne ihn der einzige aktive (#1335), sonst leer. Mit „Keiner“ lässt er sich abwählen.
  */
 export function vorgewaehlterAnsprechpartner(persons: readonly DraftPerson[], contactId: string): string {

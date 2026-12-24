@@ -2298,6 +2298,15 @@ button.position-knopf > [data-icon] { flex: none; color: var(--muted); }
 .belegdaten-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
 .beleg-bezahlung { display: flex; flex-direction: column; gap: 8px; }
 .belegdaten-grid > * { grid-column: 1 / -1; min-width: 0; }
+/* Passende Bankumsätze unter „Bezahlung“ (#3876); leer bleibt die Live-Region ohne Platz im Raster */
+.beleg-umsaetze { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.beleg-umsaetze:empty { position: absolute; }
+.beleg-umsaetze p { margin: 0; }
+.beleg-umsaetze-titel { font-weight: 500; }
+.beleg-umsaetze ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.beleg-umsaetze li { overflow-wrap: anywhere; }
+.beleg-umsaetze li > .field-hint { display: block; }
+.beleg-umsaetze-betrag { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .belegdaten-grid[data-breite="breit"] > :is(.bd-lieferant, .beleg-leistung, .beleg-bezahlung) { grid-column: span 4; }
 .belegdaten-grid[data-breite="breit"] > .bd-nummer { grid-column: span 2; }
 .belegdaten-grid[data-breite="breit"] > :is(.bd-datum, .bd-faellig) { grid-column: 1 / span 2; }
@@ -2458,7 +2467,7 @@ fieldset.beleg-weitere-felder { border: 0; padding: 0; margin: 0; min-width: 0; 
 .buchungszeilen tfoot > tr > * { border-top: 1px solid var(--line); font-weight: 600; }
 .buchungszeilen .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* Während neu gerechnet wird, steht das alte Ergebnis blass da */
-.so-wird-gebucht-inhalt .veraltet { opacity: 0.55; transition: opacity var(--fade); }
+.so-wird-gebucht-inhalt .veraltet, .beleg-umsaetze.veraltet { opacity: 0.55; transition: opacity var(--fade); }
 .positionen-karte > p { margin: 0; }
 /* Karten des Mahnungseditors: Sätze zwischen den Feldern, den Abstand setzt .stack */
 .dunning-card > p { margin: 0; }
@@ -2753,6 +2762,7 @@ button.fund-eintrag { cursor: pointer; }
 /* Knopf, der wie ein Link aussieht (z. B. „per E-Mail“ in Listen), mit demselben Strich wie Links (#3395) */
 .link-button { background: none; border: 0; padding: 0; font: inherit; color: var(--link); text-decoration-line: var(--link-decoration); text-decoration-color: var(--link-decoration-color); cursor: pointer; }
 .link-button:hover { color: var(--link-hover); }
+.beleg-umsaetze .link-button:disabled { color: inherit; text-decoration-line: none; cursor: default; }
 .banner .link-button:hover { color: inherit; }
 
 /* Zwischenüberschrift in Formularen (Fieldset-Legenden), gleiche Rolle überall gleich groß */

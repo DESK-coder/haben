@@ -9,6 +9,7 @@ import type { DocumentFormState } from "./-beleg-zustand.ts";
 import type { Detail } from "./-beleg-vorschau.tsx";
 import { Leistung } from "./-beleg-weitere-angaben.tsx";
 import { Bezahlung } from "./-beleg-bezahlung.tsx";
+import { BelegUmsaetze } from "./-beleg-umsaetze.tsx";
 import { BelegUmsatzsteuer } from "../../../components/BelegUmsatzsteuer.tsx";
 
 /**
@@ -66,6 +67,7 @@ export function Belegdaten({ f, data }: { f: DocumentFormState; data: Detail }) 
           {(control) => <DatumFeld {...control} data-fund="dueDate" value={f.dueDate} onChange={touch(f.setDueDate)} disabled={fieldsDisabled} />}
         </Field>
         <Bezahlung f={f} data={data} />
+        <BelegUmsaetze f={f} data={data} />
         <BelegUmsatzsteuer value={f.reverseCharge} onChange={f.chooseReverseCharge} looksLikeReverseCharge={f.looksLikeReverseCharge} />
       </EditorHeaderGrid>
     </fieldset>

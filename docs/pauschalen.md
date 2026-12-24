@@ -75,11 +75,11 @@ Ausnahme sind direkt gebuchte Zeilen ohne offenen Posten (privat bezahlt, Kasse,
 
 Ein Beleg ohne Zahlung steht ohne Datum im Block „Ohne Zahlung“ und zählt in keine Summe; das Blatt erscheint auch dann, wenn das Jahr nur solche Belege oder nur eine Pauschale hat. Ein Belegstorno (offener Posten null) zählt gar nicht.
 
-Zahlt jemand denselben Beleg in Raten über mehrere Kalenderjahre, beginnt jedes Jahresblatt wieder bei Null und rundet je Jahr für sich; die Blätter zusammen können deshalb um einen Cent vom Beleg abweichen.
+Zahlt jemand denselben Beleg in Raten über mehrere Kalenderjahre, führt jedes Jahresblatt den Stand des vorigen fort: Die Blätter ergeben zusammen in jeder Spalte den Beleg, und jede Rate steht mit dem Betrag darin, mit dem sie in der Anlage EÜR zählt.
 
 Die Spalten je Zeile sind **Zahlungsdatum**, **ID**, **Buchung**, **Betr. netto**, **USt betr.**, **Betr. brutto**, **Privat brutto** und **Gesamt**. „USt betr.“ ist die Umsatzsteuer auf den betrieblichen Anteil, nicht der abziehbare Teil; „Betr. brutto“ ist Netto plus USt, „Privat brutto“ die Entnahme brutto, „Gesamt“ beides zusammen.
 
-Unter der Jahresübersicht steht die Zeile **In Anlage EÜR, Kennzahl E6003101, berücksichtigte tatsächliche Aufwendungen: … €**. Sie nennt die Zeile E6003101 der Anlage EÜR desselben Laufs (ohne Vorsteuerabzug brutto, § 9b Abs. 1 EStG). Bei einer Ratenzahlung über die Jahresgrenze rechnet die Anlage EÜR über alle Raten fort; der Abgleich-Hinweis nennt die Cent-Differenz. Für 2023 trägt E6003101 außerdem die verbleibende Tagespauschale, weil es dafür kein eigenes Feld gab; die Zeile folgt dieser Faltung und der Abgleich-Hinweis nennt sie. Ohne EÜR-Figur gilt die Summe von `betrieblich` der Zeilen des Jahres.
+Unter der Jahresübersicht steht die Zeile **In Anlage EÜR, Kennzahl E6003101, berücksichtigte tatsächliche Aufwendungen: … €**. Sie nennt die Zeile E6003101 der Anlage EÜR desselben Laufs (ohne Vorsteuerabzug brutto, § 9b Abs. 1 EStG). Für 2023 trägt E6003101 außerdem die verbleibende Tagespauschale, weil es dafür kein eigenes Feld gab; die Zeile folgt dieser Faltung und der Abgleich-Hinweis nennt sie. Ohne EÜR-Figur gilt die Summe von `betrieblich` der Zeilen des Jahres.
 
 Ist zusätzlich die Jahrespauschale gebucht (gesperrter Fehlerfall), steht sie als eigener Block daneben und die Zeile ist mit „ohne Jahrespauschale“ gekennzeichnet.
 

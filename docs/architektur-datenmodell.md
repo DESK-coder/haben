@@ -40,7 +40,7 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `tags` | Tags (#2377): Name bis 40 Zeichen ohne Komma, eindeutig ohne Rücksicht auf Groß- und Kleinschreibung | löschbar, Audit, kein `TRUNCATE` |
 | `contact_tags` | Zuordnung eines Tags zu einem Kontakt, nicht Teil der Kontaktversion | löschbar, Audit, kein `TRUNCATE` |
 | `bankverbindungen` | Weitere Zahlungskonten für Rechnungen und Angebote: Bezeichnung, IBAN (eindeutig), BIC, Bank, Kontoinhaber | löschbar, Audit |
-| `contact_persons` | Ansprechpartner eines Kontakts, höchstens ein aktiver davon Standard für neue Belege (eindeutiger Teilindex, `CHECK`) | löschbar, solange kein Angebot und keine Rechnung auf die Person zeigt (Fremdschlüssel), Audit, kein `TRUNCATE` |
+| `contact_persons` | Ansprechpartner eines Kontakts, höchstens ein aktiver davon Standard für neue Belege (eindeutiger Teilindex, `CHECK`) | löschbar, solange kein Angebot, keine Rechnung und keine Vorlage einer wiederkehrenden Rechnung auf die Person zeigt (Fremdschlüssel), Audit, kein `TRUNCATE` |
 | `sepa_mandates` | SEPA-Lastschriftmandate eines Kunden: Mandatsreferenz (eindeutig ohne Rücksicht auf Groß- und Kleinschreibung), Datum der Unterschrift, CORE oder B2B, Sequenz des ersten Einzugs aus Haben, letzter Einzug vor Haben, Kontoinhaber, IBAN, BIC | nur anhängen, Audit |
 | `sepa_mandate_files` | Unterschriebenes Mandat als PDF im Dokumentenspeicher (SHA-256) | nur anhängen, Audit |
 | `sepa_mandate_revocations` | Widerruf eines Mandats mit Tag und Grund | nur anhängen, Audit |
@@ -50,9 +50,9 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `bank_accounts` | Bankkonten, über die IBAN zugeordnet; Kreditkarten auch ohne IBAN | [Ausschließen](bank.md#fremdes-konto-ausschließen) prüft ein Trigger, nach `closed_on` (stillgelegt) kein Umsatz mehr und nie zugleich ausgeschlossen, Verrechnungs- und Sachkonto fest ab dem ersten zugeordneten Umsatz oder Anfangsbestand, höchstens ein Konto beim Öffnen gezeigt (`open_by_default`, nie stillgelegt oder ausgeschlossen), Audit |
 | `beleg_layouts` | Eigene Belegvorlagen: Name, Art, Typst-Quelltext, SHA-256, Version des Feldvertrags, Pakete und `approved_sha256` (Freigabe der Pakete für genau diesen Quelltext) | Audit mit Quelltext |
 | `custom_fonts` | Eigene Schriften für eigene Layouts: Familie und Schnitt aus der Datei, Dateiname, Datei, SHA-256 (eindeutig), `embedding_restricted` | Audit ohne Schriftdaten (mit SHA-256), kein `TRUNCATE` |
-| `letterhead_profiles` | [Markenprofile](beleggestaltung.md#markenprofile): Name, Gestaltung als JSON, Logo (PNG oder JPEG) und Briefpapier (PNG, JPEG oder geprüftes PDF) mit SHA-256, Marke, E-Mail, Telefon, Website und Zahlungskonto; Kontakte, Entwürfe von Rechnung und Angebot und Serienrechnungen verweisen darauf (`letterhead_profile_id`, gelöscht `NULL` = Standardprofil) | höchstens ein Standardprofil, Akzentfarbe nur `#RRGGBB`, festgeschriebene Rechnungen und Angebote ohne Verweis (das Profil steht im Verkäufer), Audit ohne Bilddaten (mit SHA-256) |
+| `letterhead_profiles` | [Markenprofile](beleggestaltung.md#markenprofile): Name, Gestaltung als JSON, Logo (PNG oder JPEG) und Briefpapier (PNG, JPEG oder geprüftes PDF) mit SHA-256, Marke, E-Mail, Telefon, Website, Zahlungskonto, Absender und Vorlagen der E-Mails (als JSON) und Belegtexte je Slug und Sprache; leer gilt die Firma. Kontakte, Entwürfe von Rechnung und Angebot und Serienrechnungen verweisen darauf (`letterhead_profile_id`, gelöscht `NULL` = Standardprofil) | höchstens ein Standardprofil, Akzentfarbe nur `#RRGGBB`, festgeschriebene Rechnungen und Angebote ohne Verweis (das Profil steht im Verkäufer), Audit ohne Bilddaten (mit SHA-256) |
 | `custom_pages` | [Eigene Seiten](eigene-seiten.md): Name, Adresse, Position und Öffnen im Rahmen, im neuen oder im selben Tab | Audit |
-| `procedure_details` | [Angaben zum Betrieb](verfahrensdokumentation.md#angaben-zum-betrieb) für die Verfahrensdokumentation (Verantwortliche, Ort der Aufbewahrung, Papierbelege, Betrieb des Servers, Datensicherung, Ablage von Schlüsseln, Ergänzungen) | Audit, kein `TRUNCATE` |
+| `procedure_details` | [Angaben zum Betrieb](verfahrensdokumentation.md#angaben-zum-betrieb) für die Verfahrensdokumentation (Verantwortliche, Ort der Aufbewahrung, Papierbelege, Kasse, Betrieb des Servers, Datensicherung, Ablage von Schlüsseln, Ergänzungen) | Audit, kein `TRUNCATE` |
 | `exchange_rates` | Umsatzsteuer-Umrechnungskurse (§ 16 Abs. 6 UStG) je Währung und Monat, vom BMF abgerufen oder von Hand eingetragen | Audit |
 
 ## Rechnungen und Belege
@@ -60,7 +60,7 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | Tabelle | Zweck | Schutz |
 | --- | --- | --- |
 | `invoices` | Ausgangsrechnungen, Stornos und Korrekturen mit PDF (im [Dokumentenspeicher](architektur.md#dateiablage) unter `pdf_sha256`, ältere Zeilen in `pdf`), XML, SHA-256 und umsatzsteuerlicher Behandlung | gesperrt ab Festschreibung, Audit ohne PDF/XML |
-| `recurring_invoices` | Vorlagen für wiederkehrende Rechnungen: Positionen, Intervall als Dauer nach ISO 8601, nächster Termin, Modus (Entwurf oder festschreiben), Zahlungsart | Audit |
+| `recurring_invoices` | Vorlagen für wiederkehrende Rechnungen: Positionen, Intervall als Dauer nach ISO 8601, nächster Termin, Modus (Entwurf oder festschreiben), Zahlungsart, Ansprechpartner des Kunden | Audit |
 | `dunnings` | Zahlungserinnerungen und Mahnungen mit Stufe, Frist, Gebühr, Pauschale, Zinsen und PDF (im [Dokumentenspeicher](architektur.md#dateiablage) unter `pdf_sha256`, ältere Zeilen in `pdf`) | nur anhängen, Audit mit SHA-256 statt PDF |
 | `invoice_lines` | Positionen einer Rechnung: Bezeichnung, optionaler mehrzeiliger Text, Artikelnummer, Einzelpreis wie eingegeben, Positionsrabatt wie eingegeben, Zeilennetto nach Rabatt, Kennzeichen Arbeits-, Maschinen- und Fahrtkosten, Gliederung | gesperrt mit der Rechnung, Audit |
 | `invoice_taxes` | Netto und Umsatzsteuer je Steuersatz, beim Speichern des Entwurfs berechnet, bei einer Korrektur beim Festschreiben noch einmal aus dem Gesamtstand, beim Storno die negierten Werte des stornierten Belegs | gesperrt mit der Rechnung, Audit |
@@ -88,7 +88,7 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `articles` | Artikel und Leistungen zum Einfügen in Rechnungen, Angebote und direkte Auftragsbestätigungen: Bezeichnung, optionaler mehrzeiliger Text, beides optional auf Englisch, Preis netto oder brutto, Steuersatz, Vorgabe `arbeitskosten` (§ 35a EStG), archivierbar | änderbar, Audit |
 | `article_discounts` | Je Artikel und Kunde ein Rabatt in Basispunkten oder Cent je Einheit | änderbar, Audit, kein `TRUNCATE` |
 | `units` | Eigene Mengeneinheiten: Bezeichnung und Code nach UN/ECE Rec. 20/21 für BT-130, archivierbar | Löschen und Ändern von Bezeichnung und Code gesperrt, Audit |
-| `text_blocks` | Textbausteine: Kopf- oder Fußtext zum Einfügen in Rechnungen, Angebote und wiederkehrende Rechnungen, optional einem Kunden zugeordnet oder als Standard einer Belegart, archivierbar und löschbar | änderbar, Audit |
+| `text_blocks` | Textbausteine: Kopf- oder Fußtext zum Einfügen in Rechnungen, Angebote und wiederkehrende Rechnungen, optional einem Kunden zugeordnet oder als Standard einer Belegart, für alle Marken oder ein Markenprofil, archivierbar und löschbar | änderbar, Audit |
 
 ## Buchhaltung, Bank und Umsatzsteuer
 
@@ -183,6 +183,7 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `iab_zuordnungen` | Zuordnung eines IAB zu einer Anlage mit Hinzurechnung und Herabsetzung | Audit, Sperre gegen `TRUNCATE` |
 | `leased_vehicles` | Gemietete und geleaste Fahrzeuge mit Privatnutzung: Bezeichnung, Listenpreis, Antrieb, Satz, Umsatzsteuer ja oder nein, Leasing ab und bis, In Haben ab, Notiz | nach der ersten Buchung Grundlagen, Beginn und „In Haben ab“ fest, das Ende nur in ein noch nicht gebuchtes Jahr, nicht löschbar; Audit, TRUNCATE gesperrt |
 | `leased_vehicle_years` | Gebuchte Privatnutzung je Fahrzeug und Jahr (Entnahme, Umsatzsteuer) mit Verweis auf die Buchung des ersten Monats | nur anhängen, versiegelt, Audit, TRUNCATE gesperrt |
+| `liquidity_snapshots` | Wöchentliche [Momentaufnahme](liquiditaet.md#momentaufnahmen) der Liquiditätsvorschau (#2539): Montag der Woche (eindeutig), Startstand, IDs der Konten darin, Stand je Tag, Summe je Quelle und Woche | nicht änderbar, nach zwei Jahren gelöscht, Audit, `TRUNCATE` gesperrt |
 
 ## Lohn
 

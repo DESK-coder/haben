@@ -18,8 +18,9 @@ import { pauschaleArtDesKontos } from "./pauschalen.ts";
 import { ACCOUNTS, EXPENSE_CATEGORIES, hatEigenschaft, type ExpenseCategory, type Kontenrahmen } from "./posting.ts";
 import { isLegacyLineOnNewInputTaxAccount } from "./legacy-input-tax-lines.ts";
 import { PRIVATE_USE_ACCOUNTS } from "./private-use.ts";
+import { mitSelbstGeschuldeterSteuer, selbstGeschuldeteSteuerzeilen } from "./selbst-geschuldete-steuer.ts";
 import { abziehbareNebenleistungen, nichtAbziehbareNebenleistungen, STEUER_KONTEN } from "./steuerzahlung.ts";
-import { DATEV_13B_OHNE_SATZ, DATEV_UST_AUS_UMSAETZEN, importSteuer, istEuUstKonto, ustVerrechnungskonten } from "./ust-verrechnung.ts";
+import { DATEV_UST_AUS_UMSAETZEN, importSteuer, istEuUstKonto, ustVerrechnungskonten } from "./ust-verrechnung.ts";
 
 /*
  * EÜR-Zeilen aus Konto und Herkunft der Journalzeilen (#542): die Grundlage der EÜR und der Übersicht nach Zahlung, die
@@ -61,9 +62,6 @@ const EINNAHMEN: ReadonlySet<EuerLineKey> = new Set<EuerLineKey>([
 
 /** Ob eine Zeile der EÜR eine Einnahme ist */
 export const istEuerEinnahme = (key: EuerLineKey): boolean => EINNAHMEN.has(key);
-
-/** Steuerschlüssel der Bemessungsgrundlage bei selbst geschuldeter Steuer (§ 13b, innergemeinschaftlicher Erwerb) */
-const SELBST_GESCHULDET: ReadonlySet<string> = new Set(["RC13bEU", "RC13bDrittland", "RC13bInland", "IGE19", "IGE7"]);
 
 /** Was eine Zeile in der EÜR bewirkt, außer einer festen Zeile: Umsatzsteuer an das bzw. vom Finanzamt, nachrichtlich */
 export type EuerZuordnung = EuerLineKey | "ustZahlung" | "nichtAbziehbar";
@@ -326,7 +324,7 @@ export function euerAusZeilen(
   };
   if (istAusbuchung(kontenrahmen, zeilen)) return summe;
   // § 13b und Erwerb: die nicht abziehbare Steuer geht mit der Voranmeldung ans Finanzamt, sie ist keine Ausgabe des Belegs
-  const selbstGeschuldet = zeilen.some((z) => z.taxCode !== null && SELBST_GESCHULDET.has(z.taxCode));
+  const selbstGeschuldet = mitSelbstGeschuldeterSteuer(zeilen);
   // Der private Teil der selbst geschuldeten Steuer ist keine Vorsteuer, geht aber mit der Voranmeldung ans Finanzamt
   // (gezahlte Umsatzsteuer). Er zählt deshalb als Umsatzsteuer auf die Entnahme, wie bei DATEV, wo die Konten der
   // selbst geschuldeten Steuer in Zeile 17 stehen: Steuer im Haben abzüglich Vorsteuer und nicht abziehbarer Steuer.
@@ -371,16 +369,9 @@ export function euerAusZeilen(
 }
 
 /** Selbst geschuldete Steuer (§ 13b, Erwerb) einer Buchung, die nicht als Vorsteuer abgezogen ist: der private Teil */
-function privateSelbstGeschuldeteSteuer(kontenrahmen: Kontenrahmen, zeilen: readonly Pick<JournalZeile, "account" | "debit" | "credit" | "taxCode">[]): Cents {
-  const a = ACCOUNTS[kontenrahmen];
-  const datev13b = DATEV_13B_OHNE_SATZ[kontenrahmen];
-  const steuer = new Set<string>([a.ustRc, datev13b.ust, ...Object.values(a.ustIge)]);
-  const vorsteuer = new Set<string>([a.vorsteuerRc, datev13b.vorsteuer, ...Object.values(a.vorsteuerIge)]);
-  return zeilen.reduce((privat, z) => {
-    if (steuer.has(z.account)) return privat + (z.credit - z.debit);
-    if (vorsteuer.has(z.account) || z.taxCode === "keineVSt") return privat - (z.debit - z.credit);
-    return privat;
-  }, 0);
+function privateSelbstGeschuldeteSteuer(kontenrahmen: Kontenrahmen, zeilen: readonly EuerJournalZeile[]): Cents {
+  const steuerzeile = selbstGeschuldeteSteuerzeilen(kontenrahmen, zeilen);
+  return zeilen.reduce((privat, z, i) => (steuerzeile[i] ? privat + z.credit - z.debit : privat), 0);
 }
 
 export { datevFormelKonto } from "./journal-euer-formel.ts";

@@ -84,6 +84,7 @@ const detail = (v: Vorlage) => ({
   sevdesk: null,
   suppliers: [],
   categories: [],
+  ownAccounts: [],
   kleinunternehmer: false,
   today: "2026-12-16",
 });
@@ -146,12 +147,27 @@ describe("Vertragszeitraum im Seitenkopf und in der Liste (#3274)", () => {
   it("Liste zeigt den Vertragszeitraum der Vorlage", () => {
     state.data = {
       items: [{ vorlage: vorlage({ status: "aktiv" }), belege: 2, zuPruefen: 0 }],
+      ownAccounts: [],
       categories: [{ value: "miete", label: "Miete" }],
       today: "2026-12-16",
     };
     const html = renderListe();
     expect(html).toContain("Testvorlage Miete");
     expect(html).toContain("gilt ab 01.03.2026 bis 31.12.2026");
+  });
+});
+
+describe("Eigenes Konto in der Liste (#3673)", () => {
+  it("steht unter der Kategorie", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const amounts = [{ taxRate: 1900, net: 20_00, tax: 3_80, category: "telefon", ownAccountId: id }] as Vorlage["amounts"];
+    state.data = {
+      items: [{ vorlage: vorlage({ status: "aktiv", amounts }), belege: 0, zuPruefen: 0 }],
+      ownAccounts: [{ id, account: "4926", name: "Mobilfunk" }],
+      categories: [{ value: "telefon", label: "Telefon (4920)" }],
+      today: "2026-12-16",
+    };
+    expect(renderListe()).toContain('Telefon (4920)<div class="muted">4926 Mobilfunk</div>');
   });
 });
 

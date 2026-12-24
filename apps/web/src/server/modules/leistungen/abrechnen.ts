@@ -6,6 +6,7 @@ import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { assertCustomer, type DraftInput, insertDraft, newDraftDefaults } from "../rechnungen/index.ts";
 import { UserError } from "../../errors.ts";
+import { kontaktMarkenprofil } from "../stammdaten/index.ts";
 import { onActiveInvoice, ServiceEntryError } from "./service-entries.ts";
 
 /*
@@ -141,7 +142,7 @@ export async function billServiceEntries(actor: string, input: BillingInput, tod
         `Bei ${preview.withoutRate} ${preview.withoutRate === 1 ? "Eintrag fehlt" : "Einträgen fehlt"} der Stundensatz. Trage ihn am Eintrag oder im Kontakt ein, dann lässt sich abrechnen.`,
       );
     }
-    const defaults = await newDraftDefaults(today);
+    const defaults = await newDraftDefaults(today, await kontaktMarkenprofil(tx, data.contactId));
     const { contact, contactPersonId } = await customerDefaults(tx, data.contactId);
     const language = contact?.language ?? defaults.language;
     const steuer = kontaktSteuerFelder(contact, defaults.taxTreatment === "kleinunternehmer");

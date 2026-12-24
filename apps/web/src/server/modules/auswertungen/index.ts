@@ -73,5 +73,6 @@ export { UST_ZAHLUNGEN_BETRIEBE } from "./betriebe-ust-einfrieren.ts";
 export { betriebeUstZahlungen, ustZahlungenZumEinfrieren, type BetriebeUstZahlungen } from "./betriebe-ust-zahlungen.ts";
 export { sphaerenBericht } from "./sphaeren-bericht.ts";
 export { kundenBericht, zahlungsdauern, type KundenBericht, type KundenZeile } from "./kunden.ts";
+export { belegZahlungsHistorie, type BelegZahlungsEreignis } from "./euer-belegzahlungen.ts";
 export { euerAusJournal, type EuerJournal } from "./euer-journal.ts";
 export { offenerPosten, zeilenfolge, zwischenkontoAlsVorsteuer } from "./euer-journal-buchungen.ts";

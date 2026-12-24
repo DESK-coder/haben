@@ -301,10 +301,9 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer: Zahlungsdatu
     expect(await aufstellung.arbeitszimmerAufstellungVorhanden(2026)).toBe(true);
   }, 30_000);
 
-  it("8. Abgleich-Hinweis: Ratenzahlung über die Jahresgrenze, die Anlage EÜR trägt einen Cent anders fort (#3538)", async () => {
+  it("8. Ratenzahlung über die Jahresgrenze: Das Blatt führt den Rest fort wie die Anlage EÜR, ohne Hinweis (#3538)", async () => {
     // 20.000,00 € netto zu 0 %: Arbeitszimmer 3.333,33, Entnahme 16.666,67; zwei Raten zu je 10.000,00 € (halbe Belegsumme).
-    // Die Hälfte von 3.333,33 € sind 1.666,665 €: Dieses Blatt teilt die Rate des Jahres kumulativ ab Null und rundet 1.666,67 €,
-    // die Anlage EÜR rechnet über alle Raten des Belegs fort und führt im zweiten Jahr den Rest 1.666,66 €.
+    // Die Hälfte von 3.333,33 € sind 1.666,665 €: im ersten Jahr 1.666,67 €, im zweiten der Rest von 1.666,66 €.
     const id = await azBeleg("2025-11-10", [
       { category: "arbeitszimmer", ownAccountId: null, taxRate: 0, net: 333_333, description: "Miete November", parentId: null },
       { category: "privatentnahme", ownAccountId: null, taxRate: 0, net: 1_666_667, description: "", parentId: 1 },
@@ -325,29 +324,22 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer: Zahlungsdatu
     const euer26 = await annual.euerYear(2026);
     const b = (await aufstellung.arbeitszimmerAufstellungJahr(2026))!;
     expect(euer26.figures.arbeitszimmer).toBe(166_666);
-    expect(zeilen(b).map((z) => [z.datum, z.betrieblich])).toEqual([["2026-01-15", 166_667]]);
+    expect(zeilen(b).map((z) => [z.datum, z.betrieblich])).toEqual([["2026-01-15", 166_666]]);
     const firma = { name: "Testfirma", strasse: "Musterstraße 1", plz: "93047", ort: "Regensburg" };
-    // #3624: Die E6003101-Zeile trägt die EÜR-Figur (ohne Jahrespauschale), nicht die um einen Cent höhere Blattsumme
+    // #3624: Die E6003101-Zeile trägt die EÜR-Figur (ohne Jahrespauschale)
     expect(arbeitszimmerAufstellungPdfData(a, firma, "2025-12-31").e6003101Zeile).toBe(
       "In Anlage EÜR, Kennzahl E6003101, berücksichtigte tatsächliche Aufwendungen: 1.666,67 €",
     );
     expect(arbeitszimmerAufstellungPdfData(b, firma, "2026-12-31").e6003101Zeile).toBe(
       "In Anlage EÜR, Kennzahl E6003101, berücksichtigte tatsächliche Aufwendungen: 1.666,66 €",
     );
-    const hinweis = b.hinweise.filter((h) => h.startsWith("Abgleich mit der Anlage EÜR"));
-    expect(hinweis).toEqual([
-      "Abgleich mit der Anlage EÜR: Die Zeilen dieses Blattes ergeben 1.666,67\u00a0€, die Zeile E6003101 ohne Jahrespauschale 1.666,66\u00a0€. " +
-        "Die Differenz beträgt 0,01\u00a0€: Bei einer Ratenzahlung über die Jahresgrenze kann sie ein Rundungsbetrag sein — das Blatt teilt die Raten dieses Jahres, die Anlage EÜR rechnet über alle Raten des Belegs fort. Sonst ist die Ursache zu prüfen. " +
-        "Beide Werte stammen aus demselben EÜR-Lauf.",
-    ]);
+    expect(b.hinweise.filter((h) => h.startsWith("Abgleich mit der Anlage EÜR"))).toEqual([]);
   }, 30_000);
 
-  it("9. Raten über die Jahresgrenze: jedes Jahresblatt rundet ab Null, die drei Blätter weichen zusammen um einen Cent vom Beleg ab (#3538)", async () => {
-    // Beleg 119,00 € (100,00 netto + 19,00 USt), drei Raten 39,67 / 39,67 / 39,66 in drei Kalenderjahren. Das Blatt teilt je
-    // Jahr ab `bisher = 0` (anteilig): 100,00 × 39,67 / 119,00 sind 33,3361 €, je Jahr gerundet 33,34 €, 33,34 €, 33,33 €.
-    // Zusammen sind das 100,01 € betrieblich und 18,99 € USt gegen 100,00 € und 19,00 € des Belegs. Gemessen (siehe
-    // `euer`): Die Anlage EÜR trägt in diesem Fall je Jahr dieselben Beträge, der Abgleich-Hinweis schweigt also in allen
-    // drei Jahren — die Abweichung steht zwischen den Blättern zusammen und dem Beleg, nicht zwischen Blatt und EÜR.
+  it("9. Raten über die Jahresgrenze: die drei Blätter ergeben zusammen den Beleg, jedes für sich die Anlage EÜR (#3538)", async () => {
+    // Beleg 119,00 € (100,00 netto + 19,00 USt), drei Raten 39,67 / 39,67 / 39,66 in drei Kalenderjahren. 100,00 × 39,67 / 119,00
+    // sind 33,3361 €. Nach der zweiten Rate sind 66,67 € Aufwand und 12,67 € USt bezahlt, das zweite Jahr trägt davon den Rest.
+    // Einzeln gerundet wären es zusammen 100,01 € und 18,99 €.
     const id = await azBeleg("2025-11-10", [
       { category: "arbeitszimmer", ownAccountId: null, taxRate: 1900, net: 10_000, description: "Miete November", parentId: null },
     ]);
@@ -374,21 +366,18 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer: Zahlungsdatu
     expect(blaetter.map((b) => b.anzahlZeilen)).toEqual([1, 1, 1]);
     expect(blaetter.map((b) => [b.jahr, b.zeile.netto, b.zeile.steuer, b.zeile.brutto, b.zeile.betrieblich, b.euer])).toEqual([
       [2025, 3_334, 633, 3_967, 3_334, 3_334],
-      [2026, 3_334, 633, 3_967, 3_334, 3_334],
+      [2026, 3_333, 634, 3_967, 3_333, 3_333],
       [2027, 3_333, 633, 3_966, 3_333, 3_333],
     ]);
-    // Die drei Blätter zusammen gegen den Beleg: 100,01 € betrieblich und 18,99 € USt statt 100,00 € und 19,00 €
-    expect(blaetter.reduce((summe, b) => summe + b.zeile.betrieblich, 0)).toBe(10_001);
-    expect(blaetter.reduce((summe, b) => summe + b.zeile.steuer, 0)).toBe(1_899);
-    expect(blaetter.reduce((summe, b) => summe + b.euer, 0)).toBe(10_001);
+    expect(blaetter.reduce((summe, b) => summe + b.zeile.betrieblich, 0)).toBe(10_000);
+    expect(blaetter.reduce((summe, b) => summe + b.zeile.steuer, 0)).toBe(1_900);
     // Blatt und Anlage EÜR stimmen in jedem der drei Jahre überein, deshalb steht kein Abgleich-Hinweis auf dem Blatt
     expect(blaetter.map((b) => b.hinweise.length)).toEqual([0, 0, 0]);
   }, 60_000);
 
-  it("10. Abgleich 2023: verbleibende Tagespauschale und Rundungsrest einer Ratenzahlung über die Jahresgrenze (#3624)", async () => {
-    // Beleg vom November 2022, je 10.000,00 € im Dezember 2022 und Januar 2023 bezahlt: Das Blatt 2023 teilt die Rate
-    // ab Null und rundet 1.666,67 €, die Anlage EÜR rechnet über alle Raten fort und führt 1.666,66 €. Dazu zehn
-    // Homeoffice-Tage im März 2023 (60,00 €), die 2023 noch in derselben Zeile E6003101 stehen.
+  it("10. Abgleich 2023: verbleibende Tagespauschale neben einer Ratenzahlung über die Jahresgrenze (#3624)", async () => {
+    // Beleg vom November 2022, je 10.000,00 € im Dezember 2022 und Januar 2023 bezahlt. Dazu zehn Homeoffice-Tage im
+    // März 2023 (60,00 €), die 2023 noch in derselben Zeile E6003101 stehen.
     const id = await azBeleg("2022-11-10", [
       { category: "arbeitszimmer", ownAccountId: null, taxRate: 0, net: 333_333, description: "Miete November", parentId: null },
       { category: "privatentnahme", ownAccountId: null, taxRate: 0, net: 1_666_667, description: "", parentId: 1 },
@@ -404,13 +393,11 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer: Zahlungsdatu
     const euer = await annual.euerYear(2023);
     expect(euer.figures.arbeitszimmer).toBe(166_666);
     const a = (await aufstellung.arbeitszimmerAufstellungJahr(2023))!;
-    expect(zeilen(a).map((z) => [z.datum, z.betrieblich])).toEqual([["2023-01-15", 166_667]]);
+    expect(zeilen(a).map((z) => [z.datum, z.betrieblich])).toEqual([["2023-01-15", 166_666]]);
     expect(a.e6003101).toBe(172_666);
     expect(a.hinweise.filter((h) => h.startsWith("Abgleich mit der Anlage EÜR"))).toEqual([
-      "Abgleich mit der Anlage EÜR: Die Zeilen dieses Blattes ergeben 1.666,67\u00a0€, die Zeile E6003101 ohne Jahrespauschale 1.726,66\u00a0€. " +
-        "Darin steckt die verbleibende Tagespauschale von 60,00\u00a0€: Für 2023 führt die Anlage EÜR sie in derselben Zeile E6003101, weil es dafür noch kein eigenes Feld gab. " +
-        "Der Rest beträgt 0,01\u00a0€: Bei einer Ratenzahlung über die Jahresgrenze kann er ein Rundungsbetrag sein — das Blatt teilt die Raten dieses Jahres, die Anlage EÜR rechnet über alle Raten des Belegs fort. Sonst ist die Ursache zu prüfen. " +
-        "Beide Werte stammen aus demselben EÜR-Lauf.",
+      "Abgleich mit der Anlage EÜR: Die Zeilen dieses Blattes ergeben 1.666,66\u00a0€, die Zeile E6003101 ohne Jahrespauschale 1.726,66\u00a0€. " +
+        "Darin steckt die verbleibende Tagespauschale von 60,00\u00a0€: Für 2023 führt die Anlage EÜR sie in derselben Zeile E6003101, weil es dafür noch kein eigenes Feld gab.",
     ]);
   }, 30_000);
 
@@ -510,7 +497,7 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer: Zahlungsdatu
     expect(zeilen(a).map((z) => [z.datum, z.betrieblich])).toEqual([["2026-06-15", 10_000]]);
     expect(a.hinweise.filter((h) => h.startsWith("Abgleich mit der Anlage EÜR"))).toEqual([
       "Abgleich mit der Anlage EÜR: Die Zeilen dieses Blattes ergeben 100,00\u00a0€, die Zeile E6003101 ohne Jahrespauschale 0,00\u00a0€. " +
-        "Die Differenz beträgt 100,00\u00a0€: Bei einer Ratenzahlung über die Jahresgrenze kann sie ein Rundungsbetrag sein — das Blatt teilt die Raten dieses Jahres, die Anlage EÜR rechnet über alle Raten des Belegs fort. Sonst ist die Ursache zu prüfen. " +
+        "Die Differenz beträgt 100,00\u00a0€, die Ursache ist zu prüfen. " +
         "Beide Werte stammen aus demselben EÜR-Lauf.",
     ]);
   }, 30_000);

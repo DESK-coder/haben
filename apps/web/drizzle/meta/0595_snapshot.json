@@ -1,5 +1,5 @@
 {
-  "id": "37b51786-2d77-427c-808b-3115aad3ea5d",
+  "id": "4d355308-c50b-4806-a5cd-21cddde3b624",
   "prevId": "32d9e09a-f298-4909-832a-9d0bf514ef65",
   "version": "7",
   "dialect": "postgresql",
@@ -6008,13 +6008,6 @@
           "notNull": true,
           "default": false
         },
-        "invoice_counter_monthly": {
-          "name": "invoice_counter_monthly",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "quote_counter_running": {
           "name": "quote_counter_running",
           "type": "boolean",
@@ -6031,27 +6024,6 @@
         },
         "delivery_note_counter_running": {
           "name": "delivery_note_counter_running",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "quote_counter_monthly": {
-          "name": "quote_counter_monthly",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "order_confirmation_counter_monthly": {
-          "name": "order_confirmation_counter_monthly",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "delivery_note_counter_monthly": {
-          "name": "delivery_note_counter_monthly",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -8631,7 +8603,7 @@
         },
         "delivery_notes_number_circle": {
           "name": "delivery_notes_number_circle",
-          "value": "(\"delivery_notes\".\"number_year\" = 0 or \"delivery_notes\".\"number_year\" = extract(year from \"delivery_notes\".\"issue_date\") or \"delivery_notes\".\"number_year\" = extract(year from \"delivery_notes\".\"issue_date\") * 12 + extract(month from \"delivery_notes\".\"issue_date\")) and \"delivery_notes\".\"number_counter\" > 0"
+          "value": "(\"delivery_notes\".\"number_year\" = 0 or \"delivery_notes\".\"number_year\" = extract(year from \"delivery_notes\".\"issue_date\")) and \"delivery_notes\".\"number_counter\" > 0"
         }
       },
       "isRLSEnabled": false
@@ -20798,7 +20770,7 @@
         },
         "order_confirmations_number_circle": {
           "name": "order_confirmations_number_circle",
-          "value": "(\"order_confirmations\".\"number_year\" = 0 or \"order_confirmations\".\"number_year\" = extract(year from \"order_confirmations\".\"issue_date\") or \"order_confirmations\".\"number_year\" = extract(year from \"order_confirmations\".\"issue_date\") * 12 + extract(month from \"order_confirmations\".\"issue_date\")) and \"order_confirmations\".\"number_counter\" > 0"
+          "value": "(\"order_confirmations\".\"number_year\" = 0 or \"order_confirmations\".\"number_year\" = extract(year from \"order_confirmations\".\"issue_date\")) and \"order_confirmations\".\"number_counter\" > 0"
         }
       },
       "isRLSEnabled": false
@@ -23829,6 +23801,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "contact_person_id": {
+          "name": "contact_person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "format": {
           "name": "format",
           "type": "invoice_format",
@@ -24026,6 +24004,19 @@
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "recurring_invoices_contact_person_id_contact_persons_id_fk": {
+          "name": "recurring_invoices_contact_person_id_contact_persons_id_fk",
+          "tableFrom": "recurring_invoices",
+          "tableTo": "contact_persons",
+          "columnsFrom": [
+            "contact_person_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },

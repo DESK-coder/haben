@@ -46,6 +46,7 @@ describe("DauerbelegForm: Sichtcheck verdrahtet (#3386)", () => {
   const stammdaten = {
     suppliers: [],
     categories: [{ value: "miete", label: "Miete" }],
+    ownAccounts: [],
     kostenstellen: [],
     kleinunternehmer: false,
     rechtsform: "gmbh" as const,

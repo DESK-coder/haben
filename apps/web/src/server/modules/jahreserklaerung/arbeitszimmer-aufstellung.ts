@@ -25,7 +25,8 @@ import type { EuerYear } from "./typen.ts";
  * EÜR-Lauf (`euerAusJournal` mit dem Callback `beitraege`), der auch die Anlage EÜR rechnet. Ein Beleg auf Ziel erzeugt je
  * Zahlung, Bareinnahme oder Verrechnung eine Zeile am Tag des Ereignisses; ein Beleg ohne Zahlung steht ohne Datum im Block
  * „Ohne Zahlung“. Direkt gebuchte Zeilen (privat bezahlt, Kasse, manuell, Import) stehen an ihrem Buchungstag. Die Beträge
- * der Anzeige teilen sich bei Teilzahlungen kumulativ im Verhältnis der gebuchten Anteile (Blocker 2.3), die Vorsteuer kommt
+ * der Anzeige teilen sich bei Teilzahlungen kumulativ im Verhältnis der gebuchten Anteile (Blocker 2.3), der betriebliche
+ * Anteil einer Zahlung ist auf den Cent der ihre in der Anlage EÜR, die Vorsteuer kommt
  * aus den gebuchten Vorsteuerzeilen derselben Buchungen (Blocker 3). Die Fläche steht an der Entnahme (`allocation`), je Beleg
  * eine; die Bezeichnung je Zeile kommt aus der Positionsbeschreibung der Gruppe, sonst Dauerbeleg, sonst Lieferant, sonst
  * fester Ersatztext (#3519). Nachgerechnet wird nichts: Die Zeilen sind die gebuchten Beträge, die Pauschale ist die
@@ -101,12 +102,10 @@ function e6003101Figur(euer: EuerYear): Cents {
 }
 
 /**
- * Hinweis, wenn die Zeilen des Blattes und die Anlage EÜR auseinanderliegen. Der Satz nennt die Differenz neutral: Sie kann
- * ein Rundungsbetrag aus einer Ratenzahlung über die Jahresgrenze sein — das Blatt teilt die Raten dieses Jahres kumulativ
- * (`bisher`), die EÜR rechnet über alle Raten des Belegs fort —, die Ursache ist sonst zu prüfen. Für 2023 faltet die
- * Anlage EÜR die verbleibende Tagespauschale in E6003101; der Hinweis nennt sie (die Differenz zur rohen Figur), statt sie
- * als Rundung auszugeben. Weicht nur die Jahrespauschale ab, nennt der Hinweis sie — der Differenzsatz gilt allein der
- * Kostensumme, sonst stünden dort zwei gleiche Zahlen.
+ * Hinweis, wenn die Zeilen des Blattes und die Anlage EÜR auseinanderliegen. Rundung ist nie der Grund: Jede Zahlung trägt
+ * auf dem Blatt den Betrag aus der Anlage EÜR. Für 2023 faltet die Anlage EÜR die verbleibende Tagespauschale in E6003101;
+ * der Hinweis nennt sie (die Differenz zur rohen Figur). Weicht nur die Jahrespauschale ab, nennt der Hinweis sie — der
+ * Differenzsatz gilt allein der Kostensumme, sonst stünden dort zwei gleiche Zahlen.
  */
 function abgleichHinweis(euer: EuerYear, kosten: readonly AufstellungZeile[], pauschale: AufstellungPauschale | null): string | null {
   const kostenSumme = kosten.reduce((summe, z) => summe + z.betrieblich, 0);
@@ -130,7 +129,7 @@ function abgleichHinweis(euer: EuerYear, kosten: readonly AufstellungZeile[], pa
     if (kostenSumme !== erwartet - tagesRest) {
       const rest = kostenSumme - (erwartet - tagesRest);
       teile.push(
-        `${tagesRest > 0 ? "Der Rest" : "Die Differenz"} beträgt ${text(Math.abs(rest))}: Bei einer Ratenzahlung über die Jahresgrenze kann ${tagesRest > 0 ? "er" : "sie"} ein Rundungsbetrag sein — das Blatt teilt die Raten dieses Jahres, die Anlage EÜR rechnet über alle Raten des Belegs fort. Sonst ist die Ursache zu prüfen.`,
+        `${tagesRest > 0 ? "Der Rest" : "Die Differenz"} beträgt ${text(Math.abs(rest))}, die Ursache ist zu prüfen.`,
         "Beide Werte stammen aus demselben EÜR-Lauf.",
       );
     }

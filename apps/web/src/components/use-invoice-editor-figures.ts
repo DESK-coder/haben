@@ -2,6 +2,7 @@ import { fixedRate, type OutgoingTaxDetails, type TaxTreatment, zahlungsVorgabe 
 import { useMemo } from "react";
 import { flushSync } from "react-dom";
 import { POSITIONS_FELDER, positionsSchluessel } from "../lib/editor-lines.ts";
+import { texteImProfil } from "../lib/standard-texte.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { steuerBeiKundenwechsel, vorgewaehlterAnsprechpartner } from "../lib/invoice.ts";
 import type { ContactChoice } from "./ContactCombobox.tsx";
@@ -91,10 +92,23 @@ function zahlungszielChoices(state: InvoiceEditorState, { term, termValid }: { t
   return { choosePaymentTerm, zahlungNachKunde };
 }
 
+/** Markenprofil (#245), selbst gewählt oder mit dem Kunden; Einleitung und Hinweis wechseln mit, solange sie der Standard des bisherigen sind */
+function markenprofilWahl(state: InvoiceEditorState) {
+  const { intro, kind, letterheadProfileId, markenprofile, note, setIntro, setLetterheadProfileId, setNote, textBlocks, touch } = state;
+  return function chooseMarkenprofil(value: string) {
+    touch(setLetterheadProfileId)(value);
+    if (value === letterheadProfileId || (kind !== "rechnung" && kind !== "angebot")) return;
+    const texte = texteImProfil({ intro, note }, { markenprofile, textBlocks }, kind, letterheadProfileId, value);
+    setIntro(texte.intro);
+    setNote(texte.note);
+  };
+}
+
 /** Auswahl, die weitere Felder mitsetzt: Steuer, Kunde, Art, Angebot und abgezogene Abschläge */
 function editorChoices(state: InvoiceEditorState, schluss: boolean, lastschrift: boolean, zahlungsziel: { term: number; termValid: boolean }) {
   const { abschlaege, bankverbindungen, contactId, contactPersons, contacts, deducts, delivery, kind, mandates, quoteId, quotes, touch } = state;
-  const { markenprofile, setLetterheadProfileId } = state;
+  const { markenprofile } = state;
+  const chooseMarkenprofil = markenprofilWahl(state);
   const { kleinunternehmer, lines, steuerFest, taxTreatment } = state;
   const {
     setBankverbindungId,
@@ -160,7 +174,7 @@ function editorChoices(state: InvoiceEditorState, schluss: boolean, lastschrift:
       setBankverbindungId(bankverbindungen.some((b) => b.id === vorgabe) ? vorgabe! : "");
       // Ebenso sein Markenprofil (#245), wie kontaktMarkenprofil im Server
       const profil = contacts.find((c) => c.id === value)?.letterheadProfileId;
-      setLetterheadProfileId(markenprofile.some((p) => p.id === profil) ? profil! : "");
+      chooseMarkenprofil(markenprofile.some((p) => p.id === profil) ? profil! : "");
     }
     // Lieferanschrift (#913)
     if (value !== contactId) setDelivery(deliveryNachKundenwechsel(delivery, contacts.find((c) => c.id === value)?.lieferanschriften));
@@ -192,5 +206,15 @@ function editorChoices(state: InvoiceEditorState, schluss: boolean, lastschrift:
     touch(setDeducts)(on ? [...deducts, abschlagId] : deducts.filter((d) => d !== abschlagId));
   }
 
-  return { chooseContact, chooseExemptionReason, choosePaymentTerm, chooseQuote, chooseTaxDetails, chooseTreatment, chooseVariant, toggleDeduct };
+  return {
+    chooseContact,
+    chooseExemptionReason,
+    chooseMarkenprofil,
+    choosePaymentTerm,
+    chooseQuote,
+    chooseTaxDetails,
+    chooseTreatment,
+    chooseVariant,
+    toggleDeduct,
+  };
 }

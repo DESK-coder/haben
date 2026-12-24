@@ -167,8 +167,7 @@ export interface ArbeitszimmerAufstellung {
   /**
    * Betrag der Zeile E6003101 der Anlage EÜR (#3624): `euerArbeitszimmer` ohne die darin enthaltene Jahrespauschale;
    * ohne EÜR-Figur die Summe von `betrieblich`. Ab 2024 die tatsächlichen Aufwendungen, für 2023 dazu die verbleibende
-   * Tagespauschale (dort kein eigenes Feld); bei einer Ratenzahlung über die Jahresgrenze den Cent, den die Anlage EÜR
-   * rechnet.
+   * Tagespauschale (dort kein eigenes Feld).
    */
   e6003101: Cents;
   pauschale: (AufstellungPauschale & { satz: string }) | null;

@@ -27,7 +27,7 @@ import { loadOwnAccountNumbers } from "../eigene-konten/index.ts";
 import { documentsMitEntnahme } from "../umsatzsteuer/index.ts";
 import { invoiceTotalsById } from "../rechnungen/index.ts";
 import { bloecke, offenerPosten, type Zeile } from "./euer-journal-buchungen.ts";
-import { belegZahlungsWirkungen } from "./euer-belegzahlungen.ts";
+import { type belegZahlungsHistorie, belegZahlungsWirkungen } from "./euer-belegzahlungen.ts";
 
 /*
  * Was die EÜR aus dem Journal (euer-journal.ts) aus dem Nebenbuch braucht, weil die Buchung allein es nicht hergibt: die
@@ -53,7 +53,11 @@ export interface BelegNebenbuch {
 }
 
 /** Aufteilung je Beleg aus dem Nebenbuch, für alle `ids` gesammelt geladen; Belege, die keine brauchen, fehlen in der Map */
-export async function belegNebenbuecher(q: Db | Tx, ids: string[]): Promise<Map<string, BelegNebenbuch>> {
+export async function belegNebenbuecher(
+  q: Db | Tx,
+  ids: string[],
+  historie: Awaited<ReturnType<typeof belegZahlungsHistorie>>,
+): Promise<Map<string, BelegNebenbuch>> {
   const d = schema.documents;
   const result = new Map<string, BelegNebenbuch>();
   for (const block of bloecke([...new Set(ids)])) {
@@ -99,7 +103,7 @@ export async function belegNebenbuecher(q: Db | Tx, ids: string[]): Promise<Map<
     // Mit Kontonummer der eigenen Sachkonten: Die EÜR rundet Bewirtung je Journalzeile wie die Buchung (#1975)
     const eigene = await loadOwnAccountNumbers(q);
     const positionenJe = new Map(noetigIds.map((id) => [id, positionenJeAlle.get(id) ?? []]));
-    const effects = await belegZahlungsWirkungen(q, noetigIds);
+    const effects = await belegZahlungsWirkungen(q, noetigIds, historie);
     for (const doc of noetig) {
       // § 13b und Erwerb: gezahlt ist nur netto (wie reports.ts); die Zeilen der Aufteilung behalten ihre Steuer, die
       // EÜR rechnet sie mit selbstGeschuldet heraus und braucht sie für die Umsatzsteuer auf die Entnahme (#1975)

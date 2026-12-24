@@ -75,5 +75,10 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // (contactPersonInputSchema in stammdaten/contact-persons.ts).
 // 41: Anrede am Kontakt (anrede, #3847). Eine ältere Datei hat keine; ihre Kontakte bekommen eine leere (contactSchema in
 // stammdaten/contact-input.ts, das Feld ist optional).
-// 42: Monatlicher Zähler für Rechnungen, Angebote, Auftragsbestätigungen und Lieferscheine (#3632). Ältere Dateien starten ihn ausgeschaltet.
-export const SETTINGS_EXPORT_VERSION = 42;
+// 42: Absender, E-Mail-Vorlagen und Belegtexte am Markenprofil und das Markenprofil am Standard-Textbaustein (#245). Eine ältere
+// Datei hat sie nicht: Neue Profile nehmen dann Absender und Texte der Firma, vorhandene behalten ihre (profilSchema in
+// stammdaten/uebernahme-gestaltung.ts, die Felder sind optional); ihre Standards gelten für alle Marken.
+// 43: Angabe zur Kasse für die Verfahrensdokumentation (#3378). Eine ältere Datei hat keine; die Instanz behält ihre, eine
+// neue also keine (procedureDetailsSchema in verfahrensdoku/angaben.ts, das Feld ist optional).
+// 44: Monatliche Zähler für Rechnungen, Angebote, Auftragsbestätigungen und Lieferscheine (#3632). Ältere Dateien starten sie ausgeschaltet.
+export const SETTINGS_EXPORT_VERSION = 44;

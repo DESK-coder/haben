@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getDauerbelegForm, pruefeVorlagegrundlagen, saveDauerbeleg } from "./dauerbelege.ts";
+import { getDauerbelegForm, getDauerbelegList, pruefeVorlagegrundlagen, saveDauerbeleg } from "./dauerbelege.ts";
 
 /*
  * saveDauerbeleg ohne hochgeladene Datei (#3298): Mit `beleg` kommt die Datei aus dem Speicher (derselbe SHA-256 wie der
@@ -40,6 +40,9 @@ vi.mock("../modules/stammdaten/index.ts", () => ({
 }));
 // formContext holt seit #2825 auch die Kostenstellen; der Baustein zieht die Konfiguration (AUTH_SECRET) beim Laden
 vi.mock("../modules/kostenstellen/index.ts", () => ({ kostenstellenZurWahl: vi.fn(async () => []) }));
+vi.mock("../modules/eigene-konten/index.ts", () => ({
+  ownAccountsOverview: vi.fn(async () => ({ accounts: [{ id: "mobil", account: "4926", name: "Mobilfunk" }] })),
+}));
 vi.mock("../modules/belege/index.ts", async () => {
   const { z } = await import("zod");
   return {
@@ -63,6 +66,7 @@ vi.mock("../modules/belege/index.ts", async () => {
     DAUERBELEG_AKTIONEN: ["pausieren", "fortsetzen", "beenden"],
     bookAndAllocateSchema: z.object({}).loose(),
     MAX_DOCUMENT_SIZE: 20 * 1024 * 1024,
+    listDauerbelege: vi.fn(async () => []),
     createDauerbeleg: M.createDauerbeleg,
     createDauerbelegAusBeleg: M.createDauerbelegAusBeleg,
     updateDauerbeleg: M.updateDauerbeleg,
@@ -159,6 +163,13 @@ describe("saveDauerbeleg aus einem Beleg (#3298)", () => {
     expect(M.vorlageAusBeleg).not.toHaveBeenCalled();
     expect(ergebnis.vorlage).toBeNull();
   });
+});
+
+it("Liste und Formular bekommen die eigenen Konten der Firma (#3673)", async () => {
+  const liste = getDauerbelegList as unknown as (args: unknown) => Promise<unknown>;
+  const ownAccounts = [{ id: "mobil", account: "4926", name: "Mobilfunk" }];
+  expect(await liste(aufruf(undefined))).toMatchObject({ ownAccounts });
+  expect(await formAngaben(aufruf(undefined))).toMatchObject({ ownAccounts });
 });
 
 describe("pruefeVorlagegrundlagen: Sichtcheck vor dem Sperren (#3386)", () => {

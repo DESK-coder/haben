@@ -9,6 +9,7 @@ import { useAction } from "../../../lib/use-action.ts";
 import { getDauerbelegList, runDauerbelegeNow } from "../../../server/functions/dauerbelege.ts";
 import { RecurringDocumentStatus } from "../../../components/RecurringStatus.tsx";
 import { kategorienDerVorlage, zeitraumText } from "../../../lib/dauerbeleg.ts";
+import { kontenDerVorlage } from "../../../lib/dauerbeleg-werte.ts";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { faelligeUebersicht } from "./-faellige.ts";
 import { FaelligeJetztAnlegen } from "./-faellige-knopf.tsx";
@@ -21,7 +22,7 @@ export const Route = createFileRoute("/_app/dauerbelege/")({
 });
 
 function DauerbelegePage() {
-  const { items, categories, today } = Route.useLoaderData();
+  const { items, categories, ownAccounts, today } = Route.useLoaderData();
   const router = useRouter();
   const runNow = useServerFn(runDauerbelegeNow);
   const { busy, notice, setNotice, run } = useAction();
@@ -81,6 +82,7 @@ function DauerbelegePage() {
             </div>
             {items.map(({ vorlage, belege, zuPruefen }) => {
               const zeitraum = zeitraumText(vorlage.startDate, vorlage.endDate);
+              const konten = kontenDerVorlage(vorlage.amounts, ownAccounts);
               return (
                 <Link key={vorlage.id} to="/dauerbelege/$id" params={{ id: vorlage.id }} className="table-row recurring-cols">
                   <div>
@@ -91,7 +93,10 @@ function DauerbelegePage() {
                     </div>
                     {zeitraum && <div className="small muted">{zeitraum}</div>}
                   </div>
-                  <div className="small">{kategorienDerVorlage(vorlage.amounts, categoryLabel)}</div>
+                  <div className="small">
+                    {kategorienDerVorlage(vorlage.amounts, categoryLabel)}
+                    {konten && <div className="muted">{konten}</div>}
+                  </div>
                   <div className="small">{recurrenceLabel(vorlage.recurrence)}</div>
                   <div className="small">{vorlage.status === "aktiv" ? formatDate(vorlage.nextDate) : "–"}</div>
                   <div className="num">{formatEuro(dauerbelegSummen(vorlage.amounts).gross)}</div>

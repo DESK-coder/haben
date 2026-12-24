@@ -100,7 +100,11 @@ test.afterAll(async () => {
 test("Beleg speichern, dann „Buchen“: der Dialog bleibt nach dem Neuladen offen", async ({ browser }) => {
   const id = await receipt(browser, "Review Flake GmbH", "R-1", currentDay(), false);
   await gehe(page, `/belege/${id}`);
-  const ladeBeleg = (url: URL) => url.pathname.startsWith("/_serverFn/") && decodeURIComponent(url.search).includes(id);
+  // Nur der Beleg selbst: Die Suche nach Bankumsätzen (#3876) nennt außer der ID auch die Eingaben
+  const ladeBeleg = (url: URL) => {
+    const anfrage = decodeURIComponent(url.search);
+    return url.pathname.startsWith("/_serverFn/") && anfrage.includes(id) && !anfrage.includes("supplierName");
+  };
   await page.route(ladeBeleg, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     await new Promise((fertig) => setTimeout(fertig, 1500));

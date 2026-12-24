@@ -832,6 +832,19 @@ test("Voranmeldung außerhalb von Haben abgegeben: Kz 83 laut Protokoll aus der 
   await expect(page.getByRole("region", { name: "Zahlung an das Finanzamt" })).toContainText("Offen 190,17");
 });
 
+test("Verfahrensdokumentation fragt mit Kassenbuch nach der Kassenführung (#3378)", async () => {
+  // Das Kassenbuch hat seit dem Test davor eine Zeile
+  await go("/einstellungen/verfahrensdokumentation");
+  const abschnitt = page.getByRole("article").getByRole("region", { name: /^2\. Anwenderdokumentation/ });
+  await expect(abschnitt).toContainText("Fehlt: Kassenführung");
+  const form = page.getByRole("form", { name: "Angaben zum Betrieb" });
+  await form.getByLabel("Kasse").fill("Erika Mustermann, gezählt wird freitags.");
+  await form.getByRole("button", { name: "Angaben speichern" }).click();
+  await expect(page.getByText("Angaben gespeichert.")).toBeVisible();
+  await expect(abschnitt).toContainText("Kasse: Erika Mustermann, gezählt wird freitags.");
+  await expect(abschnitt).not.toContainText("Fehlt: Kassenführung");
+});
+
 test("Voranmeldung schon außerhalb von Haben bezahlt, auch die Berichtigung (#2649, #2866)", async () => {
   // Wechsel ohne Journal. Die September-Voranmeldung und ihre Berichtigung sind bereits bezahlt.
   const year = YEAR - 2;

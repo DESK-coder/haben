@@ -1,5 +1,6 @@
 import { gueltigesZahlungsziel } from "../lib/invoice.ts";
 import { DauerbelegKostenstellen } from "./DauerbelegKostenstellen.tsx";
+import type { OwnAccountChoice } from "./EigenesKontoWahl.tsx";
 import type { KostenstellenWahlwert } from "./KostenstelleWahl.tsx";
 import { amountError, dauerbelegSummen, KLEINBETRAG_GRENZE, KLEINBETRAG_HINWEIS, parseEuro, type Rechtsform, recurrenceParts } from "@haben/core";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
@@ -77,7 +78,7 @@ export interface VorlageAngaben {
  */
 export function DauerbelegForm({
   initial,
-  stammdaten: { suppliers, categories, kostenstellen, kleinunternehmer, rechtsform },
+  stammdaten: { suppliers, categories, ownAccounts, kostenstellen, kleinunternehmer, rechtsform },
   vorlage: { isNew, withoutFile = false, vertrag = null, datei = null, laeuft = true, satzOffen = false },
   busy,
   run,
@@ -91,6 +92,7 @@ export function DauerbelegForm({
   stammdaten: {
     suppliers: ContactChoice[];
     categories: { value: string; label: string }[];
+    ownAccounts: readonly OwnAccountChoice[];
     kostenstellen: readonly KostenstellenWahlwert[];
     kleinunternehmer: boolean;
     rechtsform: Rechtsform;
@@ -180,6 +182,7 @@ export function DauerbelegForm({
           <DauerbelegPositionen
             error={error}
             categories={categories}
+            ownAccounts={ownAccounts}
             amounts={amounts}
             platzhalter={platzhalter}
             parsed={parsed}
@@ -294,7 +297,7 @@ export function dauerbelegErrors(
             ? null
             : taxShown || nurBrutto
               ? "Diesen Satz gibt es schon in einer Zeile darüber."
-              : "Ohne Steuerausweis steht jede Kategorie nur einmal. Fasse die Beträge in einer Position zusammen.",
+              : "Ohne Steuerausweis steht jede Kategorie und jedes eigene Konto nur einmal. Fasse die Beträge in einer Position zusammen.",
         ],
       ]),
     ),

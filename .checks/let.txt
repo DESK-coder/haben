@@ -259,7 +259,6 @@
 1 apps/web/src/server/modules/auswertungen/abgleich.ts let month
 1 apps/web/src/server/modules/auswertungen/datev-export.ts let exportEntries
 1 apps/web/src/server/modules/auswertungen/datev-export.ts let verwendet
-1 apps/web/src/server/modules/auswertungen/euer-formel.ts let bezahlt
 1 apps/web/src/server/modules/auswertungen/euer-formel.ts let formel
 1 apps/web/src/server/modules/auswertungen/euer-formel.ts let summe
 1 apps/web/src/server/modules/auswertungen/euer-journal-anteile.ts let abgezogen

@@ -31,7 +31,7 @@ Nicht für die Steuerberatung sind:
 - Einstellungen, ELSTER-Zertifikat und PIN, Bankzugang, SEPA-Überweisungen, API-Tokens und die Verwaltung der Zugänge
 - Angebote, Auftragsbestätigungen, Bank, Kasse, Anlagen, Lohn, Umsatzsteuer, Jahreserklärungen, Finanzamt, Jahresabschluss und das Archiv aus dem Umzug; was davon für die Steuerberatung zählt, steht im Jahresarchiv
 
-Die Namen der Konten aus **Bank** sieht sie trotzdem, hinter der Kontobezeichnung in [Buchungen und Konten](buchhaltung.md#die-seite-buchungen) und in der Schnellsuche.
+Die Namen der Konten aus **Bank** sieht sie trotzdem, hinter der Kontobezeichnung in [Buchungen und Konten](buchhaltung.md#die-seite-buchungen) und in der Schnellsuche. Am ungebuchten Beleg sieht sie außerdem den Hinweis auf [passende Bankumsätze](belege-bezahlen.md#passende-bankumsätze-vor-dem-buchen), ohne Link in die Bank und ohne Umsätze privater Konten.
 
 ## Einladen
 

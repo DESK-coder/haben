@@ -4,11 +4,14 @@ import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { bankverbindungProblem } from "./bankverbindungen.ts";
+import type { Belegtexte } from "./belegtexte.ts";
+import type { MarkenVersand } from "./markenprofil-versand.ts";
 import { MarkenprofilError, profilBedingung, profilZumSchreiben } from "./markenprofil-zeile.ts";
 
 /*
  * Markenprofile (#245): Ein Unternehmen mit mehreren Marken hat je Marke Gestaltung, Logo, Briefpapier, Kontaktangaben
- * und Zahlungskonto. Name, Anschrift, Steuerdaten und Nummernkreise bleiben in den Firmendaten. Die Auswahl an Beleg,
+ * und Zahlungskonto, dazu Absender und Vorlagen der E-Mails (markenprofil-versand.ts), Belegtexte (belegtexte.ts) und
+ * Standard-Textbausteine (text-blocks.ts). Name, Anschrift, Steuerdaten und Nummernkreise bleiben in den Firmendaten. Die Auswahl an Beleg,
  * Kontakt und Serienrechnung erscheint erst ab dem zweiten Profil.
  */
 
@@ -42,8 +45,9 @@ export const markenprofilSchema = z.object({
 export type MarkenprofilInput = z.infer<typeof markenprofilSchema>;
 
 /** Ein Profil für Auswahl und Einstellungen; logo und background sind die Prüfsummen der Dateien */
-export interface Markenprofil extends MarkenprofilInput {
+export interface Markenprofil extends MarkenprofilInput, MarkenVersand {
   id: string;
+  belegtexte: Belegtexte;
   isDefault: boolean;
   logo: string | null;
   background: string | null;
@@ -63,6 +67,11 @@ export async function listMarkenprofile(q: Db | Tx = db): Promise<Markenprofil[]
       phone: profiles.phone,
       website: profiles.website,
       bankverbindungId: profiles.bankverbindungId,
+      mailFromAddress: profiles.mailFromAddress,
+      mailFromName: profiles.mailFromName,
+      mailReplyTo: profiles.mailReplyTo,
+      mailTemplates: profiles.mailTemplates,
+      belegtexte: profiles.belegtexte,
       logo: profiles.logoSha256,
       background: profiles.backgroundSha256,
     })
@@ -186,13 +195,18 @@ export async function markenprofilAlsStandard(actor: string, id: string): Promis
 
 /**
  * Löscht ein Profil, nie das Standardprofil. Entwürfe, Kontakte und Serienrechnungen, die es nannten, nutzen danach das
- * Standardprofil (ON DELETE SET NULL); festgeschriebene Belege behalten ihr PDF und ihre Angaben im Verkäufer.
+ * Standardprofil (ON DELETE SET NULL); festgeschriebene Belege behalten ihr PDF und ihre Angaben im Verkäufer. Seine
+ * Standard-Textbausteine bleiben zum Einfügen, sind aber kein Standard mehr; sonst gälten sie auf einmal für alle Marken.
  */
 export async function markenprofilLoeschen(actor: string, id: string): Promise<void> {
   await withActor(actor, async (tx) => {
     const [row] = await tx.select({ isDefault: profiles.isDefault }).from(profiles).where(eq(profiles.id, id));
     if (!row) return;
     if (row.isDefault) throw new MarkenprofilError("Das Standardprofil lässt sich nicht löschen. Wähle zuerst ein anderes als Standard.");
+    await tx
+      .update(schema.textBlocks)
+      .set({ standardFuer: null, letterheadProfileId: null, updatedAt: new Date() })
+      .where(eq(schema.textBlocks.letterheadProfileId, id));
     await tx.delete(profiles).where(eq(profiles.id, id));
   });
 }

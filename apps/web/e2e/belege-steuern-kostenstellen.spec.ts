@@ -16,7 +16,7 @@ import {
   satzFeld,
 } from "./beleg-positionen.ts";
 import { day } from "./daten.ts";
-import { betragFeld, nachweisWaehlen } from "./dauerbeleg.ts";
+import { betragFeld, nachweisWaehlen, satzWaehlen } from "./dauerbeleg.ts";
 import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
 import { belegLoeschen, durchlaufSeite, ohneAxeVerstoesse, weitereAngabenOeffnen } from "./einrichtung.ts";
 import { kategorieName, waehleKategorie } from "./kategorie.ts";
@@ -765,6 +765,54 @@ test("Dauerbeleg: Kostenstellen je Position bleiben nach dem Speichern erhalten 
     await expect(ausklappen.getByText(/\d+ zugeordnet/)).toHaveCount(0);
   } finally {
     await page.setViewportSize(vorher);
+  }
+});
+
+test("Dauerbeleg: Eigenes Konto je Position wählen, der gleiche Satz neben der Kategorie, archiviert bleibt es (#3673)", async () => {
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  try {
+    const [konto] = await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e-dauerbeleg', true)`;
+      return tx<{ id: string; account: string }[]>`insert into own_accounts (kontenrahmen, account, name, parent_category, created_by)
+        select kontenrahmen, case kontenrahmen when 'SKR04' then '6806' else '4926' end, 'Mobilfunk', 'telefon', 'e2e-dauerbeleg' from company
+        returning id, account`;
+    });
+    const mobilfunk = `Mobilfunk (${konto!.account})`;
+    await go("/dauerbelege/neu");
+    await page.getByLabel("Bezeichnung").fill("Telefonvertrag");
+    await page.getByLabel("Lieferant", { exact: true }).fill("Nordfunk GmbH");
+    await page.getByLabel("Erster Beleg am").fill(day(30));
+    await page
+      .locator("input[type=file]")
+      .setInputFiles([{ name: "telefonvertrag.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% Telefonvertrag\n%%EOF\n") }]);
+    await nachweisWaehlen(page, "Gesondert ausgewiesen");
+    const kategorie = (position: number) => page.getByRole("combobox", { name: `Kategorie Position ${position}`, exact: true });
+    await waehleKategorie(kategorie(1), "telefon");
+    await betragFeld(page, "Netto", 1).fill("30,00");
+    await page.getByRole("button", { name: "Position hinzufügen" }).click();
+    await kategorie(2).click();
+    await kategorie(2).fill("Mobilfunk");
+    await page.getByRole("option").filter({ hasText: mobilfunk }).click();
+    await expect(kategorie(2)).toHaveValue(mobilfunk);
+    await satzWaehlen(page, 2, "19 %");
+    await betragFeld(page, "Netto", 2).fill("20,00");
+    await page.getByRole("button", { name: "Dauerbeleg anlegen" }).click();
+    await page.waitForURL(/\/dauerbelege\/[0-9a-f-]{36}$/);
+
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e-dauerbeleg', true)`;
+      await tx`update own_accounts set archived_at = now() where id = ${konto!.id}`;
+    });
+    await page.reload();
+    await warteAufHydrierung(page);
+    await expect(kategorie(1)).toHaveValue(kategorieName("telefon"));
+    await expect(kategorie(2)).toHaveValue(`${mobilfunk} (archiviert)`);
+    await betragFeld(page, "Netto", 2).fill("25,00");
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await expect(page.getByText("Gespeichert. Die Änderung gilt für künftige Belege.")).toBeVisible();
+    await expect(kategorie(2)).toHaveValue(`${mobilfunk} (archiviert)`);
+  } finally {
+    await sql.end();
   }
 });
 

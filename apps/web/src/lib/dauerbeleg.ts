@@ -1,5 +1,8 @@
 import {
   type Allocation,
+  dauerbelegKonto,
+  dauerbelegKontierung,
+  type DauerbelegKontierung,
   dauerbelegText,
   flaechenTeile,
   formatDecimal,
@@ -53,7 +56,7 @@ export type VorlagenBetrag = DauerbelegValues["amounts"][number];
  */
 export function vorlagenBetraege(
   betraege: readonly { taxRate: VorlagenBetrag["taxRate"]; net: number; tax: number }[],
-  zeilen: readonly (Pick<VorlagenBetrag, "kost1Id" | "kost2Id"> & {
+  zeilen: readonly (DauerbelegKontierung & {
     category?: string | null;
     description?: string;
     zeilenKey?: string;
@@ -69,17 +72,17 @@ export function vorlagenBetraege(
   key?: string;
   parentKey?: string;
   allocation?: Allocation;
+  ownAccountId?: string;
   kost1Id?: string;
   kost2Id?: string;
 }[] {
   const gespeichert = betraege.map((betrag, i) => {
-    const { category, description, zeilenKey, allocation, kost1Id, kost2Id } = zeilen[i]!;
+    const { category, description, zeilenKey, allocation } = zeilen[i]!;
     return {
       ...betrag,
       category: category ?? "",
       description: description ?? "",
-      ...(kost1Id == null ? {} : { kost1Id }),
-      ...(kost2Id == null ? {} : { kost2Id }),
+      ...dauerbelegKontierung(zeilen[i]!),
       ...(zeilenKey ? { key: zeilenKey } : {}),
       ...(allocation ? { allocation } : {}),
     };
@@ -110,6 +113,14 @@ export function aendereVorlagenZeile(zeilen: readonly Betragszeile[], key: numbe
   return geaendert.map((a) => (position?.zeilenKey !== undefined && a.parentKey === position.zeilenKey && a.flaeche ? { ...a, taxRate: rate } : a));
 }
 
+/** Was an einer Zeile zählt, wenn ein Satz je Kategorie oder eigenem Konto einmal steht */
+interface Satzzeile {
+  taxRate: number;
+  category?: string | null;
+  ownAccountId?: string | null;
+  parentKey?: string | null;
+}
+
 /** Eine Entnahme mit Verweis auf ihre Position (#1975, #2812): Ihr Satz ist der der Position, eine je Position */
 const mitVerweis = (z: { category?: string | null; parentKey?: string | null }) => z.category === PRIVATENTNAHME && Boolean(z.parentKey);
 
@@ -117,30 +128,32 @@ const mitVerweis = (z: { category?: string | null; parentKey?: string | null }) 
 export const dauerbelegUnterzeile = (a: Betragszeile) => a.flaeche !== undefined && a.parentKey != null;
 
 /**
- * Ob es den Satz einer Zeile schon darüber gibt (#1975): je Kategorie einmal, wie der Server prüft (dauerbelegProbleme).
+ * Ob es den Satz einer Zeile schon darüber gibt (#1975): je Kategorie oder eigenem Konto einmal, wie der Server prüft
+ * (dauerbelegProbleme).
  * Neben einer Zeile darf eine Entnahme mit demselben Satz stehen. Eine Zeile ohne Kategorie stößt sich an nichts.
  */
-export function satzSchonDarueber(zeilen: readonly { taxRate: number; category?: string | null; parentKey?: string | null }[], i: number): boolean {
+export function satzSchonDarueber(zeilen: readonly Satzzeile[], i: number): boolean {
   const zeile = zeilen[i]!;
   // Eine Entnahme mit Verweis zählt bei ihrer Position wie in dauerbelegProbleme (#355): Sie steht ausgeblendet darunter, ein
   // Fehler an ihr sperrte das Speichern, ohne dass man ihn sieht
   if (mitVerweis(zeile)) return false;
-  return zeile.category != null && satzVergeben(zeilen.slice(0, i), zeile.taxRate, zeile.category);
+  const konto = dauerbelegKonto(zeile);
+  return konto !== null && satzVergeben(zeilen.slice(0, i), zeile.taxRate, konto);
 }
 
 /**
- * Ob ein Satz in dieser Kategorie schon in einer anderen Zeile steht (#1975, #2816): Je Kategorie einmal, wie der Server
- * prüft. Zwei Positionen in verschiedenen Kategorien dürfen denselben Satz tragen (Telefon 30,00 € und Internet 10,00 €
+ * Ob ein Satz in dieser Kategorie oder auf diesem eigenen Konto (`dauerbelegKonto`, #3673) schon in einer anderen Zeile
+ * steht (#1975, #2816): je Konto einmal, wie der Server prüft. Zwei Positionen in verschiedenen Kategorien dürfen denselben Satz tragen (Telefon 30,00 € und Internet 10,00 €
  * beide zu 19 %), deshalb bietet jede Zeile die Sätze ihrer eigenen Kategorie an, nicht die des ganzen Formulars.
  */
 export function satzVergeben(
-  zeilen: readonly { taxRate: number; category?: string | null; parentKey?: string | null }[],
+  zeilen: readonly Satzzeile[],
   rate: number,
-  kategorie: string,
+  konto: string,
   /** Platz der Zeile, die den Satz bekommen soll: Sie selbst zählt nicht */
   ausser = -1,
 ): boolean {
-  return zeilen.some((z, j) => j !== ausser && !mitVerweis(z) && z.category === kategorie && z.taxRate === rate);
+  return zeilen.some((z, j) => j !== ausser && !mitVerweis(z) && dauerbelegKonto(z) === konto && z.taxRate === rate);
 }
 
 /** Eine gespeicherte Zeile ohne Betrag, deren Satz eine andere Zeile mit Betrag trägt: Sie steht mit 0,00 da, nicht leer */
@@ -210,7 +223,7 @@ export function zeilenAusVorlage(amounts: readonly VorlagenBetrag[]): VorlagenBe
  */
 export function formularBetraege(
   betraege: readonly { taxRate: VorlagenBetrag["taxRate"]; net: number; tax: number }[],
-  zeilen: readonly (Pick<VorlagenBetrag, "kost1Id" | "kost2Id"> & {
+  zeilen: readonly (DauerbelegKontierung & {
     category?: string | null;
     description?: string;
     zeilenKey?: string;
@@ -287,18 +300,21 @@ export function kategorienDerVorlage(amounts: readonly { category: string }[], l
 }
 
 /**
- * Kategorie und Satz einer neuen Position (#2274, #355): die Kategorie der letzten Position mit deren erstem freien Satz.
+ * Kategorie und Satz einer neuen Position (#2274, #355): die Kategorie der letzten Position, samt ihrem eigenen Konto wie am
+ * Beleg (#3673), mit deren erstem freien Satz.
  * Eine Entnahme gibt ihre Kategorie nicht weiter, die Auswahl bietet sie nicht an und die neue Position wäre unbemerkt
  * privat; eine Entnahme nach Fläche hängt ohnehin an ihrer Position. Ist jeder Satz vergeben, kommt die Position ohne
  * Kategorie, gewählt wird sie dann an der Position.
  */
 export function neuePosition<Satz extends number>(
-  zeilen: readonly { taxRate: number; category?: string | null }[],
+  zeilen: readonly Satzzeile[],
   saetze: readonly Satz[],
-): { taxRate: Satz; category: string | null } {
-  const kategorie = zeilen.findLast((z) => z.category && z.category !== PRIVATENTNAHME)?.category ?? null;
-  const frei = kategorie ? saetze.find((r) => !satzVergeben(zeilen, r, kategorie)) : undefined;
-  return frei === undefined ? { taxRate: saetze[0]!, category: null } : { taxRate: frei, category: kategorie };
+): { taxRate: Satz; category: string | null; ownAccountId?: string } {
+  const letzte = zeilen.findLast((z) => z.category && z.category !== PRIVATENTNAHME);
+  const konto = letzte ? dauerbelegKonto(letzte) : null;
+  const frei = konto === null ? undefined : saetze.find((r) => !satzVergeben(zeilen, r, konto));
+  if (!letzte || frei === undefined) return { taxRate: saetze[0]!, category: null };
+  return { taxRate: frei, category: letzte.category ?? null, ...(letzte.ownAccountId == null ? {} : { ownAccountId: letzte.ownAccountId }) };
 }
 
 /**
@@ -332,7 +348,7 @@ export function steuerausweisZurueck(
     const ohne = gemerkt.ohne.find((o) => o.key === z.key);
     const vorher = gemerkt.vorher.find((v) => v.key === z.key);
     // Das Netto bleibt beim Umschalten stehen: Ist es noch das von „keine“, hat dort niemand die Position geändert
-    if (!ohne || !vorher || ohne.net !== z.net || ohne.category !== z.category) {
+    if (!ohne || !vorher || ohne.net !== z.net || dauerbelegKonto(ohne) !== dauerbelegKonto(z)) {
       // Neu oder geändert: Bei der Kleinbetragsrechnung ist der sichtbare Betrag der Endbetrag (§ 35 Abs. 1 UStDV)
       return gemerkt.von === "kleinbetrag" ? aendereBetragszeile(z, { gross: z.net }, false) : z;
     }

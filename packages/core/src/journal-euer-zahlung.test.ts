@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ASSET_ACCOUNTS } from "./afa.ts";
 import { darlehenPosting } from "./darlehen.ts";
+import { documentSplitPosting } from "./document-split.ts";
 import { computeEuer, type EuerPayment } from "./euer.ts";
 import type { InvoiceTotals } from "./invoice.ts";
 import { euerAusZeilen, euerZuordnung, leereEuerAusJournal, type EuerAusJournal } from "./journal-euer.ts";
@@ -96,7 +97,7 @@ describe.each(KONTENRAHMEN)("Zahlung anteilig auf die ausgeglichene Buchung (%s)
     });
   });
 
-  describe("Belege: jede Zahlung für sich wie paidTaxShares", () => {
+  describe("Belege: eine einzelne Zahlung wie paidTaxShares", () => {
     it("Teilzahlung auf 19 % und 7 %", () => {
       const t = totals({ rate: 1900, base: 10_001 }, { rate: 700, base: 3_333 });
       const lines = documentPosting(t, "buero", kr, "einzelunternehmen", "bank");
@@ -118,6 +119,27 @@ describe.each(KONTENRAHMEN)("Zahlung anteilig auf die ausgeglichene Buchung (%s)
       expect(verteilt(kr, lines, [-20_000], false)).toEqual(
         ausEuer([{ kind: "document", date: DATUM, paid: 20_000, totals: ohneSteuer, category: "software" }]),
       );
+    });
+
+    // Die selbst geschuldete Steuer (19,00 €) ist höher als jede Position (10,00 €): Ein Rest gehört trotzdem in den Aufwand
+    it.each([
+      ["§ 13b EU", "eu", 10_000],
+      ["§ 13b Drittland", "drittland", 10_000],
+      ["§ 13b EU ohne Vorsteuerabzug", "eu", 0],
+      ["§ 13b EU mit halbem Vorsteuerabzug", "eu", 5_000],
+    ] as const)("%s mit zehn Positionen in Raten: der Rundungsrest im Aufwand", (_name, art, anteil) => {
+      const kategorien = ["software", "geldverkehr", "werbung", "edv", "buero", "porto", "telefon", "fortbildung", "beratung", "sonstiges"] as const;
+      const t = { ...totals({ rate: 1900, base: 10_000 }), gross: 10_000 };
+      const positionen = kategorien.map((category) => ({ category, taxRate: 1900 as const, net: 1_000, tax: 190 }));
+      const lines = documentSplitPosting(t, positionen, kr, "einzelunternehmen", "bank", anteil, art);
+      for (const [bezahlt, rest] of [
+        [5_002, 502],
+        [4_998, 498],
+      ] as const) {
+        const { zeilen } = verteilt(kr, lines, [-bezahlt], false);
+        expect(zeilen.vereinnahmteUst ?? 0).toBe(0);
+        expect(Object.values(zeilen).sort()).toEqual([...kategorien.slice(1).map(() => 500), rest].sort());
+      }
     });
 
     it("ohne offenen Posten nichts zu verteilen", () => {

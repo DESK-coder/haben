@@ -5,7 +5,7 @@ import { expect, type Page, type Route, test } from "@playwright/test";
 import type postgres from "postgres";
 import { testClient } from "../src/server/test-db-client.ts";
 import { gehe, serverAufrufe, warteAufHydrierung, warteAufSeite } from "./warten.ts";
-import { USER, YEAR } from "./daten.ts";
+import { currentDay, USER, YEAR } from "./daten.ts";
 import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
 import {
   artikelInPosition,
@@ -1266,6 +1266,84 @@ test("Wiederkehrende Rechnung: Wechsel ohne Neuladen zu einer Vorlage mit gleich
   }
 });
 
+test("Wiederkehrende Rechnung: Ansprechpartner des Kunden wählen, er steht auf der erzeugten Rechnung, deaktiviert nicht mehr (#3465)", async () => {
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  const kontakte: string[] = [];
+  const name = "Wartung Ansprechpartner";
+  const kunde = page.getByRole("combobox", { name: "Kunde", exact: true });
+  const feld = page.getByRole("combobox", { name: "Ansprechpartner", exact: true });
+  const waehle = async (kundenname: string) => {
+    await kunde.fill(kundenname);
+    await trefferliste(page).getByRole("option", { name: kundenname }).click();
+  };
+  try {
+    await alsE2e(sql, async (tx) => {
+      for (const [firma, ...personen] of [["Einzelkunde GmbH", "Mara Beispiel"], ["Doppelkunde GmbH", "Erika Muster", "Max Beispiel"], ["Ohnekunde GmbH"]]) {
+        const id = (await tx`insert into contacts (name, is_customer) values (${firma!}, true) returning id`)[0]!.id;
+        kontakte.push(id);
+        for (const person of personen) await tx`insert into contact_persons (contact_id, name, created_by) values (${id}, ${person}, 'e2e')`;
+      }
+    });
+    await go("/rechnungen/wiederkehrend/neu");
+    await page.getByLabel("Name der Vorlage", { exact: true }).fill(name);
+    await expect(feld).toHaveCount(0);
+
+    // Der einzige ist gleich gewählt, bei mehreren keiner, ohne Personen fehlt das Feld
+    await waehle("Einzelkunde GmbH");
+    await expect(feld).toContainText("Mara Beispiel");
+    await waehle("Ohnekunde GmbH");
+    await expect(feld).toHaveCount(0);
+    await waehle("Doppelkunde GmbH");
+    await expect(feld).toContainText("Keiner");
+    await pickOption(feld, "Erika Muster");
+
+    await bezeichnungFeld(page, 1).fill("Wartung");
+    await page.getByLabel("Einzelpreis netto Position 1 in Euro").fill("100,00");
+    await page.getByLabel("Nächste Rechnung am").fill(currentDay());
+    await page.getByRole("button", { name: "Vorlage anlegen" }).click();
+    await page.waitForURL(/\/rechnungen\/wiederkehrend\/[0-9a-f-]{36}$/);
+    const vorlage = new URL(page.url()).pathname;
+    await expect(feld).toContainText("Erika Muster");
+
+    // Die Rechnung aus der Vorlage nennt sie
+    await go("/rechnungen/wiederkehrend");
+    await page.getByRole("button", { name: /fällige jetzt anlegen/ }).click();
+    await expect.poll(async () => (await sql`select 1 from invoices where contact_id = ${kontakte[1]!}`).length).toBe(1);
+    const [rechnung] = await sql`select id from invoices where contact_id = ${kontakte[1]!}`;
+    await go(`/rechnungen/${rechnung!.id}`);
+    await expect(feld).toContainText("Erika Muster");
+
+    // Deaktiviert bleibt sie an der Vorlage stehen, und das Feld sagt, was das heißt
+    await alsE2e(sql, (tx) => tx`update contact_persons set deactivated_at = now() where contact_id = ${kontakte[1]!}`);
+    await go(vorlage);
+    await expect(feld).toContainText("Erika Muster (deaktiviert)");
+    await expect(feld).toHaveAccessibleDescription(/Neue Rechnungen entstehen ohne Ansprechpartner/);
+    await ohneAxeVerstoesse(page, [vorlage]);
+
+    // Abgewählt bleibt das Feld mit dem Fokus stehen, auch ohne aktive Person, und die Wahl lässt sich zurücknehmen
+    await pickOption(feld, "Keiner");
+    await expect(feld).toBeFocused();
+    await feld.click();
+    await page.getByRole("option", { name: /^Erika Muster/ }).click();
+    await expect(feld).toContainText("Erika Muster (deaktiviert)");
+
+    await alsE2e(sql, (tx) => tx`update contact_persons set deactivated_at = null where contact_id = ${kontakte[1]!} and name = 'Max Beispiel'`);
+    await go(vorlage);
+    await pickOption(feld, "Max Beispiel");
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Gespeichert." })).toBeVisible();
+    await page.reload();
+    await expect(feld).toContainText("Max Beispiel");
+  } finally {
+    await alsE2e(sql, async (tx) => {
+      await tx`delete from invoices where contact_id = any(${kontakte})`;
+      await tx`delete from recurring_invoices where contact_id = any(${kontakte})`;
+      await tx`update contacts set archived_at = now() where id = any(${kontakte})`;
+    });
+    await sql.end();
+  }
+});
+
 test("REST-API: Token mit Rechten anlegen, Rechnungsentwurf mit Bestellnummer und Beleg über die API", async ({ browser }) => {
   await go("/einstellungen?bereich=ki");
   // Ohne ANTHROPIC_API_KEY, EXTRACTION_BASE_URL und gespeicherten Schlüssel ist die Belegauslesung aus; die Karte sagt es und verweist auf die Doku
@@ -2090,7 +2168,9 @@ test("Ansprechpartner löschen: mit Rückfrage und nur ohne Angebot und Rechnung
     await alsE2e(sql, (tx) => rechnungFuer(tx, max));
     await karte.getByRole("button", { name: "Max Beispiel löschen" }).click();
     await bestaetigen(page, "Löschen");
-    await expect(karte).toContainText("Max Beispiel steht auf einem Angebot oder einer Rechnung und lässt sich nur deaktivieren.");
+    await expect(karte).toContainText(
+      "Max Beispiel steht auf einem Angebot, einer Rechnung oder in der Vorlage einer wiederkehrenden Rechnung und lässt sich nur deaktivieren.",
+    );
     await expect(karte.getByText("Max Beispiel", { exact: true })).toBeVisible();
     await expect(karte.getByRole("button", { name: "Max Beispiel löschen" })).toHaveCount(0);
     await expect(karte.getByRole("button", { name: "Ansprechpartner hinzufügen" })).toBeFocused();

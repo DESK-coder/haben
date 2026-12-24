@@ -75,6 +75,7 @@ export { allocateFeesToDocument, feesSchema } from "./sammelzuordnung.ts";
 export { allocatePaymentWithFee, zahlungMitGebuehrSchema } from "./zahlung-gebuehr.ts";
 export { documentBankAllocations } from "./document-allocations.ts";
 export { umsatzauswahl } from "./umsatzauswahl.ts";
+export { umsaetzeZumBeleg, umsaetzeZumGespeichertenBeleg } from "./beleg-umsaetze.ts";
 export { bestaetigeVorschlaege } from "./bestaetigen.ts";
 export { AUTO_ZUORDNUNG_ACTOR, automatischZuordnen, zuordnenNachImport } from "./auto-zuordnung.ts";
 export {

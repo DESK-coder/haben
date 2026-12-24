@@ -14,6 +14,7 @@ import { reportInternalError, userMessage } from "../../errors.ts";
 import { allocateIn } from "../bank/index.ts";
 import { gbrPartnerNumberSchema } from "../stammdaten/index.ts";
 import { betraegeJeSatz } from "./belegbetraege.ts";
+import { mitEigenenKonten } from "./dauerbeleg-konten.ts";
 import { DauerbelegError, type Dauerbeleg } from "./dauerbelege.ts";
 import { bookDocumentIn } from "./beleg-buchen.ts";
 import { schreibePositionen, sperreKostenstellen } from "./positionen.ts";
@@ -52,7 +53,7 @@ function noteFor(vorlage: Dauerbeleg, termin: string): string {
 /** Legt den Beleg zum Termin an; false, wenn es für die Periode schon einen gibt */
 async function insertBeleg(tx: Tx, vorlage: Dauerbeleg, termin: string): Promise<boolean> {
   const totals = dauerbelegSummen(vorlage.amounts);
-  const positionen = dauerbelegPositionen(vorlage);
+  const positionen = await mitEigenenKonten(tx, dauerbelegPositionen(vorlage));
   await sperreKostenstellen(tx, positionen);
   const [created] = await tx
     .insert(schema.documents)
@@ -82,7 +83,7 @@ async function insertBeleg(tx: Tx, vorlage: Dauerbeleg, termin: string): Promise
   await schreibePositionen(
     tx,
     created.id,
-    positionen.map((p) => ({ ...p, description: dauerbelegText(p.description, termin), ownAccountId: null, originalNet: null })),
+    positionen.map((p) => ({ ...p, description: dauerbelegText(p.description, termin), originalNet: null })),
   );
   return true;
 }

@@ -145,6 +145,15 @@ export {
   type ProfilFuerBeleg,
 } from "./markenprofile.ts";
 export {
+  markenAbsenderSchema,
+  markenAbsenderSpeichern,
+  markenversand,
+  markenversandFuerBeleg,
+  markenVorlagenSetzen,
+  type MarkenAbsender,
+  type MarkenVersand,
+} from "./markenprofil-versand.ts";
+export {
   type CustomFont,
   fontsForRender,
   layoutsNeedingFonts,
@@ -272,7 +281,15 @@ export {
   type Lieferanschrift,
 } from "./lieferanschriften.ts";
 export { saveTaxpayer, taxpayerSchema } from "./taxpayer.ts";
-export { belegtextSchema, belegtexteSchema, loadBelegtexte, resetBelegtext, saveBelegtext, type Belegtexte } from "./belegtexte.ts";
+export {
+  belegtextSchema,
+  belegtexteSchema,
+  loadBelegtexte,
+  mitMarkenBelegtexten,
+  resetBelegtext,
+  saveBelegtext,
+  type Belegtexte,
+} from "./belegtexte.ts";
 export {
   createTextBlock,
   deleteTextBlock,

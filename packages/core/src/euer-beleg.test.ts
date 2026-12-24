@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { allocateSplitTax } from "./document-split.ts";
-import { documentEuer, journalDocumentEuerEffects } from "./euer-beleg.ts";
+import { documentEuer, journalDocumentEuerEffects, kumulierteWirkungen } from "./euer-beleg.ts";
 import { PRIVATENTNAHME } from "./kontenplan.ts";
 
 /*
@@ -91,5 +91,23 @@ describe("journalDocumentEuerEffects", () => {
     const effects = journalDocumentEuerEffects("SKR03", zeilen, -5_951, "sonst", events, new Map([["p1", 332]]));
     expect(effects.get("p1")).toMatchObject({ expenses: [{ category: "telefon", amount: 1_751 }], vorsteuer: 332 });
     expect(effects.get("p2")).toMatchObject({ expenses: [{ category: "telefon", amount: 1_750 }], vorsteuer: 0 });
+  });
+});
+
+describe("kumulierteWirkungen", () => {
+  it("jede Zahlung ergänzt den Rest zum Erfassten, eine Rücknahme dreht genau ihre Wirkung um, auch die Wirkung 0", () => {
+    // Ein Drittel des Bezahlten, gerundet: 1 → 0, 2 → 1, 1 → 0, 3 → 1; nach der Rücknahme bleibt der Stand 1 statt 0
+    const wirkungen = kumulierteWirkungen(
+      [
+        { id: "a", paid: 1, reversesId: null },
+        { id: "b", paid: 1, reversesId: null },
+        { id: "a-zurueck", paid: -1, reversesId: "a" },
+        { id: "c", paid: 2, reversesId: null },
+      ],
+      (bezahlt) => Math.round(bezahlt / 3),
+      0,
+      (x, y, vorzeichen) => x + vorzeichen * y,
+    );
+    expect(Object.fromEntries(wirkungen)).toEqual({ a: 0, b: 1, "a-zurueck": 0, c: 0 });
   });
 });

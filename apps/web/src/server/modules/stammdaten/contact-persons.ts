@@ -6,9 +6,10 @@ import { UserError } from "../../errors.ts";
 
 /**
  * Ansprechpartner am Kontakt (#424). Eine Person ist änderbar; beim Festschreiben steht ihr Stand als `ansprechpartner` im
- * Käufer des Belegs. Löschbar ist sie nur, solange kein Angebot und keine Rechnung sie nennt, auch kein Entwurf (#3832,
- * Fremdschlüssel der Belege). Sonst wird sie deaktiviert; ein Entwurf behält die gewählte Person trotzdem, neu wählbar
- * sind nur aktive. Höchstens eine aktive Person je Kontakt ist der Standard für neue Belege (#3880).
+ * Käufer des Belegs. Löschbar ist sie nur, solange kein Angebot und keine Rechnung sie nennt, auch kein Entwurf und keine
+ * Vorlage einer wiederkehrenden Rechnung (#3832, #3465, Fremdschlüssel). Sonst wird sie deaktiviert; Entwurf und Vorlage
+ * behalten die gewählte Person trotzdem, neu wählbar sind nur aktive. Höchstens eine aktive Person je Kontakt ist der
+ * Standard für neue Belege und Vorlagen (#3880).
  */
 
 export class ContactPersonError extends UserError {}
@@ -129,25 +130,28 @@ export async function updateContactPerson(actor: string, id: string, input: Cont
   });
 }
 
-/** Welche dieser Personen ein Angebot oder eine Rechnung nennt, auch als Entwurf; sie lassen sich nicht löschen */
+/** Welche dieser Personen ein Angebot, eine Rechnung (auch als Entwurf) oder die Vorlage einer wiederkehrenden Rechnung nennt; sie lassen sich nicht löschen */
 export async function contactPersonsInUse(ids: string[], executor: Pick<Tx, "selectDistinct"> = db): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
-  const { invoices, quotes } = schema;
+  const { invoices, quotes, recurringInvoices: vorlagen } = schema;
   const rechnungen = await executor.selectDistinct({ id: invoices.contactPersonId }).from(invoices).where(inArray(invoices.contactPersonId, ids));
   const angebote = await executor.selectDistinct({ id: quotes.contactPersonId }).from(quotes).where(inArray(quotes.contactPersonId, ids));
-  return new Set([...rechnungen, ...angebote].flatMap(({ id }) => id ?? []));
+  const wiederkehrend = await executor.selectDistinct({ id: vorlagen.contactPersonId }).from(vorlagen).where(inArray(vorlagen.contactPersonId, ids));
+  return new Set([...rechnungen, ...angebote, ...wiederkehrend].flatMap(({ id }) => id ?? []));
 }
 
 /**
- * Löscht eine Person, die auf keinem Beleg steht (#3832). `for update` wartet auf einen Entwurf, der sie gerade wählt; die
- * Abfrage danach sieht ihn. Ihr letzter Stand bleibt im Audit-Log.
+ * Löscht eine Person, die auf keinem Beleg und in keiner Vorlage steht (#3832, #3465). `for update` wartet auf einen
+ * Entwurf, der sie gerade wählt; die Abfrage danach sieht ihn. Ihr letzter Stand bleibt im Audit-Log.
  */
 export async function deleteContactPerson(actor: string, id: string): Promise<void> {
   await withActor(actor, async (tx) => {
     const [person] = await tx.select({ name: schema.contactPersons.name }).from(schema.contactPersons).where(eq(schema.contactPersons.id, id)).for("update");
     if (!person) throw new ContactPersonError("Ansprechpartner nicht gefunden.");
     if ((await contactPersonsInUse([id], tx)).has(id))
-      throw new ContactPersonError(`${person.name} steht auf einem Angebot oder einer Rechnung und lässt sich nur deaktivieren.`);
+      throw new ContactPersonError(
+        `${person.name} steht auf einem Angebot, einer Rechnung oder in der Vorlage einer wiederkehrenden Rechnung und lässt sich nur deaktivieren.`,
+      );
     await tx.delete(schema.contactPersons).where(eq(schema.contactPersons.id, id));
   });
 }
@@ -166,8 +170,8 @@ export async function setContactPersonActive(actor: string, id: string, active: 
 }
 
 /**
- * Warum eine Person an einem Entwurf des Kontakts nicht gewählt werden darf; null, wenn es geht. Sie muss zum Kontakt
- * gehören und aktiv sein, außer der Entwurf hat sie schon (dann bleibt sie, auch wenn sie inzwischen deaktiviert ist).
+ * Warum eine Person an einem Entwurf oder einer Vorlage des Kontakts nicht gewählt werden darf; null, wenn es geht. Sie muss
+ * zum Kontakt gehören und aktiv sein, außer der Entwurf hat sie schon (dann bleibt sie, auch wenn sie inzwischen deaktiviert ist).
  * `for key share` wartet auf ein laufendes Löschen (#3832); bis zum Ende der Transaktion bleibt die Person dann bestehen.
  */
 export async function contactPersonProblem(
@@ -206,7 +210,7 @@ export async function ansprechpartnerSnapshot(
   };
 }
 
-/** Alle Personen aller Kontakte für die Auswahl im Editor von Rechnung und Angebot; die Oberfläche filtert nach Kunde und Zustand */
+/** Alle Personen aller Kontakte für die Auswahl im Editor von Rechnung, Angebot und Vorlage; die Oberfläche filtert nach Kunde und Zustand */
 export async function contactPersonOptions(): Promise<
   { id: string; contactId: string; name: string; anrede: string; isDefault: boolean; deactivated: boolean }[]
 > {

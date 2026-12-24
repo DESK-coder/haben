@@ -24,6 +24,7 @@ import {
   zeilenAusVorlage,
   zeitraumText,
 } from "./dauerbeleg.ts";
+import { kontenDerVorlage, ohneFremdeKonten } from "./dauerbeleg-werte.ts";
 
 /* Beträge einer Dauerbeleg-Vorlage beim Speichern (#1975): Was das Formular schickt, entscheidet, welche Positionen der
  * nächste Beleg bucht. Telefon 30,00 € + 5,70 € und eine Privatentnahme 10,00 € + 1,90 € je Monat. */
@@ -808,5 +809,76 @@ describe("Beim Anlegen zieht der Vertragsbeginn mit dem ersten Termin (#3274)", 
   it("ein geleertes Feld wird nicht wieder gefüllt", () => {
     expect(startMitTermin("", "2026-09-01", "2026-10-01")).toBe("");
     expect(startMitTermin("", "", "2026-10-01")).toBe("");
+  });
+});
+
+describe("Eigene Konten an den Positionen (#3673)", () => {
+  const MOBILFUNK = "11111111-1111-4111-8111-111111111111";
+  const FESTNETZ = "22222222-2222-4222-8222-222222222222";
+  const MIETE = "aaaaaaaa-1111-4111-8111-111111111111";
+
+  /** Vorlage laden und ohne Änderung speichern, wie es das Formular macht */
+  const runde = (gespeichert: VorlagenBetrag[]) => {
+    const geladen = zeilenAusVorlage(gespeichert);
+    const formular = geladen.map((a, i) => betragszeileAusVorlage(i + 1, a, true, nullNebenBetrag(geladen, i)));
+    return formularBetraege(
+      formular.map((z) => ({ taxRate: z.taxRate as VorlagenBetrag["taxRate"], net: parseEuro(z.net) ?? 0, tax: parseEuro(z.tax) ?? 0 })),
+      formular,
+    );
+  };
+
+  it("bleiben beim Öffnen und Speichern an ihrer Position, bei einer Fläche nicht an der Entnahme", () => {
+    const flaeche = { kind: "area" as const, business: 14_770, total: 80_420 };
+    const wieder = runde([
+      { taxRate: 1900, net: 18_370, tax: 3_490, category: "miete", ownAccountId: MOBILFUNK, key: MIETE },
+      { taxRate: 1900, net: 81_630, tax: 15_510, category: "privatentnahme", key: FESTNETZ, parentKey: MIETE, allocation: flaeche },
+      { taxRate: 1900, net: 3_000, tax: 570, category: "telefon" },
+    ]);
+    expect(wieder[0]).toMatchObject({ net: 18_370, tax: 3_490, ownAccountId: MOBILFUNK });
+    expect(wieder[1]).not.toHaveProperty("ownAccountId");
+    expect(wieder[2]).not.toHaveProperty("ownAccountId");
+  });
+
+  it("haben ihre Sätze für sich: Kategorie und eigenes Konto dürfen denselben tragen, dasselbe Konto nicht", () => {
+    const telefon = { taxRate: 1900, category: "telefon" };
+    const zeilen = [telefon, { ...telefon, ownAccountId: MOBILFUNK }, { ...telefon, ownAccountId: FESTNETZ }, { ...telefon, ownAccountId: MOBILFUNK }];
+    expect(zeilen.map((_, i) => satzSchonDarueber(zeilen, i))).toEqual([false, false, false, true]);
+  });
+
+  it("„Position hinzufügen“ übernimmt mit der Kategorie das Konto der letzten Position", () => {
+    const zeilen = [
+      { taxRate: 700, category: "telefon" },
+      { taxRate: 1900, category: "telefon", ownAccountId: MOBILFUNK },
+    ];
+    expect(neuePosition(zeilen, [1900, 700, 0])).toEqual({ taxRate: 700, category: "telefon", ownAccountId: MOBILFUNK });
+  });
+
+  it("ein unter „Nicht ausgewiesen“ gewechseltes Konto zählt als geändert, wie eine andere Kategorie", () => {
+    const vorher = [{ ...betragszeileAus(1, 700, 1_000, 70, false, false), category: "telefon" }];
+    const ohne = ohneSteuerausweis(steuerausweisUmschalten(vorher, false));
+    const geaendert = aendereVorlagenZeile(ohne, 1, { category: "telefon", ownAccountId: MOBILFUNK });
+    expect(steuerausweisZurueck(steuerausweisUmschalten(geaendert, true), { vorher, ohne })[0]).toMatchObject({ taxRate: 1900, ownAccountId: MOBILFUNK });
+  });
+
+  it("ein Konto, das nicht zum Kontenrahmen der Firma gehört, fällt beim Öffnen weg, die Kategorie bleibt", () => {
+    const amounts = [
+      { taxRate: 1900 as const, net: 100, tax: 19, category: "telefon", ownAccountId: FESTNETZ },
+      { taxRate: 700 as const, net: 100, tax: 7, category: "telefon", ownAccountId: MOBILFUNK },
+      { taxRate: 0 as const, net: 100, tax: 0, category: "telefon" },
+    ];
+    const [fremd, eigen, ohne] = ohneFremdeKonten(amounts, [{ id: MOBILFUNK }]);
+    expect(fremd).toEqual({ taxRate: 1900, net: 100, tax: 19, category: "telefon" });
+    expect(eigen).toEqual(amounts[1]);
+    expect(ohne).toEqual(amounts[2]);
+  });
+
+  it("stehen in der Liste mit Nummer und Name, jedes einmal; ohne eigenes Konto nichts", () => {
+    const konten = [
+      { id: FESTNETZ, account: "4921", name: "Festnetz" },
+      { id: MOBILFUNK, account: "4926", name: "Mobilfunk" },
+    ];
+    expect(kontenDerVorlage([{ ownAccountId: MOBILFUNK }, {}, { ownAccountId: MOBILFUNK }, { ownAccountId: null }], konten)).toBe("4926 Mobilfunk");
+    expect(kontenDerVorlage([{ ownAccountId: MOBILFUNK }, { ownAccountId: FESTNETZ }], konten)).toBe("4921 Festnetz, 4926 Mobilfunk");
+    expect(kontenDerVorlage([{}], konten)).toBe("");
   });
 });

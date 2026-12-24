@@ -24,6 +24,7 @@ const STEUERBERATUNG_LIEST = [
   "documents.ts:getDocumentSettlements",
   "documents.ts:getDocumentTextHits",
   "beleg-standardfilter.ts:getBelegStandardfilter",
+  "beleg-umsaetze.ts:getBelegUmsaetze",
   "belegseiten.ts:getBelegFundstellen",
   "belegseiten.ts:getBelegSeiten",
   "belegseiten.ts:getBelegSeitentext",

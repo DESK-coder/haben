@@ -59,6 +59,7 @@ const ohneId = (zeilen: Zeile[]) => zeilen.map(({ id: _, ...zeile }) => zeile);
 type Datei = Zeile & {
   company: Zeile & { dunning: Zeile };
   einrichtung: Zeile;
+  procedureDetails: Zeile;
   letterheadProfiles: Zeile[];
   units: Zeile[];
   bankverbindungen: Zeile[];
@@ -699,6 +700,60 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", { time
     expect((await sql`select letterhead_profile_id from contacts where id = ${KUNDE}`)[0]!.letterhead_profile_id).toBe(MARKE);
   });
 
+  it("übernimmt Absender, Vorlagen und Belegtexte der Markenprofile und ihre Standard-Textbausteine (#245)", async () => {
+    await testinstanz();
+    const vorlagen = { "rechnung:de": { subject: "", body: "Liebe Grüße\n{marke}" } };
+    const belegtexte = { "rechnung.storno": { de: "Das Studio hebt die Rechnung auf." } };
+    await sql`insert into letterhead_profiles(id, name, is_default, settings, mail_from_address, mail_from_name, mail_reply_to, mail_templates, belegtexte)
+      values (${MARKE}, 'Studio', false, '{}', 'hallo@studio.example', 'Muster Studio', 'antwort@studio.example', ${JSON.stringify(vorlagen)}::jsonb,
+        ${JSON.stringify(belegtexte)}::jsonb)`;
+    await sql`insert into text_blocks(name, kind, text, standard_fuer, letterhead_profile_id)
+      select 'Einleitung ' || name, 'kopf', 'Einleitung ' || name, 'rechnung', id from letterhead_profiles`;
+    const zip = await exportierenUndNeu();
+    // Ein gleichnamiges Profil hat in der neuen Instanz eine andere Id; Bausteine zeigen danach darauf
+    const stammdaten = await import("../stammdaten/index.ts");
+    const vorhanden = await stammdaten.markenprofilAnlegen(actor, { name: "studio", brand: "", email: "", phone: "", website: "", bankverbindungId: null });
+    await instanzwechsel.importSettings(actor, zip, HEUTE);
+
+    expect(
+      await sql`select id, mail_from_address, mail_from_name, mail_reply_to, mail_templates, belegtexte from letterhead_profiles where not is_default`,
+    ).toEqual([
+      {
+        id: vorhanden,
+        mail_from_address: "hallo@studio.example",
+        mail_from_name: "Muster Studio",
+        mail_reply_to: "antwort@studio.example",
+        mail_templates: vorlagen,
+        belegtexte,
+      },
+    ]);
+    expect(
+      await sql`select t.text, p.is_default from text_blocks t join letterhead_profiles p on p.id = t.letterhead_profile_id
+        where t.standard_fuer = 'rechnung' order by p.is_default`,
+    ).toEqual([
+      { text: "Einleitung Studio", is_default: false },
+      { text: "Einleitung Standard", is_default: true },
+    ]);
+  });
+
+  it("liest eine Datei der Version 41: Markenprofile ohne Absender und Texte nehmen die der Firma (#245)", async () => {
+    await testinstanz();
+    await sql`insert into letterhead_profiles(id, name, is_default, settings, mail_from_address) values (${MARKE}, 'Studio', false, '{}', 'hallo@studio.example')`;
+    const zip = await exportierenUndNeu();
+    const { sha256: _, ...inhalt } = einstellungen(zip);
+    const profile = inhalt.letterheadProfiles.map(
+      ({ mailFromAddress: _a, mailFromName: _n, mailReplyTo: _r, mailTemplates: _t, belegtexte: _b, ...alt }: Zeile) => alt,
+    );
+    const bausteine = inhalt.textBlocks.map(({ letterheadProfileId: _p, ...alt }: Zeile) => alt);
+    const alt = withChecksum({ ...inhalt, version: 41, letterheadProfiles: profile, textBlocks: bausteine });
+    await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)) }), HEUTE);
+
+    expect(await sql`select mail_from_address, mail_from_name, mail_reply_to, mail_templates, belegtexte from letterhead_profiles where id = ${MARKE}`).toEqual(
+      [{ mail_from_address: "", mail_from_name: "", mail_reply_to: "", mail_templates: {}, belegtexte: {} }],
+    );
+    expect(await sql`select 1 from text_blocks where letterhead_profile_id is not null`).toEqual([]);
+  });
+
   it("überschreibt ein Markenprofil gleichen Namens in der neuen Instanz wie die übrige Gestaltung (#245)", async () => {
     await testinstanz();
     await sql`insert into letterhead_profiles(id, name, is_default, settings, brand)
@@ -1074,6 +1129,21 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", { time
     expect(await sql`select name, namenszusatz from company`).toEqual([{ name: "Muster Design", namenszusatz: "" }]);
   });
 
+  it("nimmt die Angabe zur Kasse mit; aus einer Datei der Version 42 kommt keine (#3378)", async () => {
+    await testinstanz();
+    await sql`update procedure_details set kasse = 'Gezählt wird freitags.'`;
+    const zip = await exportierenUndNeu();
+    await instanzwechsel.importSettings(actor, zip, HEUTE);
+    expect(await sql`select verantwortlich, kasse from procedure_details`).toEqual([{ verantwortlich: "Erika Mustermann", kasse: "Gezählt wird freitags." }]);
+
+    await neuBeginnen();
+    const { sha256: _, ...inhalt } = einstellungen(zip);
+    const { kasse: _k, ...procedureDetails } = inhalt.procedureDetails;
+    const alt = withChecksum({ ...inhalt, version: 42, procedureDetails });
+    await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)) }), HEUTE);
+    expect(await sql`select verantwortlich, kasse from procedure_details`).toEqual([{ verantwortlich: "Erika Mustermann", kasse: "" }]);
+  });
+
   it("liest eine Datei der Version 9: Firmendaten ohne eigenen Satz unter der Summe bekommen die Vorgabe (#1211)", async () => {
     await testinstanz();
     const zip = await exportierenUndNeu();
@@ -1342,6 +1412,34 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", { time
       }));
       await expect(instanzwechsel.importSettings(actor, viele, HEUTE)).rejects.toThrow();
       expect(await sql`select 1 from letterhead_profiles`).toEqual([]);
+    });
+
+    it.each([
+      ["Absender", { mailFromAddress: "hallo@studio.example\r\nBcc: opfer@example.com" }],
+      ["Antwortadresse", { mailReplyTo: "hallo@studio.example\nBcc: opfer@example.com" }],
+      ["Vorlage", { mailTemplates: { "rechnung:de": { subject: "x".repeat(5000), body: "" } } }],
+      ["Belegtext", { belegtexte: { "rechnung.storno": { de: "{unbekannt}" } } }],
+    ])("%s eines Markenprofils mit verbotenem Inhalt wird abgelehnt", async (_name, aenderung) => {
+      const zip = await praepariert((inhalt) => studio(inhalt, aenderung));
+      await expect(instanzwechsel.importSettings(actor, zip, HEUTE)).rejects.toThrow(/^Markenprofil „Studio“/);
+      expect(await sql`select 1 from letterhead_profiles`).toEqual([]);
+    });
+
+    it("ein Standard-Textbaustein für ein Profil, das nicht in der Datei steht, bricht ab statt für alle Marken zu gelten", async () => {
+      const baustein = {
+        name: "Fremd",
+        kind: "kopf",
+        text: "Hallo",
+        contactId: null,
+        standardFuer: "rechnung",
+        letterheadProfileId: crypto.randomUUID(),
+        archivedAt: null,
+      };
+      const zip = await praepariert((inhalt) => ({ ...inhalt, textBlocks: [...inhalt.textBlocks, baustein] }));
+      await expect(instanzwechsel.importSettings(actor, zip, HEUTE)).rejects.toThrow(
+        /Textbaustein „Fremd“: Das Markenprofil, für das er Standard ist, fehlt in der Datei/,
+      );
+      expect(await sql`select 1 from text_blocks`).toEqual([]);
     });
 
     it("ein Kontakt mit einem Profil, das nicht in der Datei steht, bekommt das Standardprofil", async () => {

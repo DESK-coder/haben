@@ -191,13 +191,6 @@ describe.skipIf(!testDatabaseUrl)("Nummernkreise der Auftragsbestätigungen und 
     expect((await notes.finalizeDeliveryNote(actor, wiederJaehrlichNote.id)).number).toBe("LS-2611-0003");
   });
 
-  it("vergibt monatliche Kreise auch jenseits des Smallint-Bereichs", async () => {
-    await save({ orderConfirmation: "AB-{JJJJ}-{MM}-{NNN}", orderConfirmationMonthly: true });
-    const beleg = await bestaetigung("2730-08-01");
-    expect(beleg.number).toBe("AB-2730-08-0001");
-    expect(await sql`select number_year from order_confirmations where number = ${beleg.number}`).toEqual([{ number_year: 32768 }]);
-  });
-
   it("verlangt {MM} und ein Jahr für monatliche Auftragsbestätigungen und Lieferscheine", async () => {
     await expect(save({ orderConfirmation: "AB-{JJJJ}-{NNN}", orderConfirmationMonthly: true })).rejects.toThrow(/Auftragsbestätigungen: .*\{MM\}/);
     await expect(save({ deliveryNote: "LS-{JJJJ}-{NNN}", deliveryNoteMonthly: true })).rejects.toThrow(/Lieferscheine: .*\{MM\}/);

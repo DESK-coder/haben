@@ -1984,7 +1984,7 @@ export const invoices = pgTable(
     defaultKost1Id: uuid("default_kost1_id").references(() => costCenters.id),
     defaultKost2Id: uuid("default_kost2_id").references(() => costCenters.id),
     /** Kreis des Zählers: Kalenderjahr, Jahr mal zwölf plus Monat oder 0 = durchlaufend */
-    numberYear: smallint("number_year"),
+    numberYear: integer("number_year"),
     numberCounter: integer("number_counter"),
     /** Kontakt des Kundenkreises, in dem die Nummer vergeben wurde; NULL = gemeinsamer Kreis (#1426) */
     numberContactId: uuid("number_contact_id").references(() => contacts.id, { onDelete: "restrict" }),
@@ -2374,7 +2374,7 @@ export const quotes = pgTable(
       .unique()
       .references((): AnyPgColumn => quotes.id, { onDelete: "restrict" }),
     /** Kreis des Zählers: Jahr des Belegdatums, 0 = durchlaufender Zähler (counterCircle) */
-    numberYear: smallint("number_year"),
+    numberYear: integer("number_year"),
     numberCounter: integer("number_counter"),
     /** Kontakt des Kundenkreises, in dem die Nummer vergeben wurde; NULL = gemeinsamer Kreis (#1426) */
     numberContactId: uuid("number_contact_id").references(() => contacts.id, { onDelete: "restrict" }),
@@ -2477,7 +2477,7 @@ export const orderConfirmations = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     number: text("number").notNull().unique(),
-    numberYear: smallint("number_year").notNull(),
+    numberYear: integer("number_year").notNull(),
     numberCounter: integer("number_counter").notNull(),
     issueDate: date("issue_date", { mode: "string" }).notNull(),
     contactId: uuid("contact_id").references(() => contacts.id),
@@ -2584,7 +2584,7 @@ export const deliveryNotes = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     number: text("number").notNull().unique(),
-    numberYear: smallint("number_year").notNull(),
+    numberYear: integer("number_year").notNull(),
     numberCounter: integer("number_counter").notNull(),
     issueDate: date("issue_date", { mode: "string" }).notNull(),
     contactId: uuid("contact_id").references(() => contacts.id),

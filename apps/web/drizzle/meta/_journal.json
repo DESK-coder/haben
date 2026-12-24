@@ -4208,6 +4208,13 @@
       "when": 1798127299734,
       "tag": "0600_monatliche_nummernkreise",
       "breakpoints": true
+    },
+    {
+      "idx": 601,
+      "version": "7",
+      "when": 1798131000000,
+      "tag": "0601_monatliche_nummernkreise_integer",
+      "breakpoints": true
     }
   ]
 }

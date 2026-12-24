@@ -5,17 +5,8 @@ import { schema, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { loadCompany, type Company } from "../stammdaten/index.ts";
 import { seedCustomerCirclesFromForeign } from "./fremdnummer-kreis.ts";
-import {
-  counterContacts,
-  lockMonthlyCounterCircles,
-  lockYearlyCounterCircles,
-  lockNumbering,
-  seedCustomerCircles,
-  seedYearlyCounters,
-  startMonthlyCounter,
-  startRunning,
-  type NumberKind,
-} from "./number-counter.ts";
+import { lockMonthlyCounterCircles, lockYearlyCounterCircles, seedYearlyCounters, startMonthlyCounter } from "./number-counter-seeds.ts";
+import { counterContacts, lockNumbering, seedCustomerCircles, startRunning, type NumberKind } from "./number-counter.ts";
 
 /** Nummernformate für Rechnungen, Angebote, Auftragsbestätigungen und Lieferscheine; sie gelten für alles, was ab dann festgeschrieben wird */
 

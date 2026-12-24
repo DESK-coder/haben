@@ -1,7 +1,8 @@
 import type { Cents } from "./money.ts";
-import { dueDate, isQuarter, lastMonthOfPeriod, type VatPeriod } from "./period.ts";
+import { dueDate, isQuarter, lastMonthOfPeriod, periodRange, type VatPeriod } from "./period.ts";
 import type { Bundesland } from "./steuernummer.ts";
-import { filingPeriodsOfYear, type VatFrequency, type VatFrequencySetting } from "./voranmeldungszeitraum.ts";
+import { filingPeriodsOfYear, zaehlendeZeitraeume, type VatFrequency, type VatFrequencySetting } from "./voranmeldungszeitraum.ts";
+import { kalenderjahr } from "./wirtschaftsjahr.ts";
 
 /*
  * Dauerfristverlängerung (§ 46–48 UStDV): Voranmeldung und Vorauszahlung einen Monat später. Wer monatlich abgibt,
@@ -85,8 +86,59 @@ export interface SondervorauszahlungBasis {
   vorauszahlungen: Cents;
   /** Im Vorjahr abgezogene Sondervorauszahlung (Kz 39); sie hat die Vorauszahlung im Dezember gemindert */
   angerechnet: Cents;
-  /** Monate mit Tätigkeit im Vorjahr, angefangene voll; 12 bei ganzjähriger Tätigkeit */
+  /** Monate mit Tätigkeit im Vorjahr, angefangene voll; 12 bei ganzjähriger Tätigkeit (`monateMitTaetigkeit`) */
   months: number;
+}
+
+export interface TaetigkeitsBeginn {
+  /** Gründungsdatum aus den Firmendaten (JJJJ-MM-TT): die tatsächliche Aufnahme der Tätigkeit */
+  foundedOn: string | null;
+  /** Tag der ersten Buchung im Journal, ohne stornierte Eröffnungen */
+  ersteBuchung: string | null;
+  /** Beginnen die Buchungen mit einer Eröffnungsbuchung? Sie übernimmt die Bestände eines älteren Betriebs */
+  eroeffnung: boolean;
+  /** Zeiträume, deren Voranmeldung den Beginn vorziehen kann; mit Gründungsdatum nur die mit einer Vorauszahlung */
+  abgegeben: readonly VatPeriod[];
+}
+
+/**
+ * Monate mit Tätigkeit im Vorjahr für die Hochrechnung (§ 47 Abs. 2 UStDV), angefangene voll; null ohne Tätigkeit im
+ * Vorjahr, dann zählen die Vorauszahlungen des Jahres selbst (§ 47 Abs. 3 UStDV). Beginn ist das Gründungsdatum, nicht
+ * die erste Buchung: Wer erst später bucht oder im Lauf des Jahres zu Haben wechselt, war vorher schon tätig (#2789).
+ * Ohne Gründungsdatum die erste Buchung, außer eine Eröffnungsbuchung übernimmt einen älteren Betrieb (wie beim Vorschlag
+ * für den Voranmeldungszeitraum); dann das ganze Jahr.
+ *
+ * Liegt der Zeitraum der ersten Voranmeldung ganz davor, beginnt die Tätigkeit mit ihm: Ihre Vorauszahlung zählt in der
+ * Summe, und hochgerechnet wird die „Summe der Vorauszahlungen dieses Zeitraums“ (§ 47 Abs. 2 Satz 1 UStDV). Eine frühere
+ * Buchung allein ändert nichts (Selbstprüfung #3879).
+ */
+export function monateMitTaetigkeit(year: number, { foundedOn, ersteBuchung, eroeffnung, abgegeben }: TaetigkeitsBeginn): number | null {
+  if (foundedOn === null && eroeffnung) return 12;
+  const angabe = foundedOn ?? ersteBuchung;
+  const ersteVoranmeldung = abgegeben.map(periodRange).toSorted((a, b) => a.start.localeCompare(b.start))[0];
+  const beginn = ersteVoranmeldung && (angabe === null || angabe >= ersteVoranmeldung.end) ? ersteVoranmeldung.start : angabe;
+  if (beginn === null) return null;
+  const beginnJahr = kalenderjahr(beginn);
+  if (beginnJahr >= year) return null;
+  return beginnJahr === year - 1 ? 13 - Number(beginn.slice(5, 7)) : 12;
+}
+
+/**
+ * Zeiträume des Vorjahres ab dem Beginn der Tätigkeit (die letzten `months` Monate), für die eine Voranmeldung abzugeben
+ * war, aber keine in Haben gesendet oder vermerkt ist (`gesendet`). Befreite Monate und Zeiträume als Kleinunternehmer
+ * zählen nicht (`zaehlendeZeitraeume`). Fehlen welche, ist die Summe der Vorauszahlungen unvollständig (#2789).
+ */
+export function fehlendeVoranmeldungen(
+  settings: readonly VatFrequencySetting[],
+  year: number,
+  months: number,
+  gesendet: readonly VatPeriod[],
+  kleinunternehmerAm: (letzterMonat: VatPeriod) => boolean = () => false,
+): VatPeriod[] {
+  const vorjahr = year - 1;
+  const da = new Set(gesendet.filter((p) => p.year === vorjahr).map((p) => p.month));
+  const faellig = zaehlendeZeitraeume(settings, { year: vorjahr, month: 13 - months }, { year, month: 1 }, kleinunternehmerAm);
+  return faellig.filter((p) => !da.has(p.month));
 }
 
 /**

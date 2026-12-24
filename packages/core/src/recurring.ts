@@ -9,11 +9,13 @@ import { recurrenceParts } from "./recurrence.ts";
  */
 /**
  * Leistungszeitraum der Rechnung, in ganzen Kalendermonaten: laufend = ab dem Monat des Rechnungsdatums (Vorauszahlung),
- * vorher = die Monate davor (Abrechnung), bis = die Monate bis einschließlich Rechnungsmonat (Abrechnung zum Ende des
- * Zeitraums, #2516), keiner = ohne.
+ * folgend = ab dem Monat danach (Vorauszahlung mit Vorlauf: Rechnung im Dezember für Januar), vorher = die Monate davor
+ * (Abrechnung), bis = die Monate bis einschließlich Rechnungsmonat (Abrechnung zum Ende des Zeitraums, #2516),
+ * keiner = ohne.
  */
 export const SERVICE_PERIOD_MODES = {
   laufend: { label: "Laufender Zeitraum", description: "Ab dem Rechnungsmonat, etwa bei Vorauszahlung." },
+  folgend: { label: "Folgender Zeitraum", description: "Ab dem Monat nach dem Rechnungsmonat, etwa bei Vorauszahlung mit Vorlauf." },
   vorher: { label: "Vergangener Zeitraum", description: "Die Monate vor dem Rechnungsmonat, etwa zur Abrechnung." },
   bis: { label: "Bis zum Rechnungsmonat", description: "Die Monate bis einschließlich Rechnungsmonat." },
   keiner: { label: "Kein Leistungszeitraum", description: "Als Leistungsdatum gilt das Rechnungsdatum." },
@@ -27,11 +29,15 @@ export const SERVICE_PERIOD_KEYS = Object.keys(SERVICE_PERIOD_MODES) as [Service
 /** Bezeichnung und Beschreibung eines Modus in der Auswahl */
 export type ServicePeriodChoice = { label: string; description: string };
 
-/** Bezeichnungen für ein Intervall: bei Wochen ab dem Rechnungsdatum, die Wochen davor bzw. bis zum Rechnungsdatum */
+/**
+ * Bezeichnungen für ein Intervall: bei Wochen ab dem Rechnungsdatum, ab dem nächsten Termin, die Wochen davor bzw. bis
+ * zum Rechnungsdatum
+ */
 export function servicePeriodModes(recurrence: string): Record<ServicePeriodMode, ServicePeriodChoice> {
   if (recurrenceParts(recurrence).weeks === null) return SERVICE_PERIOD_MODES;
   return {
     laufend: { label: "Laufender Zeitraum", description: "Ab dem Rechnungsdatum, etwa bei Vorauszahlung." },
+    folgend: { label: "Folgender Zeitraum", description: "Ab dem nächsten Rechnungstermin, etwa bei Vorauszahlung mit Vorlauf." },
     vorher: { label: "Vergangener Zeitraum", description: "Die Wochen vor dem Rechnungsdatum, etwa zur Abrechnung." },
     bis: { label: "Bis zum Rechnungsdatum", description: "Die Tage bis einschließlich Rechnungsdatum." },
     keiner: SERVICE_PERIOD_MODES.keiner,
@@ -60,11 +66,15 @@ export function addMonthsAnchored(date: string, months: number, anchorDay: numbe
   return iso(targetYear, targetMonth, Math.min(anchorDay, daysInMonth(targetYear, targetMonth)));
 }
 
+/** Erster Monat des Leistungszeitraums, in Monaten ab dem Rechnungsmonat */
+const startMonthOffset = (mode: Exclude<ServicePeriodMode, "keiner">, interval: number) =>
+  ({ laufend: 0, folgend: 1, vorher: -interval, bis: 1 - interval })[mode];
+
 export function servicePeriodFor(issueDate: string, interval: number, mode: ServicePeriodMode): { from: string; to: string } | null {
   if (mode === "keiner") return null;
   const year = Number(issueDate.slice(0, 4));
   const month = Number(issueDate.slice(5, 7)) - 1;
-  const startMonth = mode === "laufend" ? month : mode === "bis" ? month - interval + 1 : month - interval;
+  const startMonth = month + startMonthOffset(mode, interval);
   const startYear = year + Math.floor(startMonth / 12);
   const start = ((startMonth % 12) + 12) % 12;
   const endMonth = start + interval - 1;
@@ -86,16 +96,17 @@ export function nthRecurrenceDate(start: string, recurrence: string, anchorDay: 
 
 /**
  * Leistungszeitraum einer Rechnung. Monate wie servicePeriodFor; Wochen: laufend = die Tage ab dem Rechnungsdatum,
- * vorher = die Tage bis zum Vortag, bis = die Tage bis einschließlich Rechnungsdatum.
+ * folgend = die Tage ab dem nächsten Termin, vorher = die Tage bis zum Vortag, bis = die Tage bis einschließlich
+ * Rechnungsdatum.
  */
 export function invoiceServicePeriod(issueDate: string, recurrence: string, mode: ServicePeriodMode): { from: string; to: string } | null {
   const { weeks, months } = recurrenceParts(recurrence);
   if (weeks === null) return servicePeriodFor(issueDate, months, mode);
   if (mode === "keiner") return null;
   const days = 7 * weeks;
-  if (mode === "laufend") return { from: issueDate, to: addDays(issueDate, days - 1) };
-  if (mode === "bis") return { from: addDays(issueDate, 1 - days), to: issueDate };
-  return { from: addDays(issueDate, -days), to: addDays(issueDate, -1) };
+  // Erster Tag in Tagen ab dem Rechnungsdatum; folgend beginnt ein ganzes Intervall später, am nächsten Termin
+  const start = { laufend: 0, folgend: days, vorher: -days, bis: 1 - days }[mode];
+  return { from: addDays(issueDate, start), to: addDays(issueDate, start + days - 1) };
 }
 
 export const RECURRING_DATE_MIN = "0001-01-01";

@@ -14,8 +14,9 @@ import { gte, max } from "drizzle-orm";
 import type { z } from "zod";
 import { type Db, schema, type Tx } from "../../db/index.ts";
 import { formatDate } from "../../../lib/format.ts";
-import { loadCompany, wirtschaftsjahrDerFirma, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
+import { type Company, loadCompany, wirtschaftsjahrDerFirma, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
 import { elektroIssues } from "./asset-methoden.ts";
+import { wertgrenzenPruefer } from "./asset-wertgrenzen.ts";
 import { type AssetInput, assetInputSchema, insertAsset } from "./assets.ts";
 
 /*
@@ -71,19 +72,26 @@ export async function planAssetCandidates(
   stockKeys: (stock: readonly StockAsset[]) => DuplicateKey[] = (stock) =>
     stock.flatMap((a) => (a.note.trim() ? [...assetKeys(a), ...assetKeys(a, a.note)] : assetKeys(a))),
 ): Promise<PlannedRow<z.output<typeof assetInputSchema>>[]> {
-  const { rechtsform } = await loadCompany(q);
-  const candidates = rows.map((row) => {
-    if (!row.value) return { ...row, value: null };
-    // Wie insertAsset: in GmbH und UG keine Staffel nach § 7 Abs. 2a EStG, schon in der Vorschau
-    const issues = elektroIssues({ method: row.value.method, privateUse: null }, rechtsform);
-    if (issues.length > 0) return { ...row, value: null, errors: issues };
-    const result = assetInputSchema.safeParse({ ...row.value, disposalDate: null, privateUse: null });
-    return result.success ? { ...row, value: result.data } : { ...row, value: null, errors: result.error.issues.map((i) => i.message) };
-  });
+  const company = await loadCompany(q);
+  const candidates = [];
+  const grenzen = wertgrenzenPruefer(q, company);
+  for (const row of rows) candidates.push(await planCandidate(company, grenzen, row));
   const stock = await q
     .select({ name: schema.assets.name, acquisitionDate: schema.assets.acquisitionDate, cost: schema.assets.cost, note: schema.assets.note })
     .from(schema.assets);
   return planRows(candidates, stockKeys(stock));
+}
+
+/** Eine Zeile mit den Prüfungen aus insertAsset, die die Firma brauchen: sonst scheiterte erst das Übernehmen der ganzen Datei */
+async function planCandidate(company: Company, wertgrenzen: ReturnType<typeof wertgrenzenPruefer>, row: RowCandidate<AssetRow>) {
+  if (!row.value) return { ...row, value: null };
+  // In GmbH und UG keine Staffel nach § 7 Abs. 2a EStG
+  const issues = elektroIssues({ method: row.value.method, privateUse: null }, company.rechtsform);
+  if (issues.length > 0) return { ...row, value: null, errors: issues };
+  const result = assetInputSchema.safeParse({ ...row.value, disposalDate: null, privateUse: null });
+  if (!result.success) return { ...row, value: null, errors: result.error.issues.map((i) => i.message) };
+  const grenzen = await wertgrenzen(result.data, result.data.cost);
+  return grenzen.length > 0 ? { ...row, value: null, errors: grenzen } : { ...row, value: result.data };
 }
 
 export interface StockAsset {

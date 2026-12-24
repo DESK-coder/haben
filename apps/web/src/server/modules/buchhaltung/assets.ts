@@ -1,4 +1,4 @@
-import { scheduleInput } from "./asset-plan.ts";
+import { planDerAnlage, scheduleInput, scheduleOf, zaehltImJahr } from "./asset-plan.ts";
 import { UserError } from "../../errors.ts";
 import {
   germanDay,
@@ -7,12 +7,10 @@ import {
   wirtschaftsjahrZu,
   assetAccount,
   assetIssues,
-  depreciationSchedule,
   privateUseMonth,
   privateUseMonths,
   type Cents,
   type PrivateUse,
-  type ScheduleYear,
   iabAbgangZuFrueh,
   nutztHandelsplan,
 } from "@haben/core";
@@ -26,6 +24,7 @@ import { withActor } from "../../db/actor.ts";
 // Für Aufrufer, die das Buchen hier suchen (Tests); gebucht wird in assets-buchen.ts
 export { bookDepreciation } from "./assets-buchen.ts";
 import { elektroIssues, methodValues, switchToLinearProblem } from "./asset-methoden.ts";
+import { wertgrenzenDerAnlage } from "./asset-wertgrenzen.ts";
 import { assetOpeningIssue } from "./asset-opening.ts";
 import { privateUseIssues, privateUseProblem, samePrivateUse } from "./asset-privatnutzung.ts";
 import { documentInputVat, withdrawalForYear, withdrawalProblem } from "./asset-entnahme.ts";
@@ -40,25 +39,6 @@ export type Asset = typeof schema.assets.$inferSelect;
 export class AssetUserError extends UserError {}
 
 export const issuesMessage = (issues: readonly string[]) => `${issues.map((issue) => issue.replace(/\.$/, "")).join(", ")}.`;
-
-/**
- * Plan bis mindestens untilYear: Mit Erinnerungswert hat jedes Jahr bis dahin seine Zeile mit 1 € Buchwert. Jahre sind
- * Wirtschaftsjahre mit Beginn `beginnMonat` (#2880).
- */
-export function scheduleOf(
-  asset: Asset,
-  untilYear: number,
-  { beginnMonat, tax = false, herabsetzung = 0 }: { beginnMonat: number; tax?: boolean; herabsetzung?: number | undefined },
-): ScheduleYear[] {
-  try {
-    return depreciationSchedule(
-      { ...scheduleInput(asset, { beginnMonat, herabsetzung: tax ? herabsetzung : 0 }), specialDepreciation: tax ? asset.specialDepreciation : undefined },
-      untilYear,
-    );
-  } catch {
-    return [];
-  }
-}
 
 /**
  * Privatnutzung eines Jahres: Monate, Entnahme und Umsatzsteuer je Monat; in Monaten als Kleinunternehmer ohne
@@ -118,7 +98,8 @@ export function yearPlan(
   herabsetzung = 0,
 ) {
   const minderung = tax && wirtschaftsjahrNummer(asset.acquisitionDate, beginnMonat) === year ? herabsetzung : 0;
-  const row = scheduleOf(asset, year, { beginnMonat, tax, herabsetzung }).find((r) => r.year === year) ?? null;
+  const { schedule, fehler } = planDerAnlage(asset, year, { beginnMonat, tax, herabsetzung });
+  const row = schedule.find((r) => r.year === year) ?? null;
   const privateUse = privateUseForYear(asset, year, kleinunternehmer);
   const withdrawal = withdrawalForYear(asset, year, kleinunternehmer);
   const hasWork =
@@ -128,7 +109,8 @@ export function yearPlan(
         (privateUse && (privateUse.withdrawal !== 0 || privateUse.vat !== 0)) ||
         (withdrawal && withdrawal.value !== 0),
     );
-  return { row, privateUse, withdrawal, hasWork, minderung };
+  const afaPlanFehler = zaehltImJahr(asset, year, beginnMonat) ? fehler : null;
+  return { schedule, row, privateUse, withdrawal, hasWork, minderung, afaPlanFehler };
 }
 
 export async function bookedYears(ids: string[], q: Db | Tx = db): Promise<Map<string, number[]>> {
@@ -166,13 +148,12 @@ export async function listAssets(year: number, q: Db | Tx = db, ansatz: "standar
     : new Map<string, number>();
   return assets.map((asset) => {
     const minderung = minderungen.get(asset.id) ?? 0;
-    const schedule = scheduleOf(asset, year, { beginnMonat, tax, herabsetzung: minderung });
-    const row = schedule.find((r) => r.year === year) ?? null;
+    const plan = yearPlan(asset, year, beginnMonat, kleinunternehmer, tax, minderung);
+    const { schedule, row } = plan;
     const first = schedule[0]?.year ?? wirtschaftsjahrNummer(asset.acquisitionDate, beginnMonat);
     // Nach dem Plan: Buchwert 0 bzw. vor Beginn kein Eintrag; zur Anzeige den Stand am Jahresende
     const closing = row?.closing ?? (year < first ? null : 0);
     const years = booked.get(asset.id) ?? [];
-    const plan = yearPlan(asset, year, beginnMonat, kleinunternehmer, tax, minderung);
     return {
       ...asset,
       steuerlicheAnschaffungskosten: asset.cost - minderung,
@@ -180,6 +161,7 @@ export async function listAssets(year: number, q: Db | Tx = db, ansatz: "standar
       year: row,
       privateUseYear: privateUseAsBooked(plan.privateUse, gebucht.get(asset.id)),
       pending: plan.hasWork && !years.includes(year),
+      afaPlanFehler: plan.afaPlanFehler,
       closing,
       bookedYears: years.sort((a, b) => a - b),
       editable: years.length === 0 && asset.openingEntryId === null,
@@ -235,7 +217,8 @@ export async function insertAsset(tx: Tx, input: AssetInput): Promise<Asset> {
   const openingIssue = assetOpeningIssue(values.openingDate, values.acquisitionDate);
   if (openingIssue) throw new AssetUserError(openingIssue);
   const plan = scheduleInput({ ...values, openingEntryId: null } as Asset, { beginnMonat: company.wirtschaftsjahrBeginn });
-  const issues = [...assetIssues(plan), ...elektroIssues(values, company.rechtsform), ...privateUseIssues(values)];
+  const grenzen = await wertgrenzenDerAnlage(tx, company, values, values.cost);
+  const issues = [...assetIssues(plan), ...grenzen, ...elektroIssues(values, company.rechtsform), ...privateUseIssues(values)];
   if (issues.length > 0) throw new AssetUserError(issuesMessage(issues));
   const [created] = await tx.insert(schema.assets).values(values).returning();
   return created!;
@@ -312,7 +295,7 @@ export async function updateAsset(actor: string, id: string, input: z.infer<type
     if (iab !== undefined && (next.cost !== asset.cost || next.acquisitionDate !== asset.acquisitionDate || next.openingDate !== asset.openingDate)) {
       throw new AssetUserError("Anschaffungskosten, Anschaffungsdatum und Eröffnungswert sind durch die IAB-Zuordnung gebunden.");
     }
-    await validateUpdatedAsset(tx, next, company, booked, iab);
+    await validateUpdatedAsset(tx, asset, next, company, booked, iab);
     const { id: _id, createdAt: _createdAt, ...values } = next;
     const [updated] = await tx
       .update(schema.assets)

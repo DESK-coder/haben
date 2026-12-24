@@ -179,6 +179,16 @@ describe.skipIf(!testDatabaseUrl)("REST-API für wiederkehrende Vorlagen (#1899,
     expect((await call(editToken, "PATCH", path(id), { servicePeriod: "danach" })).status).toBe(400);
   });
 
+  it("nimmt den folgenden Zeitraum an und liest ihn zurück", async () => {
+    const id = await create({ nextDate: "2026-12-17", servicePeriod: "folgend" });
+    expect(await (await call(readToken, "GET", path(id))).json()).toMatchObject({ id, servicePeriod: "folgend", nextDate: "2026-12-17" });
+    expect((await call(editToken, "PATCH", path(id), { servicePeriod: "laufend" })).status).toBe(200);
+    expect((await call(editToken, "PATCH", path(id), { servicePeriod: "folgend" })).status).toBe(200);
+    expect((await rechnungen.getRecurring(id))?.recurring.servicePeriod).toBe("folgend");
+    // Am Ende des Kalenders passt der Folgemonat nicht mehr hinein
+    expect((await call(editToken, "PATCH", path(id), { nextDate: "9999-12-17" })).status).toBe(422);
+  });
+
   it("setzt beim Wechsel von Wochen auf Monate den Ankertag des bestehenden nächsten Termins", async () => {
     const id = await create();
     expect((await call(editToken, "PATCH", path(id), { recurrence: "P1W" })).status).toBe(200);

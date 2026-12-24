@@ -1,5 +1,5 @@
 {
-  "id": "9858f020-fe9a-4bcd-a4e1-0f64d71f93b2",
+  "id": "e6afd1be-0a49-4410-8c9f-013f3eec7062",
   "prevId": "dbadf717-8327-4a66-95f8-7ac2e5e3f377",
   "version": "7",
   "dialect": "postgresql",
@@ -5401,6 +5401,217 @@
       },
       "isRLSEnabled": false
     },
+    "public.business_plan_values": {
+      "name": "business_plan_values",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "plan_id": {
+          "name": "plan_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cost_type": {
+          "name": "cost_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_id": {
+          "name": "source_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "base_amounts": {
+          "name": "base_amounts",
+          "type": "bigint[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amounts": {
+          "name": "amounts",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "excluded_reason": {
+          "name": "excluded_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "business_plan_values_plan_id_business_plans_id_fk": {
+          "name": "business_plan_values_plan_id_business_plans_id_fk",
+          "tableFrom": "business_plan_values",
+          "tableTo": "business_plans",
+          "columnsFrom": [
+            "plan_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "business_plan_values_origin": {
+          "name": "business_plan_values_origin",
+          "nullsNotDistinct": true,
+          "columns": [
+            "plan_id",
+            "cost_type",
+            "source",
+            "source_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.business_plans": {
+      "name": "business_plans",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "fiscal_year": {
+          "name": "fiscal_year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "period_from": {
+          "name": "period_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "period_to": {
+          "name": "period_to",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "basis_from": {
+          "name": "basis_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "basis_to": {
+          "name": "basis_to",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "distribution": {
+          "name": "distribution",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'saisonal'"
+        },
+        "adjustment": {
+          "name": "adjustment",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "adjustments": {
+          "name": "adjustments",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "business_plans_fiscal_year": {
+          "name": "business_plans_fiscal_year",
+          "columns": [
+            {
+              "expression": "fiscal_year",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "business_plans_period": {
+          "name": "business_plans_period",
+          "value": "\"business_plans\".\"period_from\" <= \"business_plans\".\"period_to\" and \"business_plans\".\"basis_from\" <= \"business_plans\".\"basis_to\""
+        },
+        "business_plans_adjustment": {
+          "name": "business_plans_adjustment",
+          "value": "\"business_plans\".\"adjustment\" >= -10000"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.cash_entries": {
       "name": "cash_entries",
       "schema": "",
@@ -6008,13 +6219,6 @@
           "notNull": true,
           "default": false
         },
-        "invoice_counter_monthly": {
-          "name": "invoice_counter_monthly",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "quote_counter_running": {
           "name": "quote_counter_running",
           "type": "boolean",
@@ -6031,27 +6235,6 @@
         },
         "delivery_note_counter_running": {
           "name": "delivery_note_counter_running",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "quote_counter_monthly": {
-          "name": "quote_counter_monthly",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "order_confirmation_counter_monthly": {
-          "name": "order_confirmation_counter_monthly",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "delivery_note_counter_monthly": {
-          "name": "delivery_note_counter_monthly",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -8631,7 +8814,7 @@
         },
         "delivery_notes_number_circle": {
           "name": "delivery_notes_number_circle",
-          "value": "(\"delivery_notes\".\"number_year\" = 0 or \"delivery_notes\".\"number_year\" = extract(year from \"delivery_notes\".\"issue_date\") or \"delivery_notes\".\"number_year\" = extract(year from \"delivery_notes\".\"issue_date\") * 12 + extract(month from \"delivery_notes\".\"issue_date\")) and \"delivery_notes\".\"number_counter\" > 0"
+          "value": "(\"delivery_notes\".\"number_year\" = 0 or \"delivery_notes\".\"number_year\" = extract(year from \"delivery_notes\".\"issue_date\")) and \"delivery_notes\".\"number_counter\" > 0"
         }
       },
       "isRLSEnabled": false
@@ -20917,7 +21100,7 @@
         },
         "order_confirmations_number_circle": {
           "name": "order_confirmations_number_circle",
-          "value": "(\"order_confirmations\".\"number_year\" = 0 or \"order_confirmations\".\"number_year\" = extract(year from \"order_confirmations\".\"issue_date\") or \"order_confirmations\".\"number_year\" = extract(year from \"order_confirmations\".\"issue_date\") * 12 + extract(month from \"order_confirmations\".\"issue_date\")) and \"order_confirmations\".\"number_counter\" > 0"
+          "value": "(\"order_confirmations\".\"number_year\" = 0 or \"order_confirmations\".\"number_year\" = extract(year from \"order_confirmations\".\"issue_date\")) and \"order_confirmations\".\"number_counter\" > 0"
         }
       },
       "isRLSEnabled": false

@@ -148,9 +148,59 @@ describe("Leistungszeitraum bis zum Rechnungsmonat (#2516)", () => {
   });
 
   it("steht in der Auswahl nach dem vergangenen Zeitraum, mit eigener Bezeichnung für Wochen", () => {
-    expect(Object.keys(servicePeriodModes("P3M"))).toEqual(["laufend", "vorher", "bis", "keiner"]);
+    expect(Object.keys(servicePeriodModes("P3M"))).toEqual(["laufend", "folgend", "vorher", "bis", "keiner"]);
     expect(servicePeriodModes("P3M").bis).toEqual({ label: "Bis zum Rechnungsmonat", description: "Die Monate bis einschließlich Rechnungsmonat." });
     expect(servicePeriodModes("P2W").bis).toEqual({ label: "Bis zum Rechnungsdatum", description: "Die Tage bis einschließlich Rechnungsdatum." });
-    expect(Object.keys(servicePeriodModes("P2W"))).toEqual(["laufend", "vorher", "bis", "keiner"]);
+    expect(Object.keys(servicePeriodModes("P2W"))).toEqual(["laufend", "folgend", "vorher", "bis", "keiner"]);
+  });
+});
+
+describe("Leistungszeitraum ab dem Folgemonat", () => {
+  it("beginnt im Monat nach dem Rechnungsmonat: Rechnung am 17.12. für Januar", () => {
+    expect(invoiceServicePeriod("2026-12-17", "P1M", "folgend")).toEqual({ from: "2027-01-01", to: "2027-01-31" });
+    expect(invoiceServicePeriod("2026-12-17", "P1Y", "folgend")).toEqual({ from: "2027-01-01", to: "2027-12-31" });
+    expect(invoiceServicePeriod("2026-12-17", "P3M", "folgend")).toEqual({ from: "2027-01-01", to: "2027-03-31" });
+    // Mitten im Jahr, über den Februar eines Schaltjahrs und am Monatsende
+    expect(invoiceServicePeriod("2027-05-31", "P4M", "folgend")).toEqual({ from: "2027-06-01", to: "2027-09-30" });
+    expect(servicePeriodFor("2028-01-31", 1, "folgend")).toEqual({ from: "2028-02-01", to: "2028-02-29" });
+    expect(servicePeriodFor("2026-11-03", 2, "folgend")).toEqual({ from: "2026-12-01", to: "2027-01-31" });
+  });
+
+  it("bei Wochen die Tage ab dem nächsten Termin", () => {
+    expect(invoiceServicePeriod("2026-12-21", "P1W", "folgend")).toEqual({ from: "2026-12-28", to: "2027-01-03" });
+    expect(invoiceServicePeriod("2026-11-23", "P2W", "folgend")).toEqual({ from: "2026-12-07", to: "2026-12-20" });
+    expect(invoiceServicePeriod("2026-12-14", "P4W", "folgend")).toEqual({ from: "2027-01-11", to: "2027-02-07" });
+    // Schließt lückenlos an den laufenden Zeitraum an und beginnt am nächsten Termin
+    expect(invoiceServicePeriod("2026-11-23", "P2W", "folgend")!.from).toBe(nextRecurrenceDate("2026-11-23", "P2W", 23));
+  });
+
+  it("Platzhalter nennen den kommenden Zeitraum", () => {
+    const monat = invoiceServicePeriod("2026-12-17", "P1M", "folgend")!;
+    expect(fillPlaceholders("Abo {monat} {jahr} ({quartal}): {zeitraum}", monat)).toBe("Abo Januar 2027 (Q1): Januar 2027");
+    const jahr = invoiceServicePeriod("2026-12-17", "P1Y", "folgend")!;
+    expect(fillPlaceholders("{zeitraum}", jahr)).toBe("Januar – Dezember 2027");
+  });
+
+  it("Termin und Zeitraum für Vorschau und Lauf, bis zum Ende des Kalenders", () => {
+    expect(invoiceRecurrenceSchedule("2026-12-17", "P1M", "folgend")).toEqual({
+      nextDate: "2027-01-17",
+      period: { from: "2027-01-01", to: "2027-01-31" },
+    });
+    expect(invoiceRecurrenceSchedule("9999-11-30", "P1M", "folgend")).toEqual({
+      nextDate: "9999-12-30",
+      period: { from: "9999-12-01", to: "9999-12-31" },
+    });
+    expect(invoiceRecurrenceSchedule("9999-12-31", "P1M", "folgend")).toBeNull();
+  });
+
+  it("steht in der Auswahl nach dem laufenden Zeitraum, mit eigener Beschreibung für Wochen", () => {
+    expect(servicePeriodModes("P1M").folgend).toEqual({
+      label: "Folgender Zeitraum",
+      description: "Ab dem Monat nach dem Rechnungsmonat, etwa bei Vorauszahlung mit Vorlauf.",
+    });
+    expect(servicePeriodModes("P2W").folgend).toEqual({
+      label: "Folgender Zeitraum",
+      description: "Ab dem nächsten Rechnungstermin, etwa bei Vorauszahlung mit Vorlauf.",
+    });
   });
 });

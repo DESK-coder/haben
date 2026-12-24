@@ -9,6 +9,7 @@ import { elektroIssues } from "./asset-methoden.ts";
 import { privateUseIssues } from "./asset-privatnutzung.ts";
 import { assetOpeningIssue } from "./asset-opening.ts";
 import { scheduleInput } from "./asset-plan.ts";
+import { wertgrenzenDerAnlage } from "./asset-wertgrenzen.ts";
 import type { assetUpdateSchema } from "./asset-schema.ts";
 import { type Asset, AssetUserError, issuesMessage } from "./assets.ts";
 import { pruefeBetriebDerZuordnungen } from "./iab.ts";
@@ -34,13 +35,8 @@ function pruefeGrenze({ acquisitionDate, openingDate }: Asset): void {
   if (openingIssue) throw new AssetUserError(`Erster Tag in Haben: ${openingIssue}`);
 }
 
-export async function validateUpdatedAsset(
-  tx: Tx,
-  next: Asset,
-  { rechtsform, wirtschaftsjahrBeginn: beginnMonat }: Pick<Company, "rechtsform" | "wirtschaftsjahrBeginn">,
-  booked: boolean,
-  iab: number | undefined,
-) {
+export async function validateUpdatedAsset(tx: Tx, vorher: Asset, next: Asset, company: Company, booked: boolean, iab: number | undefined) {
+  const { rechtsform, wirtschaftsjahrBeginn: beginnMonat } = company;
   // Gebucht oder aus einem Beleg sind beide Tage gesperrt und gelten, wie sie gespeichert sind (#3804)
   if (!booked && next.documentId === null) pruefeGrenze(next);
   const handelsplan = nutztHandelsplan(rechtsform);
@@ -62,7 +58,11 @@ export async function validateUpdatedAsset(
   // Gesperrte Altdaten dürfen eine Änderung der Bezeichnung oder des Abgangs nicht verhindern.
   const openingIssue = assetOpeningIssue(next.openingDate, next.acquisitionDate, !booked);
   const useIssues = booked ? [] : privateUseIssues(next, await privateUseAcquisitionDate(tx, next));
-  const issues = [...(openingIssue ? [openingIssue] : []), ...assetIssues(bookInput), ...elektroIssues(next, rechtsform), ...useIssues];
+  // Mit Beleg stehen Methode und Kosten fest und sind beim Buchen geprüft: Umbenennen und Abgang gehen immer (#3922)
+  // Ohne Änderung daran bleibt die Entscheidung vom Anlegen, auch wenn sich der Vorsteuerabzug inzwischen geändert hat
+  const neuZuPruefen = (["method", "cost", "acquisitionDate", "kost1Id"] as const).some((feld) => next[feld] !== vorher[feld]);
+  const grenzen = !booked && next.documentId === null && neuZuPruefen ? await wertgrenzenDerAnlage(tx, company, next, bookInput.cost) : [];
+  const issues = [...(openingIssue ? [openingIssue] : []), ...assetIssues(bookInput), ...grenzen, ...elektroIssues(next, rechtsform), ...useIssues];
   if (issues.length > 0) throw new AssetUserError(issuesMessage(issues));
 }
 

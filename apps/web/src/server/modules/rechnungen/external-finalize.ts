@@ -24,7 +24,8 @@ import type { UmsatzStand } from "./umsatzgrenze.ts";
  *
  * Geprüft wird am gelesenen Stand des Entwurfs. Festgeschrieben wird nur, wenn er unter der Sperre noch derselbe ist
  * (draft-version.ts); sonst, etwa nach einem PATCH eines zweiten Tokens, beginnt die Prüfung von vorn. Eine stornierte
- * Rechnung versendet die API nicht, auch wenn das in Haben von Hand geht.
+ * Rechnung versendet die API nicht, auch wenn das in Haben von Hand geht. Abschlags- und Schlussrechnungen bleiben ganz in
+ * Haben (#3873).
  */
 
 export type Versand = { status: "gesendet" | "schon_gesendet" | "nicht_verlangt" } | { status: "fehlgeschlagen"; fehler: string };
@@ -129,6 +130,9 @@ async function attempt(actor: string, id: string, optionen: Optionen, versuch: n
   }
   if (invoice.externalSource !== source) {
     return refused("forbidden", `Dieses Token darf nur Entwürfe der Quelle „${source}“ festschreiben, diese Rechnung kommt aus „${invoice.externalSource}“.`);
+  }
+  if (invoice.variant) {
+    return refused("unprocessable", "Abschlags- und Schlussrechnungen werden nur in Haben festgeschrieben und versendet.");
   }
   if (invoice.status !== "draft") {
     // Auch eine in Haben von Hand festgeschriebene Rechnung der Quelle geht ohne den Schalter nur mit „Bereits bezahlt“ per API hinaus

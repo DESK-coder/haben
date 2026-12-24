@@ -1,7 +1,19 @@
 import { inCents, QUOTE_LINE_KINDS, QUOTE_VALID_DAYS, type QuoteListStatus } from "@haben/core";
 import { z } from "zod";
 import { externalReferenceSchema, quoteDraftSchema } from "../rechnungen/index.ts";
-import { CENTS, invoiceSchema, isoDate, lineInputSchema, optional, page, pageQuery, requestSchemas, responseSchemas, timestamp } from "./schemas.ts";
+import {
+  CENTS,
+  invoiceSchema,
+  isoDate,
+  lineInputSchema,
+  lineSchema,
+  optional,
+  page,
+  pageQuery,
+  requestSchemas,
+  responseSchemas,
+  timestamp,
+} from "./schemas.ts";
 
 /*
  * Schemas der REST-API für Angebote (#297): lesen, Entwürfe anlegen und ändern. Positionen, Steuerangaben und Referenzen
@@ -121,7 +133,7 @@ const quoteSummaryShape = {
 export const quoteSummarySchema = z.object(quoteSummaryShape).register(responseSchemas, { id: "QuoteSummary" });
 export const quoteListSchema = page(quoteSummarySchema).register(responseSchemas, { id: "QuoteList" });
 
-const quoteLineSchema = invoiceFields.lines.element.extend({
+const quoteLineSchema = lineSchema.extend({
   kind: z.enum(QUOTE_LINE_KINDS).nullable().describe("optional oder alternative zur Hauptposition davor: zählt nicht zur Summe; null = normale Position"),
 });
 

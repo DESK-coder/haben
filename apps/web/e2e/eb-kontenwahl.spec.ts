@@ -1,14 +1,12 @@
-import { generateKeyPairSync } from "node:crypto";
-import { createServer, type IncomingMessage, type Server } from "node:http";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { EB_KONTENWAHL_PORT } from "./durchlaeufe.ts";
+import { EB_KONTENWAHL_PORT, portFuer } from "./durchlaeufe.ts";
 import { axeVerstoesse, bankVerbinden, durchlaufSeite, einrichten, ohneAxeVerstoesse } from "./einrichtung.ts";
+import { type EnableBankingAttrappe, enableBankingAttrappe } from "./enablebanking-attrappe.ts";
 import { gehe } from "./warten.ts";
 
 /**
  * Konten wählen beim Verbinden über Enable Banking (#2168) in eigener, leerer Datenbank (Projekt „eb-kontenwahl“,
- * e2e/durchlaeufe.ts). Die API baut ein kleiner Server auf EB_KONTENWAHL_PORT nach; statt der Anmeldung bei der Bank
- * leitet er gleich zurück zu Haben, wie die Bank nach der Freigabe.
+ * e2e/durchlaeufe.ts). Die API samt der Seite der Bank baut enablebanking-attrappe.ts auf EB_KONTENWAHL_PORT nach.
  */
 
 test.describe.configure({ mode: "serial" });
@@ -24,78 +22,35 @@ function tag(offset: number): string {
   return new Date(Math.max(datum, Date.UTC(heute.getFullYear(), 0, 1))).toISOString().slice(0, 10);
 }
 
-const api = {
-  anfragen: [] as { method: string; path: string }[],
-  sitzungen: 0,
-  /** Freigegeben: drei Euro-Konten mit IBAN und eine Kreditkarte ohne */
-  konten: [
-    { key: "giro", account_id: { iban: GIRO }, product: "Girokonto", currency: "EUR" },
-    { key: "tagesgeld", account_id: { iban: TAGESGELD }, details: "Tagesgeld", currency: "EUR" },
-    { key: "ruecklage", account_id: { iban: RUECKLAGE }, name: "Rücklage", currency: "EUR" },
-    { key: "karte", account_id: {}, name: "Kreditkarte", currency: "EUR" },
-  ],
-  umsaetze: { giro: [tag(-3)] } as Record<string, string[]>,
-};
+/** Freigegeben: drei Euro-Konten mit IBAN und eine Kreditkarte ohne */
+const KONTEN = [
+  {
+    key: "giro",
+    iban: GIRO,
+    produkt: "Girokonto",
+    umsaetze: [{ tag: tag(-3), betrag: "1190.00", name: "Muster GmbH", zweck: "Rechnung RE-2026-0042", ref: "G1" }],
+  },
+  { key: "tagesgeld", iban: TAGESGELD, bezeichnung: "Tagesgeld", umsaetze: [] },
+  { key: "ruecklage", iban: RUECKLAGE, inhaber: "Rücklage", umsaetze: [] },
+  { key: "karte", inhaber: "Kreditkarte", umsaetze: [] },
+];
 
 let page: Page;
 let pageErrors: string[] = [];
-let server: Server;
-
-async function koerper(request: IncomingMessage): Promise<Record<string, string>> {
-  const teile: Buffer[] = [];
-  for await (const teil of request) teile.push(teil as Buffer);
-  return teile.length > 0 ? JSON.parse(Buffer.concat(teile).toString("utf8")) : {};
-}
+let api: EnableBankingAttrappe;
 
 test.beforeAll(async ({ browser }) => {
   ({ page, pageErrors } = await durchlaufSeite(browser));
-  server = createServer(async (request, response) => {
-    const send = (status: number, body: unknown) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
-    const method = request.method ?? "GET";
-    const url = new URL(request.url ?? "/", "http://localhost");
-    api.anfragen.push({ method, path: url.pathname });
-    if (url.pathname === "/aspsps")
-      return send(200, { aspsps: [{ name: "Testbank", country: "DE", psu_types: ["business"], maximum_consent_validity: 90 * 86_400 }] });
-    if (url.pathname === "/auth") {
-      // Statt der Anmeldung bei der Bank gleich zurück zu Haben, mit state und code wie nach der Freigabe
-      const { redirect_url, state } = await koerper(request);
-      return send(200, { url: `${redirect_url}?state=${encodeURIComponent(state!)}&code=e2e`, authorization_id: "a1" });
-    }
-    if (url.pathname === "/sessions" && method === "POST") {
-      const n = ++api.sitzungen;
-      return send(200, {
-        session_id: `sess-${n}`,
-        access: { valid_until: new Date(Date.now() + 90 * 86_400_000).toISOString() },
-        accounts: api.konten.map(({ key, ...konto }) => ({ uid: `${key}-${n}`, ...konto })),
-      });
-    }
-    if (url.pathname.startsWith("/sessions/") && method === "DELETE") return response.writeHead(204).end();
-    const konto = /^\/accounts\/(\w+)-\d+\/(transactions|balances|details)$/.exec(url.pathname);
-    if (konto?.[2] === "balances") return send(200, { balances: [] });
-    if (konto?.[2] === "transactions") {
-      const ab = url.searchParams.get("date_from") ?? "";
-      const transactions = (api.umsaetze[konto[1]!] ?? [])
-        .filter((d) => d >= ab)
-        .map((d) => ({
-          entry_reference: `${konto[1]}-${d}`,
-          transaction_amount: { currency: "EUR", amount: "1190.00" },
-          credit_debit_indicator: "CRDT",
-          status: "BOOK",
-          booking_date: d,
-          value_date: d,
-          debtor: { name: "Muster GmbH" },
-          remittance_information: ["Rechnung RE-2026-0042"],
-        }));
-      return send(200, { transactions, continuation_key: null });
-    }
-    return send(404, { message: "nicht nachgebaut" });
+  api = await enableBankingAttrappe({
+    port: EB_KONTENWAHL_PORT,
+    rueckleitung: `http://localhost:${portFuer("eb-kontenwahl")}/api/bank/callback`,
+    banken: [{ name: "Testbank", tage: 90, konten: KONTEN }],
   });
-  await new Promise<void>((resolve) => server.listen(EB_KONTENWAHL_PORT, "127.0.0.1", resolve));
 });
 
 test.afterAll(async () => {
   await page.context().close();
-  await new Promise((resolve) => server?.close(resolve));
+  await api?.schliessen();
 });
 
 test.afterEach(() => {
@@ -113,11 +68,12 @@ async function punkt(z: Locator, name: string): Promise<Locator> {
   return page.getByRole("menuitem", { name, exact: true });
 }
 
-/** Über Enable Banking bei der Testbank anmelden; die Bank leitet zurück zur Wahl */
+/** Über Enable Banking bei der Testbank freigeben; die Bank leitet zurück zur Wahl */
 async function anmelden() {
   await gehe(page, "/bank");
   await bankVerbinden(page, "Online-Banking über Enable Banking (PSD2)");
   await page.getByRole("button", { name: "Weiter zur Bank" }).click();
+  await page.getByRole("link", { name: "Freigeben" }).click();
   await page.waitForURL(/\/bank\?.*wahl=/);
   await expect(wahl()).toBeVisible();
 }
@@ -128,12 +84,7 @@ test("Einrichten und Zugang zu Enable Banking speichern", async () => {
   const card = page.getByRole("form", { name: "Automatischer Kontoabruf" });
   // Die Karte beginnt eingeklappt
   await card.getByRole("button", { name: "Automatischer Kontoabruf", exact: true }).click();
-  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  await card.getByLabel("Privater Schlüssel (.pem)").setInputFiles({
-    name: "0b7c3f1e-1234-4abc-9def-0123456789ab.pem",
-    mimeType: "application/x-pem-file",
-    buffer: Buffer.from(privateKey.export({ type: "pkcs8", format: "pem" })),
-  });
+  await card.getByLabel("Privater Schlüssel (.pem)").setInputFiles(api.schluesseldatei());
   await card.getByRole("button", { name: "Prüfen und speichern" }).click();
   await expect(card.getByText("Zugang geprüft und verschlüsselt gespeichert")).toBeVisible();
 });
@@ -146,7 +97,7 @@ test("Nach der Freigabe bei der Bank: Konten wählen, nur die gewählten legt Ha
   await expect(wahl()).toContainText("1 Konten ohne IBAN (z. B. Kreditkarten) werden nicht abgerufen.");
   await expect(wahl()).toContainText("einschränken kannst du sie nur bei der Bank");
   // Bis zur Wahl ruft Haben nichts ab
-  expect(api.anfragen.filter((a) => a.path.endsWith("/transactions"))).toEqual([]);
+  expect(api.anfragen.filter((a) => a.startsWith("Umsätze"))).toEqual([]);
 
   // Barrierefrei am Desktop und am Handy, die Kontraste auch dunkel (die übrigen Farben prüft src/lib/theme-kontrast.test.ts);
   // die Wahl bleibt offen, solange sie in der Adresse steht
@@ -191,13 +142,14 @@ test("„Konten wählen“ an der Verbindung ändert die Konten ohne neue Anmeld
   await wahl().getByRole("button", { name: "Übernehmen" }).click();
   await expect(meldung()).toContainText("Neu angelegt: Testbank Tagesgeld …2051.");
   await expect(meldung()).toContainText("Nicht mehr abgerufen: Testbank Rücklage …6199.");
-  expect(api.sitzungen).toBe(1);
+  expect(api.anfragen.filter((a) => a === "POST /sessions")).toHaveLength(1);
   // Die Rücklage bleibt mit ihren Daten als Konto ohne Abruf
   await expect(zeile("Testbank Rücklage …6199")).not.toContainText("Testbank · Abruf");
   await expect(zeile("Testbank Tagesgeld …2051")).toContainText("Testbank · Abruf");
 });
 
 test("Eine offene Wahl bleibt nach „Abbrechen“ an der Verbindung; neu verbunden wählt Haben die bisher abgerufenen vor", async () => {
+  const [bisherige] = api.sitzungen();
   await anmelden();
   await expect(konto("Girokonto …9890")).toBeChecked();
   await expect(konto("Tagesgeld …2051")).toBeChecked();
@@ -216,6 +168,7 @@ test("Eine offene Wahl bleibt nach „Abbrechen“ an der Verbindung; neu verbun
   await wahl().getByRole("button", { name: "Übernehmen" }).click();
   await expect(meldung()).toContainText("Testbank verbunden");
   // Die bisherige Zustimmung hat keine Konten mehr: Haben beendet sie auch bei Enable Banking
-  expect(api.anfragen).toContainEqual({ method: "DELETE", path: "/sessions/sess-1" });
+  expect(api.sitzungen()).toHaveLength(1);
+  expect(api.sitzungen()).not.toContainEqual(bisherige);
   await expect(zeile("Konten noch nicht gewählt")).toHaveCount(0);
 });

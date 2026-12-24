@@ -155,6 +155,8 @@ export const DURCHLAEUFE = {
   "belege-steuern-karte": 106,
   // Google Play und App Store (#2099): Finanzberichte von den nachgebauten APIs auf STORES_PORT
   "stores-abruf": 107,
+  // Kontoabruf über Enable Banking (#2099): nur dieser Server fragt die nachgebaute API auf EB_ABRUF_PORT; 108 gehört STORES_PORT
+  "enablebanking-abruf": 109,
 } as const;
 export type Durchlauf = keyof typeof DURCHLAEUFE;
 
@@ -402,5 +404,8 @@ export const habenFirmen = (eigene: string, andere = ANDERE_FIRMEN) =>
 /** Nachgebaute eBay-API, neben dem eigenen Browserdurchlauf. */
 export const EBAY_PORT = PORT + 60;
 
-/** Nachgebaute Enable-Banking-API in eb-kontenwahl.spec.ts, mit Sitzungen und Umsätzen (ENABLE_BANKING_API_URL) */
+/** Nachgebaute Enable-Banking-API für eb-kontenwahl.spec.ts (e2e/enablebanking-attrappe.ts, ENABLE_BANKING_API_URL) */
 export const EB_KONTENWAHL_PORT = PORT + 62;
+
+/** Nachgebaute Enable-Banking-API in enablebanking-abruf.spec.ts (e2e/enablebanking-attrappe.ts, ENABLE_BANKING_API_URL) */
+export const EB_ABRUF_PORT = PORT + 110;

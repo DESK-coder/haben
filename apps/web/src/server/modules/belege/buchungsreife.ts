@@ -12,6 +12,7 @@ import {
   VOLLER_ABZUG,
   assetDateIssue,
   assetIssues,
+  wertgrenzenIssues,
   datumDeutsch,
   LETZTES_ANLAGEDATUM,
   maxDegressiveRate,
@@ -281,7 +282,7 @@ function anlagenIssues(doc: Document, positionen: readonly Belegposition[], bele
   return anlagen.flatMap(({ asset, positionen: eigene }) => {
     // Eine Abrechnung über einen Zeitraum bucht die Differenz, nicht ihre Positionen (#3005)
     const net = doc.abrechnung ? belegNetto : eigene.reduce((s, p) => s + p.net, 0);
-    const issues = assetIssues(documentScheduleAsset(asset, tag, net));
+    const issues = [...assetIssues(documentScheduleAsset(asset, tag, net)), ...wertgrenzenIssues(asset.method, net)];
     return doc.furtherAssets?.length ? issues.map((issue) => `„${asset.name}“: ${issue}`) : issues;
   });
 }

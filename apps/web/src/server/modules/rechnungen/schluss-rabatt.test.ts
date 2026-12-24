@@ -150,4 +150,51 @@ describe.skipIf(!testDatabaseUrl)("Schlussrechnung mit Gesamtrabatt (Postgres)",
       expect(await invoices.openAbschlaege()).toEqual([]);
     }, 60_000);
   });
+
+  describe("Abzüge beim Speichern (#3873)", () => {
+    beforeEach(() => setup("SKR03", "soll"));
+
+    const eingabe = (extra: Partial<Parameters<typeof invoices.createDraft>[1]>) => ({
+      contactId,
+      issueDate: "2026-12-05",
+      serviceFrom: null,
+      serviceTo: null,
+      paymentTermDays: 0,
+      format: "zugferd" as const,
+      note: "",
+      lines: [line("Leistung", 100_000, 1900)],
+      ...extra,
+    });
+    const abschlag = async (issueDate: string, unitPrice: number) =>
+      invoices.finalizeInvoice(
+        actor,
+        (await invoices.createDraft(actor, eingabe({ issueDate, variant: "abschlag", lines: [line("Abschlag", unitPrice, 1900)] }))).id,
+        kleinunternehmerStand,
+      );
+    const entwuerfe = async () => (await sql`select count(*)::int as n from invoices where status = 'draft'`)[0]!.n;
+
+    it("der Editor speichert auch Abschläge über der Leistung; mit checkDeductions wird daraus ein Fehler am Feld deducts", async () => {
+      const zuHoch = { variant: "schluss" as const, deducts: [(await abschlag("2026-10-01", 100_001)).id] };
+      const fehler = { message: "Die Abschläge übersteigen die Gesamtleistung.", felder: ["deducts"] };
+      await expect(invoices.createDraft(actor, eingabe(zuHoch), {}, { checkDeductions: true })).rejects.toMatchObject(fehler);
+      const reference = { externalSource: "auftrag", externalId: "1" };
+      await expect(invoices.createDraftForReference(actor, eingabe(zuHoch), reference, { checkDeductions: true })).rejects.toMatchObject(fehler);
+      expect(await entwuerfe()).toBe(0);
+
+      const entwurf = await invoices.createDraft(actor, eingabe(zuHoch));
+      expect(entwurf).toMatchObject({ variant: "schluss", net: -1 });
+      expect(await invoices.updateDraft(actor, entwurf.id, eingabe({ ...zuHoch, note: "Editor" }))).toMatchObject({ note: "Editor", net: -1 });
+      await expect(invoices.updateDraft(actor, entwurf.id, eingabe({ ...zuHoch, note: "API" }), undefined, "ersetzen")).rejects.toMatchObject(fehler);
+      expect((await invoices.getInvoice(entwurf.id))!.invoice.note).toBe("Editor");
+      expect(await invoices.finalizeIssues(entwurf.id)).toContain("Die Abschläge übersteigen die Gesamtleistung");
+    }, 60_000);
+
+    it("zieht die Abschläge nach Datum und Nummer ab, egal in welcher Reihenfolge sie genannt sind", async () => {
+      const zweiter = await abschlag("2026-11-01", 20_000);
+      const erster = await abschlag("2026-11-01", 10_000);
+      const deducts = [erster.id, zweiter.id, erster.id];
+      const { id } = await invoices.createDraft(actor, eingabe({ variant: "schluss", deducts }));
+      expect((await invoices.getInvoice(id))!.lines.map((l) => l.deductionOf)).toEqual([null, zweiter.id, erster.id]);
+    }, 60_000);
+  });
 });

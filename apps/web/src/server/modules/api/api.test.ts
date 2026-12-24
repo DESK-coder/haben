@@ -913,7 +913,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       const unknown = await call(t, "POST", "/rechnungen", draft({ contactId: "00000000-0000-4000-8000-000000000000" }));
       expect(unknown.status).toBe(422);
       expect(unknown.json!.error!.message).toMatch(/Kontakt/);
-      expect((await call(t, "POST", "/rechnungen", draft({ variant: "schluss" }))).status).toBe(400);
+      expect((await call(t, "POST", "/rechnungen", draft({ advanceType: "teilleistung" }))).status).toBe(400);
       expect((await call(t, "POST", "/rechnungen", draft({ lines: [] }))).status).toBe(400);
       const badLine = await call(t, "POST", "/rechnungen", draft({ lines: [{ description: "x", quantity: 1.5, unit: "Stk.", unitPrice: 100, taxRate: 19 }] }));
       expect(badLine.status).toBe(400);

@@ -36,7 +36,11 @@ export const recurringInputSchema = z.object({
   recurrence: recurringIntervalSchema,
   nextDate: isoDate,
   endDate: isoDate.nullable(),
-  servicePeriod: z.enum(SERVICE_PERIOD_KEYS),
+  servicePeriod: z
+    .enum(SERVICE_PERIOD_KEYS)
+    .describe(
+      "Leistungszeitraum der erzeugten Rechnung in ganzen Monaten, bei Wochen in Tagen: laufend = ab dem Rechnungsmonat; folgend = ab dem Monat danach (bei Wochen ab dem nächsten Termin); vorher = die Monate davor; bis = bis einschließlich Rechnungsmonat; keiner = ohne",
+    ),
   mode: z.enum(["entwurf", "festschreiben"]),
   /** Nur mit festschreiben wirksam */
   sendByMail: z.boolean().default(false),

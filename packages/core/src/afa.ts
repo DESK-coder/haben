@@ -50,7 +50,7 @@ export const ASSET_KINDS = {
 export type AssetKind = keyof typeof ASSET_KINDS;
 export const ASSET_KIND_KEYS = Object.keys(ASSET_KINDS) as [AssetKind, ...AssetKind[]];
 
-/** Grenzen netto in Cent (bzw. brutto ohne Vorsteuerabzug) */
+/** Grenzen netto in Cent, auch ohne Vorsteuerabzug */
 export const GWG_LIMIT: Cents = 80_000;
 export const SAMMELPOSTEN_MIN: Cents = 25_001;
 export const SAMMELPOSTEN_MAX: Cents = 100_000;
@@ -180,8 +180,6 @@ export interface ScheduleAsset {
   acquisitionDate: string;
   /** Anschaffungskosten netto (ohne Vorsteuerabzug brutto) */
   cost: Cents;
-  /** Netto für die Grenzen von GWG und Sammelposten, wenn cost die nicht abziehbare Vorsteuer enthält */
-  netCost?: Cents;
   method: AssetMethod;
   /** Nur bei linear und degressiv */
   usefulLifeMonths: number | null;
@@ -239,16 +237,22 @@ export function openingDateIssue(openingDate: string, acquisitionDate?: string |
     : "Der erste Tag in Haben ist ein Monatserster; der Restbuchwert gilt zum Vortag.";
 }
 
-/** Prüft die Eingaben; leer = in Ordnung */
+/**
+ * Grenzen von GWG und Sammelposten (§ 6 Abs. 2 und 2a EStG) gegen den Nettobetrag, auch wenn die Anschaffungskosten die
+ * nicht abziehbare Vorsteuer enthalten (§ 9b Abs. 1 EStG, R 9b Abs. 2 EStR); leer = in Ordnung. Geprüft wird beim
+ * Entstehen der Anlage, nicht in assetIssues: Der Plan rechnet mit den Anschaffungskosten (#3922).
+ */
+export function wertgrenzenIssues(method: AssetMethod, net: Cents): string[] {
+  if (method === "gwg" && net > GWG_LIMIT) return ["Als GWG nur bis 800 € netto"];
+  if (method === "sammelposten" && (net < SAMMELPOSTEN_MIN || net > SAMMELPOSTEN_MAX)) return ["Sammelposten nur von 250,01 € bis 1.000 € netto"];
+  return [];
+}
+
+/** Prüft die Eingaben ohne die Wertgrenzen (wertgrenzenIssues); leer = in Ordnung */
 export function assetIssues(asset: ScheduleAsset): string[] {
   const issues: string[] = [];
   if (asset.cost <= 0) issues.push("Anschaffungskosten müssen positiv sein");
   if (usesUsefulLife(asset.method) && (!asset.usefulLifeMonths || asset.usefulLifeMonths < 1)) issues.push("Nutzungsdauer fehlt");
-  const net = asset.netCost ?? asset.cost;
-  if (asset.method === "gwg" && net > GWG_LIMIT) issues.push("Als GWG nur bis 800 € netto");
-  if (asset.method === "sammelposten" && (net < SAMMELPOSTEN_MIN || net > SAMMELPOSTEN_MAX)) {
-    issues.push("Sammelposten nur von 250,01 € bis 1.000 € netto");
-  }
   if (asset.opening) {
     if (asset.opening.date < asset.acquisitionDate) issues.push("Der erste Tag in Haben liegt vor der Anschaffung");
     if (asset.opening.bookValue < 0 || asset.opening.bookValue > asset.cost) issues.push("Restbuchwert muss zwischen 0 und den Anschaffungskosten liegen");

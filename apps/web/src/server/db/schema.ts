@@ -1,4 +1,4 @@
-import type { AufnahmeWoche, Uebergangskorrektur, Allocation, Gesellschafterbeschluss, KommunikationEintrag } from "@haben/core";
+import type { AufnahmeWoche, Uebergangskorrektur, Allocation, Gesellschafterbeschluss, KommunikationEintrag, PlanKostenart } from "@haben/core";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -43,6 +43,7 @@ import {
   TAX_TREATMENT_KEYS,
   SELF_ASSESSED_TAX_KEYS,
   EXCHANGE_RATE_SOURCE_KEYS,
+  PLAN_HERKUENFTE,
   DAUERBELEG_STATUS_KEYS,
   STEUERART_KEYS,
   STEUER_POSTEN_KEYS,
@@ -4534,6 +4535,64 @@ export const loans = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("loans_name_trgm_idx").using("gin", sql`haben_unaccent(${t.name}) gin_trgm_ops`)],
+);
+
+/**
+ * Plan für die BWA (#1611), einer je Wirtschaftsjahr. Bucht nichts und liegt außerhalb jedes Siegels; er lässt sich ändern
+ * und löschen, das Audit-Log behält den Verlauf.
+ */
+export const businessPlans = pgTable(
+  "business_plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Kalenderjahr, in dem das Wirtschaftsjahr endet */
+    fiscalYear: integer("fiscal_year").notNull(),
+    /** Das Wirtschaftsjahr beim Speichern; weicht es später ab (Umstellung, Gründungstag), passen die Monate nicht mehr */
+    periodFrom: date("period_from", { mode: "string" }).notNull(),
+    periodTo: date("period_to", { mode: "string" }).notNull(),
+    /** Zeitraum, aus dem die Vorbelegung stammt */
+    basisFrom: date("basis_from", { mode: "string" }).notNull(),
+    basisTo: date("basis_to", { mode: "string" }).notNull(),
+    distribution: text("distribution", { enum: ["saisonal", "gleichmaessig"] })
+      .notNull()
+      .default("saisonal"),
+    /** Regler gesamt (500 = +5 %) */
+    adjustment: integer("adjustment").$type<BasisPoints>().notNull().default(0),
+    /** Regler je Kostenart, wo er vom gesamten abweicht */
+    adjustments: jsonb("adjustments").$type<Partial<Record<PlanKostenart, BasisPoints>>>().notNull().default({}),
+    /** Zählt mit jedem Speichern hoch: Wer mit einem älteren Stand speichert, überschreibt nichts */
+    version: integer("version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("business_plans_fiscal_year").on(t.fiscalYear),
+    check("business_plans_period", sql`${t.periodFrom} <= ${t.periodTo} and ${t.basisFrom} <= ${t.basisTo}`),
+    check("business_plans_adjustment", sql`${t.adjustment} >= -10000`),
+  ],
+);
+
+/** Zeilen eines Plans: je Kostenart und Herkunft eine, die Monate als Liste, damit das Audit-Log nicht je Monat einen Eintrag bekommt */
+export const businessPlanValues = pgTable(
+  "business_plan_values",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => businessPlans.id),
+    costType: text("cost_type").$type<PlanKostenart>().notNull(),
+    source: text("source", { enum: PLAN_HERKUENFTE }).notNull(),
+    /** Dauerbeleg, Vorlage, Anlage oder Darlehen, bei Einmaligem Beleg, Anlage oder Kontakt; ohne Fremdschlüssel, damit der Plan nichts davon festhält */
+    sourceId: uuid("source_id"),
+    label: text("label").notNull().default(""),
+    /** Beträge der Basis je Monat vor dem Regler */
+    baseAmounts: bigint("base_amounts", { mode: "number" }).$type<Cents>().array(),
+    /** Planbetrag je Monat des Wirtschaftsjahres; null nur bei „hand“, dort gilt die Vorbelegung. jsonb, weil Drizzle null in bigint[] als 0 liest */
+    amounts: jsonb("amounts").$type<(Cents | null)[]>().notNull(),
+    /** Warum die Zeile nicht zählt; null = sie zählt */
+    excludedReason: text("excluded_reason"),
+  },
+  (t) => [unique("business_plan_values_origin").on(t.planId, t.costType, t.source, t.sourceId).nullsNotDistinct()],
 );
 
 /**

@@ -5,7 +5,15 @@ import { isEinzelunternehmen, gewinnermittlungImJahr } from "@haben/core";
 import { euerTotals, euerUstUmgliedern, type ElsterClient, type ElsterResult, type EuerFigures } from "@haben/elster";
 import { and, desc, eq } from "drizzle-orm";
 import type { Betrieb } from "../kostenstellen/index.ts";
-import { afaBuchenStand, iabEuerWerte, jahrespauschaleBetrag, listAssets, pendingLeasedVehicles, tagespauschaleAusschluss } from "../buchhaltung/index.ts";
+import {
+  afaBuchenStand,
+  iabEuerWerte,
+  jahrespauschaleBetrag,
+  listAssets,
+  pendingLeasedVehicles,
+  afaPlanFehlerFeld,
+  tagespauschaleAusschluss,
+} from "../buchhaltung/index.ts";
 import { kleinunternehmerForYear, missingAnnualFields, loadCompany, versteuerungForYear, type CompanyField } from "../stammdaten/index.ts";
 import { db, schema } from "../../db/index.ts";
 import {
@@ -72,6 +80,7 @@ export async function euerYear(year: number, betrieb?: string): Promise<EuerYear
     jahrespauschale: pauschaleArbeitszimmer,
     anlagen,
     pendingAssets,
+    ...afaPlanFehlerFeld(assets),
     pendingVehicles,
     offeneIabPruefungen: iab.offeneIabPruefungen,
     offeneIabReste: iab.offeneIabReste,

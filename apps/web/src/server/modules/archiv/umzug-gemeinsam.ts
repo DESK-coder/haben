@@ -13,3 +13,9 @@ export function fallbackName(voucher: Pick<LegacyVoucher, "number" | "lexofficeI
   const extension = role === "xml" ? "xml" : kind === "jpeg" ? "jpg" : (kind ?? "pdf");
   return `${base}.${extension}`;
 }
+
+/** Postgres speichert weder ein Nullbyte noch in jsonb ein halbes Surrogatpaar: Eines in Text oder offenem Punkt ließe den Lauf auf „läuft“ stehen */
+export const storableText = <T>(source: T): T =>
+  JSON.parse(
+    JSON.stringify(source, (_key, value: unknown) => (typeof value === "string" ? value.replaceAll("\u0000", "").replace(/\p{Surrogate}/gu, "\ufffd") : value)),
+  );

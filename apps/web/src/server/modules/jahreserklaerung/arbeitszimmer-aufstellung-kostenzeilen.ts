@@ -13,13 +13,14 @@ import { and, eq, gte, inArray, lt } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { type BelegZahlungsEreignis, belegZahlungsHistorie, euerAusJournal, offenerPosten, zwischenkontoAlsVorsteuer } from "../auswertungen/index.ts";
 import { type Beleg, belege } from "./arbeitszimmer-belege.ts";
-import { dokumentBuchungen, type Dokumentbuchung, ereignisZeilen, KENNZAHL, KONTEN, type Journalzeile } from "./arbeitszimmer-aufstellung-abfragen.ts";
+import { dokumentBuchungen, type Dokumentbuchung, ereignisZeilen, KENNZAHL, type Journalzeile } from "./arbeitszimmer-aufstellung-abfragen.ts";
 import {
   anzeigeFuerTeil,
   anzeigeVoll,
-  betraegeDerZeile,
+  aufwandszeilen,
   bezeichnungAus,
   istVorsteuerzeile,
+  KONTEN,
   quelleFuerDokument,
   quelleOhneDokument,
   wieInDerEuer,
@@ -143,7 +144,6 @@ function zielBelege(sammler: Sammler, bestand: Bestand, zielIds: ReadonlySet<str
     const buchungen = buchungenVonDoc.get(docId) ?? [];
     if (buchungen.length === 0) continue;
     const alleZeilen = buchungen.flatMap((b) => b.zeilen);
-    if (!alleZeilen.some((z) => KONTEN.includes(z.account))) continue;
     const kr = buchungen[0]!.kontenrahmen;
     const gesamt = alleZeilen.filter((z) => offenerPosten(kr, z)).reduce((summe, z) => summe + z.debit - z.credit, 0);
     // Storniert: Der Beleg zählt nicht (weder Zeilen noch „Ohne Zahlung“), wie in `wirkung` (euer-journal-wirkung.ts)
@@ -152,9 +152,9 @@ function zielBelege(sammler: Sammler, bestand: Bestand, zielIds: ReadonlySet<str
     const quelle = quelleFuerDokument(docId, beleg);
     // Verteilzeilen ohne offene Posten, Zwischenkonto 1548→Vorsteuer; die Zeilen tragen ihre Buchungs-ID weiter (Spread)
     const verteilzeilen = zwischenkontoAlsVorsteuer(kr, alleZeilen) as unknown as Journalzeile[];
-    const azJeBuchung = new Map<string, number>();
-    for (const z of alleZeilen) if (KONTEN.includes(z.account)) azJeBuchung.set(z.entryId, (azJeBuchung.get(z.entryId) ?? 0) + 1);
-    // Kumulierter Anteil je Journalzeile (Index in `verteilzeilen`) ab der ersten Zahlung, auch aus früheren Jahren: So
+    const aufwand = aufwandszeilen(kr, verteilzeilen, beleg);
+    if (aufwand.length === 0) continue;
+    // Kumulierter Anteil je Aufwandszeile (Index in `verteilzeilen`) ab der ersten Zahlung, auch aus früheren Jahren: So
     // ergeben die Blätter zusammen in jeder Spalte den Beleg. Auf das Blatt kommen nur die Zahlungen des Jahres.
     const kumuliert = verteilzeilen.map(() => 0);
     // Das Journal rundet je Zeile, das Nebenbuch je Position Netto, Steuer und deren abziehbaren Teil
@@ -171,22 +171,17 @@ function zielBelege(sammler: Sammler, bestand: Bestand, zielIds: ReadonlySet<str
         sammler.vorsteuerBetraege.push(anteil.debit - anteil.credit);
       }
       const anteile = wieInDerEuer(
-        verteilzeilen.flatMap((z, index) =>
-          KONTEN.includes(z.account) ? [{ index, linie: z.debit - z.credit, anteil: anteilZeilen[index]!.debit - anteilZeilen[index]!.credit }] : [],
-        ),
+        aufwand.map(({ index, linie }) => ({ index, linie, anteil: anteilZeilen[index]!.debit - anteilZeilen[index]!.credit })),
         // Bis zu dieser Zahlung gezählt: Was eine frühere über den Spielraum hinaus offen ließ, fehlt so nicht in der Summe
         euer - kumuliert.reduce((summe, anteil) => summe + anteil, 0),
         spielraum,
       );
-      for (const [i, share] of anteile) {
-        const line = verteilzeilen[i]!;
-        const bisherZeile = kumuliert[i]!;
+      for (const { index, konto, linie, zuordnung } of aufwand) {
+        const share = anteile.get(index)!;
+        const bisherZeile = kumuliert[index]!;
         const danachZeile = bisherZeile + share;
-        kumuliert[i] = danachZeile;
+        kumuliert[index] = danachZeile;
         if (share === 0 || !imJahr) continue;
-        const linie = line.debit - line.credit;
-        const allein = (azJeBuchung.get(line.entryId) ?? 0) === 1;
-        const zuordnung = beleg ? betraegeDerZeile(beleg, { taxCode: line.taxCode, kost1: line.kost1, kost2: line.kost2, betrieblich: linie }, allein) : null;
         const anzeige = anzeigeFuerTeil(zuordnung, linie, bisherZeile, danachZeile, share);
         quelleSetzen(sammler, quelle);
         sammler.kostenInJahr.push(
@@ -196,7 +191,7 @@ function zielBelege(sammler: Sammler, bestand: Bestand, zielIds: ReadonlySet<str
             datum: ev.date,
             anzeige,
             betrieblich: share,
-            konto: line.account,
+            konto,
             flaeche: beleg?.flaeche ?? null,
             zuordnung,
           }),
@@ -213,23 +208,20 @@ function direktBuchungen(sammler: Sammler, bestand: Bestand, direktAlsDokument: 
   for (const ev of ereignisse) {
     if (ev.documentId !== null) continue;
     const lines = zeilenVonEreignis.get(ev.id) ?? [];
-    const azLines = lines.filter((z) => KONTEN.includes(z.account));
-    if (azLines.length === 0) continue;
     const belegKey = ev.sourceType === "document" ? ev.sourceId : `journal:${ev.id}`;
     const beleg = ev.sourceType === "document" ? belegMetadaten.get(ev.sourceId) : undefined;
+    const kr = ev.kontenrahmen;
+    const aufwand = aufwandszeilen(kr, lines, beleg);
+    if (aufwand.length === 0) continue;
     if (ev.sourceType === "document") {
       quelleSetzen(sammler, quelleFuerDokument(ev.sourceId, beleg));
       direktAlsDokument.add(ev.sourceId);
     } else {
       quelleSetzen(sammler, quelleOhneDokument(belegKey));
     }
-    const kr = ev.kontenrahmen;
     // Vorsteuerzeilen derselben Buchung (Datum der Buchung)
     for (const z of lines) if (istVorsteuerzeile(kr, z)) sammler.vorsteuerBetraege.push(z.debit - z.credit);
-    const allein = azLines.length === 1;
-    for (const line of azLines) {
-      const betrieblich = line.debit - line.credit;
-      const zuordnung = beleg ? betraegeDerZeile(beleg, { taxCode: line.taxCode, kost1: line.kost1, kost2: line.kost2, betrieblich }, allein) : null;
+    for (const { konto, linie: betrieblich, zuordnung } of aufwand) {
       const anzeige = anzeigeVoll(zuordnung, betrieblich);
       sammler.kostenInJahr.push(
         zeileBauen(sammler, {
@@ -238,7 +230,7 @@ function direktBuchungen(sammler: Sammler, bestand: Bestand, direktAlsDokument: 
           datum: ev.date,
           anzeige,
           betrieblich,
-          konto: line.account,
+          konto,
           flaeche: beleg?.flaeche ?? null,
           zuordnung,
         }),
@@ -261,18 +253,14 @@ function ohneZahlungBelege(
     const buchungen = buchungenVonDoc.get(docId) ?? [];
     if (buchungen.length === 0) continue;
     const alleZeilen = buchungen.flatMap((b) => b.zeilen);
-    if (!alleZeilen.some((z) => KONTEN.includes(z.account))) continue;
     const kr = buchungen[0]!.kontenrahmen;
     const gesamt = alleZeilen.filter((z) => offenerPosten(kr, z)).reduce((summe, z) => summe + z.debit - z.credit, 0);
     if (gesamt === 0) continue;
     const beleg = belegMetadaten.get(docId);
+    const aufwand = aufwandszeilen(kr, alleZeilen, beleg);
+    if (aufwand.length === 0) continue;
     quelleSetzen(sammler, quelleFuerDokument(docId, beleg));
-    const azJeBuchung = new Map<string, number>();
-    for (const z of alleZeilen) if (KONTEN.includes(z.account)) azJeBuchung.set(z.entryId, (azJeBuchung.get(z.entryId) ?? 0) + 1);
-    for (const line of alleZeilen.filter((z) => KONTEN.includes(z.account))) {
-      const betrieblich = line.debit - line.credit;
-      const allein = (azJeBuchung.get(line.entryId) ?? 0) === 1;
-      const zuordnung = beleg ? betraegeDerZeile(beleg, { taxCode: line.taxCode, kost1: line.kost1, kost2: line.kost2, betrieblich }, allein) : null;
+    for (const { konto, linie: betrieblich, zuordnung } of aufwand) {
       const anzeige = anzeigeVoll(zuordnung, betrieblich);
       sammler.ohneZahlungListe.push(
         zeileBauen(sammler, {
@@ -281,7 +269,7 @@ function ohneZahlungBelege(
           datum: null,
           anzeige,
           betrieblich,
-          konto: line.account,
+          konto,
           flaeche: beleg?.flaeche ?? null,
           zuordnung,
         }),

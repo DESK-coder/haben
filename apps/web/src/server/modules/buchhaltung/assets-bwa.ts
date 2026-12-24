@@ -4,7 +4,8 @@ import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { withdrawalForYear } from "./asset-entnahme.ts";
 import { kleinunternehmerInYear } from "./asset-kleinunternehmer.ts";
-import { bookedYears, privateUseForYear, scheduleOf } from "./assets.ts";
+import { bookedYears, privateUseForYear } from "./assets.ts";
+import { scheduleOf } from "./asset-plan.ts";
 import { iabHerabsetzungen } from "./iab.ts";
 import { vehicleBookedYears, vehicleUseForYear } from "./leased-vehicles.ts";
 

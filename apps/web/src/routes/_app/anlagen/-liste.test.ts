@@ -16,6 +16,11 @@ describe("Liste der Anlagen", () => {
     expect(sichtbareAnlagen([rad, weg], 2026)).toEqual([rad]);
   });
 
+  it("blendet eine Anlage mit nicht berechenbarem Plan nicht aus, die Meldungen verlinken auf die Seite (#3922)", () => {
+    const kaputt = { ...ohneAfa, privateUse: null, privateUseYear: null, afaPlanFehler: "Nutzungsdauer fehlt" };
+    expect(sichtbareAnlagen([kaputt, { ...kaputt, afaPlanFehler: null }], 2026)).toEqual([kaputt]);
+  });
+
   it("zeigt das Fahrrad nach der AfA als offen, solange die Umsatzsteuer nicht gebucht ist", () => {
     const rad = { ...ohneAfa, pending: true, privateUse: fahrrad, privateUseYear: { months: [1], withdrawal: 0, vat: 6_08 } };
     expect(offenGrund(rad)).toBe("Privatnutzung nicht gebucht");

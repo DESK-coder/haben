@@ -4,6 +4,7 @@ import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { isUniqueViolation } from "../../errors.ts";
+import { deductionIds, type DeductionOptions } from "./advance-deductions.ts";
 import type { DraftInput } from "./draft-schema.ts";
 import { activeInvoiceByReference } from "./external-sequence.ts";
 import { assertCustomer, insertDraft, lineInputOf } from "./invoice-drafts.ts";
@@ -55,14 +56,14 @@ export async function createDraftForReference(
   input: DraftInput,
   reference: ExternalReference,
   /** false = der Kontakt kommt aus den Einstellungen (Store-Gesellschaft), nicht aus einer Eingabe; dort gilt, was gespeichert ist */
-  { checkContact = true }: { checkContact?: boolean } = {},
+  { checkContact = true, checkDeductions }: { checkContact?: boolean } & DeductionOptions = {},
 ): Promise<{ invoice: Invoice; created: boolean }> {
   const existing = await activeInvoiceByReference(reference);
   if (existing) return { invoice: existing, created: false };
   try {
     const invoice = await withActor(actor, async (tx) => {
       if (checkContact) await assertCustomer(tx, input.contactId);
-      return insertDraft(tx, input, reference);
+      return insertDraft(tx, input, reference, { checkDeductions });
     });
     return { invoice, created: true };
   } catch (error) {
@@ -114,7 +115,7 @@ export function draftInputOf(invoice: Invoice, lines: InvoiceLine[]): DraftInput
     advanceType: invoice.advanceType,
     replacesInvoiceId: invoice.replacesInvoiceId,
     quoteId: invoice.quoteId,
-    deducts: [...new Set(lines.flatMap((line) => (line.deductionOf ? [line.deductionOf] : [])))],
+    deducts: deductionIds(lines),
     currency: invoice.currency,
     exchangeRate: invoice.exchangeRate && !istTabellenkurs(invoice.exchangeRateSource) ? formatExchangeRate(invoice.exchangeRate) : null,
     exchangeRateDate: istTabellenkurs(invoice.exchangeRateSource) ? null : invoice.exchangeRateDate,

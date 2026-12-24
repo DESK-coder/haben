@@ -9,7 +9,8 @@ import {
   kalenderjahr,
 } from "@haben/core";
 import { and, count, eq, gte, lt, ne, sql } from "drizzle-orm";
-import { offeneAfa } from "../buchhaltung/index.ts";
+import { afaSperren, offeneAfa } from "../buchhaltung/index.ts";
+import { afaPlanFehlerText } from "../../../lib/offene-afa.ts";
 import { listInvoices } from "../rechnungen/index.ts";
 import { bankverbindungNachIban, loadBankverbindung, loadCompany, offeneFragenErledigt, type Company, type CompanyInput } from "../stammdaten/index.ts";
 import { wartendeVorsteuer } from "../umsatzsteuer/index.ts";
@@ -38,7 +39,10 @@ async function openInvoiceCount(today: string, q: Db | Tx): Promise<number> {
 
 /** Was im Vorjahr noch zu buchen ist: AfA bzw. Privatnutzung der Anlagen und Fahrzeuge und Belege mit Datum im Vorjahr */
 async function previousYearOpen(year: number, q: Db | Tx): Promise<string[]> {
-  const { anlagen: pendingAssets, fahrzeuge } = await offeneAfa(year - 1, q);
+  const { anlagen, fahrzeuge, afaPlanFehler } = await offeneAfa(year - 1, q);
+  // In einem abgeschlossenen Jahr lässt sich keine AfA mehr buchen; sie sperrte die Einstellungen auf Dauer
+  const gesperrt = await afaSperren(q, await loadCompany(q)).gesperrt(year - 1);
+  const pendingAssets = gesperrt ? 0 : anlagen;
   // Kalenderjahr: Versteuerung, Kleinunternehmer und Kontenrahmen wechseln zum Jahreswechsel (Umsatzsteuer)
   const [documents] = await q
     .select({ n: count() })
@@ -57,6 +61,7 @@ async function previousYearOpen(year: number, q: Db | Tx): Promise<string[]> {
     pendingAssets > 0 && `AfA für ${pendingAssets === 1 ? "eine Anlage" : `${pendingAssets} Anlagen`}`,
     fahrzeuge > 0 && `Privatnutzung für ${fahrzeuge === 1 ? "ein Fahrzeug" : `${fahrzeuge} Fahrzeuge`}`,
     unbooked > 0 && `${unbooked === 1 ? "ein Beleg" : `${unbooked} Belege`}`,
+    !gesperrt && afaPlanFehler && afaPlanFehlerText(afaPlanFehler),
   ].filter((text): text is string => Boolean(text));
 }
 

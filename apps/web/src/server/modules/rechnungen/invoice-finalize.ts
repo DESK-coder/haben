@@ -11,7 +11,7 @@ import { today } from "../../today.ts";
 import { openBooks } from "../buchhaltung/index.ts";
 import { ansprechpartnerSnapshot, type Company, type Contact, loadCompany, loadUnitCodes, sellerIssues } from "../stammdaten/index.ts";
 import { advanceCurrencyIssue } from "./advance-currency.ts";
-import { deductedRefs, deductionIds, deductionProblems } from "./advance-deductions.ts";
+import { deductedRefs, deductionExcess, deductionIds, deductionProblems } from "./advance-deductions.ts";
 import { advanceProcedure } from "./advance-procedure.ts";
 import { withAdvanceVatChange } from "./advance-vat.ts";
 import { originalProblem, reductionProblem } from "./correction-checks.ts";
@@ -104,7 +104,8 @@ export async function finalizeIssues(id: string, q: Db | Tx = db): Promise<strin
         )
       ).problems,
     );
-    if (invoice.gross < 0) issues.push("Die Abschläge übersteigen die Gesamtleistung");
+    const excess = deductionExcess(invoice);
+    if (excess) issues.push(excess);
   } else if (invoice.kind === "rechnung" && invoice.gross <= 0) issues.push("Gesamtbetrag muss positiv sein");
   if (invoice.kind === "korrektur" && invoice.gross >= 0) issues.push("Eine Rechnungskorrektur muss den Betrag mindern");
   if (invoice.quoteId) issues.push(...(await quoteIssues(invoice, invoice.quoteId, lines, q)));

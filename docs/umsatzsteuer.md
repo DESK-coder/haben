@@ -93,7 +93,14 @@ Haben schlägt die Sondervorauszahlung aus den gesendeten Voranmeldungen des Vor
 
 Beispiel: 39.000 € Vorauszahlungen und 5.000 € im Dezember abgezogen ergeben 44.000 €, davon ein Elftel 4.000 €.
 
-Unter dem Feld steht, aus wie vielen gesendeten Voranmeldungen die Summe stammt. Fehlen welche, etwa weil du sie außerhalb von Haben abgegeben hast, trägst du den Betrag selbst ein. Im ersten Jahr der Tätigkeit zählen die zu erwartenden Vorauszahlungen dieses Jahres (§ 47 Abs. 3 UStDV); die kennt Haben nicht, dann gibt es keinen Vorschlag.
+Die Tätigkeit beginnt mit dem **Gründungsdatum** aus den Firmendaten. Ohne Gründungsdatum zählt die erste Buchung, auch die eines übernommenen [offenen Postens](umzug.md#schritt-3-offene-posten-übernehmen); beginnen deine Buchungen mit der [Eröffnungsbuchung](gmbh-abschluss.md#saldenvortrag-und-eröffnung-gmbh-und-ug) einer Bilanz, zählt das ganze Vorjahr. Eine stornierte Eröffnung zählt nicht. Eine Voranmeldung für einen früheren Zeitraum zieht den Beginn vor, eine Nullmeldung aber nicht vor das Gründungsdatum.
+
+Fehlen Voranmeldungen ab diesem Beginn, nennt Haben die Zeiträume. Der Vorschlag ist unvollständig; fehlen alle, entfällt er:
+
+- **Senden oder [vermerken](#abgabe-außerhalb-von-haben-vermerken):** Fehlen Buchungen, trägst du zuerst eine [Sondervorauszahlung des Vorjahres](#antrag-senden) (Kz 39), dann die Kennzahlen [von Hand](#werte-von-hand-ändern) ein.
+- **Betrag selbst eintragen:** mit Kz 83 der fehlenden Zeiträume, für den letzten zuzüglich Kz 39.
+
+Im ersten Jahr der Tätigkeit gibt es keinen Vorschlag: Es zählen die zu erwartenden Vorauszahlungen (§ 47 Abs. 3 UStDV).
 
 ### Antrag senden
 

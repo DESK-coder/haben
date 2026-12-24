@@ -72,7 +72,7 @@ export const page = <T extends z.ZodType>(item: T) =>
 // ── Rechnungen ────────────────────────────────────────────────────────────────
 
 const draftFields = draftSchema.shape;
-// Positionsrabatte und Kostenstellen bleiben der Oberfläche vorbehalten, wie Abschlags- und Schlussrechnung; den Gesamtrabatt nimmt der Entwurf
+// Positionsrabatte und Kostenstellen bleiben der Oberfläche vorbehalten; den Gesamtrabatt nimmt der Entwurf
 // Den Bezug zur Auftragsbestätigung setzt nur POST /auftragsbestaetigungen/{id}/rechnung (#2828)
 const lineFields = draftFields.lines.element.omit({ discount: true, confirmationPosition: true, kost1Id: true, kost2Id: true }).shape;
 
@@ -123,7 +123,7 @@ const discountOut = z
 
 /**
  * Felder eines Entwurfs, die die API annimmt. Den Bezug auf ein Angebot setzt nur POST /angebote/{id}/rechnung (#2432);
- * Abschlags- und Schlussrechnung, abzuziehende Abschläge, Storno und Korrektur bleiben der Oberfläche vorbehalten.
+ * Storno, Korrektur und die Angabe, dass ein Abschlag eine erbrachte Teilleistung ist, bleiben der Oberfläche vorbehalten.
  */
 const draftApiFields = {
   contactId: draftFields.contactId.describe("Kontakt aus /kontakte; null = noch ohne Kunde"),
@@ -166,6 +166,15 @@ const draftApiFields = {
   currency: draftFields.currency.describe("Währung als dreistelliger Code, Vorgabe EUR"),
   exchangeRate: draftFields.exchangeRate.describe("1 EUR = Kurs, z. B. 1,0812; leer = USt-Umrechnungskurs des Leistungsmonats"),
   exchangeRateDate: draftFields.exchangeRateDate,
+  variant: draftFields.variant.describe(
+    "abschlag = Abschlagsrechnung (Anzahlung vor Leistung), schluss = Schlussrechnung; null = normale Rechnung. Festgeschrieben werden beide nur in Haben",
+  ),
+  // Ohne Vorgabe in der Beschreibung: Ein fehlendes Feld heißt etwas anderes als []
+  deducts: draftFields.deducts
+    .removeDefault()
+    .describe(
+      "Nur bei schluss: IDs der festgeschriebenen Abschlagsrechnungen, die abgezogen werden; die Abzüge je Steuersatz setzt Haben. [] = noch keine, zum Festschreiben braucht es mindestens eine. Fehlt das Feld, bleiben beim Ändern die Abzüge stehen; hat der Kunde offene Abschläge und wird der Entwurf damit erst zur Schlussrechnung, kommt 422 mit ihren IDs",
+    ),
   discount: discountInputSchema.nullable().describe("Gesamtrabatt auf die Summe der Positionen, höchstens so hoch wie sie, sonst 422; null = keiner"),
   lines: z.array(lineInputSchema).min(1, "Mindestens eine Position").max(200),
 };
@@ -201,7 +210,8 @@ export const draftCreateSchema = z
 /** Änderung eines Entwurfs: nur die genannten Felder; lines ersetzt alle Positionen. Die Referenz bleibt. */
 export const draftPatchSchema = z.object(optional(draftApiFields)).strict().register(requestSchemas, { id: "InvoiceDraftPatch" });
 
-const lineSchema = z.object({
+/** Position eines Belegs, auch für Angebote und Vorlagen */
+export const lineSchema = z.object({
   position: z.number().int(),
   description: z.string(),
   detail: z.string(),
@@ -293,8 +303,20 @@ export const invoiceSchema = z
     currency: z.string(),
     exchangeRate: z.string().nullable().describe("1 EUR = Kurs; Beträge in Cent sind bei Fremdwährung in Euro umgerechnet"),
     tax: inCents(z.number().int()).describe(CENTS),
+    variant: z
+      .enum(["abschlag", "schluss"])
+      .nullable()
+      .describe("abschlag = Abschlagsrechnung, schluss = Schlussrechnung; null = normale Rechnung, Storno oder Korrektur"),
+    deducts: z.array(z.uuid()).describe("Schlussrechnung: IDs der abgezogenen Abschlagsrechnungen, sonst leer"),
     discount: discountOut,
-    lines: z.array(lineSchema),
+    lines: z.array(
+      lineSchema.extend({
+        deductionOf: z
+          .uuid()
+          .nullable()
+          .describe("Abschlagsrechnung, die diese Zeile abzieht; solche Zeilen setzt Haben, bei PATCH weglassen. null = eigene Position"),
+      }),
+    ),
     createdAt: timestamp,
     updatedAt: timestamp,
     lockedAt: timestamp.nullable().describe("Zeitpunkt des Festschreibens"),

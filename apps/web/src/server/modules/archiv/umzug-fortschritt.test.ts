@@ -91,4 +91,22 @@ describe.skipIf(!testDatabaseUrl)("progressSaver (Postgres)", () => {
     })();
     expect(await gespeichert(id)).toBe(7);
   });
+
+  /** Text aus der Quelle, den Postgres nicht speichert: Nullbyte und halbes Surrogatpaar, daneben ein ganzes */
+  const unspeicherbar = (): LexofficeImportProgress => ({ ...fortschritt(), failed: [{ lexofficeId: "1", number: "R\u0000-\ud800", message: "📦 \udc00" }] });
+  const bereinigt = [{ lexofficeId: "1", number: "R-\ufffd", message: "📦 \ufffd" }];
+
+  it("speichert auch Text aus der Quelle, den Postgres so nicht nimmt", async () => {
+    const id = await lauf(5_000);
+    await umzug.progressSaver(db, id, unspeicherbar())(true);
+    const [row] = await sql`select progress from lexoffice_imports where id = ${id}`;
+    expect(row!.progress.failed).toEqual(bereinigt);
+  });
+
+  it("schließt den Lauf auch mit solchem Text ab, in Fortschritt und Fehler", async () => {
+    const id = await lauf(5_000);
+    await umzug.finish(id, unspeicherbar(), "fehler", "a\u0000b");
+    const [row] = await sql`select status, error, progress from lexoffice_imports where id = ${id}`;
+    expect([row!.status, row!.error, row!.progress.failed]).toEqual(["fehler", "ab", bereinigt]);
+  });
 });

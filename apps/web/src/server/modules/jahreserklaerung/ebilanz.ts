@@ -31,7 +31,8 @@ import {
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
-import { accountName, iabAnlagenUeberleitungen, ledgerRange, listAssets, saldenliste } from "../buchhaltung/index.ts";
+import { accountName, iabAnlagenUeberleitungen, ledgerRange, listAssets, afaPlanFehlerListe, saldenliste } from "../buchhaltung/index.ts";
+import { afaPlanFehlerText } from "../../../lib/offene-afa.ts";
 import { jahresabschluss } from "../jahresabschluss/index.ts";
 import { kapgErklaerungAngaben } from "../koerperschaft/index.ts";
 import { jahreserklaerungAbgabe } from "./abgaben.ts";
@@ -110,7 +111,8 @@ async function ebilanzRahmen(year: number, company: Company): Promise<{ gruendun
 async function ebilanzAnlagen(year: number, company: Company, ueberleitungen: Awaited<ReturnType<typeof iabAnlagenUeberleitungen>>) {
   const steueranlagen = new Map(ueberleitungen.map((row) => [row.asset.id, row]));
   const anlagen: AnlagenspiegelZeile[] = [];
-  for (const asset of await listAssets(year)) {
+  const verzeichnis = await listAssets(year);
+  for (const asset of verzeichnis) {
     const steuer = steueranlagen.get(asset.id);
     const zeile = anlagenspiegelZeile(
       company.kontenrahmen,
@@ -128,7 +130,8 @@ async function ebilanzAnlagen(year: number, company: Company, ueberleitungen: Aw
     );
     if (zeile) anlagen.push(zeile);
   }
-  return anlagen;
+  // Der Steuerplan der Überleitung kann allein scheitern (Sonder-AfA); Spiegel und Werte wären dann falsch
+  return { anlagen, fehler: afaPlanFehlerListe([...verzeichnis, ...ueberleitungen]) };
 }
 
 /** Werte, BVV und Anlagenspiegel des Jahres und was die Übermittlung hindert */
@@ -146,7 +149,8 @@ export async function ebilanzDaten(year: number, company: Company): Promise<{ da
       : `Konto ${konto(account)} hat keine Position in der E-Bilanz; umbuchen oder die E-Bilanz von der Steuerberatung senden lassen.`,
   }));
   const ueberleitungen = nutztHandelsplan(company.rechtsform) ? await iabAnlagenUeberleitungen(year) : [];
-  const anlagen = await ebilanzAnlagen(year, company, ueberleitungen);
+  const { anlagen, fehler } = await ebilanzAnlagen(year, company, ueberleitungen);
+  if (fehler.length > 0) issues.push({ tone: "fehler", text: afaPlanFehlerText(fehler) });
   const davon = (await ebilanzDavon(year, kontenrahmen)) ?? {};
   const { gruendung, taxonomie } = await ebilanzRahmen(year, company);
   const werte = { ...ebilanzWerte(zuordnung, taxonomie, einzelunternehmen), ...davon, ...(einzelunternehmen ? (await einzelBilanzgewinn(year)).fpl : {}) };

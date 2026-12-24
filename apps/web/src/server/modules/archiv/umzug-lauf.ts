@@ -2,6 +2,7 @@ import { and, desc, eq, lt } from "drizzle-orm";
 import { LEGACY_SOURCE } from "../../../lib/altbestand.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import type { LegacySource, LexofficeImportProgress } from "../../db/schema.ts";
+import { storableText } from "./umzug-gemeinsam.ts";
 
 /** Ohne Fortschritt und ohne laufenden Auftrag gilt ein Abruf nach drei Minuten als unterbrochen. */
 export const STALE_MS = 3 * 60 * 1000;
@@ -44,7 +45,10 @@ export function progressSaver(q: Db | Tx, importId: string, progress: LexofficeI
     vorher?.();
     const lauf = eq(schema.lexofficeImports.id, importId);
     const faellig = force ? lauf : and(lauf, lt(schema.lexofficeImports.updatedAt, new Date(Date.now() - SAVE_INTERVAL_MS)));
-    await q.update(schema.lexofficeImports).set({ progress, updatedAt: new Date() }).where(faellig);
+    await q
+      .update(schema.lexofficeImports)
+      .set({ progress: storableText(progress), updatedAt: new Date() })
+      .where(faellig);
   };
 }
 
@@ -91,6 +95,6 @@ export async function finish(
   progress.phase = "fertig";
   await q
     .update(schema.lexofficeImports)
-    .set({ status, error, progress, updatedAt: new Date(), finishedAt: new Date() })
+    .set({ status, error: storableText(error), progress: storableText(progress), updatedAt: new Date(), finishedAt: new Date() })
     .where(eq(schema.lexofficeImports.id, id));
 }

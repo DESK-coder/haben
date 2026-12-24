@@ -1,4 +1,4 @@
-import { EXPENSE_CATEGORIES, kalenderjahrZeitraum, pauschaleMonateAusDetails, type AufstellungPauschale, type Kontenrahmen } from "@haben/core";
+import { kalenderjahrZeitraum, pauschaleMonateAusDetails, type AufstellungPauschale, type Kontenrahmen } from "@haben/core";
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { zeilenfolge } from "../auswertungen/index.ts";
@@ -7,15 +7,6 @@ import { zeilenfolge } from "../auswertungen/index.ts";
  * Datenbankabfragen der Arbeitszimmer-Jahresaufstellung (#3538): Journalzeilen, Ziel-Belege, Ereignisbuchungen und die
  * gebuchte Jahrespauschale des Jahres. Die Aufstellung selbst baut arbeitszimmer-aufstellung-kostenzeilen.ts.
  */
-
-/**
- * Die Konten des häuslichen Arbeitszimmers, SKR03 und SKR04 (kontenplan.ts). Ein eigenes Sachkonto (#270) kann es hier
- * nicht geben: `EXPENSE_CATEGORIES.arbeitszimmer.nicht` führt „eigenesKonto“, `ownAccountProblem` lehnt die
- * Elternkategorie ab und `ownAccountParents` führt sie nicht (ADR arbeitszimmer-eine-kategorie: 4288 und 6348 sind die
- * einzigen Konten). Deshalb genügt der Vergleich der rohen Journalzeile gegen diese zwei Nummern; eine Auflösung wie im
- * EÜR-Lauf (`resolveOwnAccount`) hätte hier nichts zu tun.
- */
-export const KONTEN: string[] = [EXPENSE_CATEGORIES.arbeitszimmer.SKR03, EXPENSE_CATEGORIES.arbeitszimmer.SKR04];
 
 /** Das Konto, auf dem die Aufwendungen des Arbeitszimmers stehen, in der Anlage EÜR (euer-felder.ts) */
 export const KENNZAHL = "E6003101";

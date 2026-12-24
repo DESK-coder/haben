@@ -48,8 +48,8 @@ export async function loadFrequencies(q: Db | Tx = db): Promise<VatFrequencySett
 
 /** Erster Buchungsmonat (JJJJ-MM): davor war noch nichts in Haben; ohne Buchung der Monat von `today` (JJJJ-MM-TT) */
 export async function ersterBuchungsmonat(today: string, q: Db | Tx = db): Promise<string> {
-  const [first] = await q.select({ date: min(schema.journalEntries.date) }).from(schema.journalEntries);
-  return (first?.date ?? today).slice(0, 7);
+  const first = await ersteBuchung(q);
+  return (first.date ?? today).slice(0, 7);
 }
 
 /**
@@ -141,20 +141,23 @@ export interface FrequencyOverview {
   suggestion: FrequencySuggestion | null;
 }
 
+/**
+ * Tag der ersten Buchung und ob es eine Eröffnungsbuchung gibt: Sie übernimmt Bestände eines älteren Betriebs, dann gibt
+ * es kein Gründungsjahr in Haben. Die Sondervorauszahlung zählt anders (`beginnDerBuecher`).
+ */
+async function ersteBuchung(q: Db | Tx = db): Promise<{ date: string | null; eroeffnung: boolean }> {
+  const e = schema.journalEntries;
+  const [first] = await q.select({ date: min(e.date), eroeffnung: sql<boolean | null>`bool_or(${e.sourceType} = 'eroeffnung')` }).from(e);
+  return { date: first?.date ?? null, eroeffnung: Boolean(first?.eroeffnung) };
+}
+
 /** Einstellung und Vorschlag für ein Jahr, für die Seite der Voranmeldung */
 export async function frequencyOverview(year: number, settings?: VatFrequencySetting[]): Promise<FrequencyOverview> {
   const all = settings ?? (await loadFrequencies());
-  const e = schema.journalEntries;
-  const [first] = await db
-    .select({
-      date: min(e.date),
-      // Eine Eröffnungsbuchung übernimmt Bestände eines älteren Betriebs: dann gibt es kein Gründungsjahr in Haben
-      eroeffnung: sql<boolean>`bool_or(${e.sourceType} = 'eroeffnung')`,
-    })
-    .from(e);
-  const firstEntry = first?.date?.slice(0, 7) ?? null;
+  const first = await ersteBuchung();
+  const firstEntry = first.date?.slice(0, 7) ?? null;
   const hasPreviousYear = firstEntry !== null && kalenderjahr(firstEntry) < year;
-  const firstActivity = first?.eroeffnung ? null : firstEntry;
+  const firstActivity = first.eroeffnung ? null : firstEntry;
   const previousYearTax = hasPreviousYear ? await yearTax(year - 1) : null;
   return {
     year,

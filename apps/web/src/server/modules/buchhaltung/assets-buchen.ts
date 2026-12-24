@@ -18,9 +18,12 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { loadCostCenterCodes, type CostCenterCodes } from "../kostenstellen/index.ts";
+import { afaPlanFehlerListe } from "./asset-plan.ts";
+import { afaSperren } from "./asset-sperre.ts";
 import { kleinunternehmerByYear, kleinunternehmerInYear } from "./asset-kleinunternehmer.ts";
 import { afaBuchbarAb, type Asset, AssetUserError, canBookYear, yearPlan } from "./assets.ts";
 import { loadCompany } from "../stammdaten/index.ts";
+import { afaPlanFehlerText } from "../../../lib/offene-afa.ts";
 import { stapelOpeningCovering } from "./eroeffnung.ts";
 import { iabHerabsetzungen } from "./iab.ts";
 import { bookVehicleYear, vehiclesTodo } from "./leased-vehicles-buchen.ts";
@@ -36,31 +39,40 @@ type Books = Awaited<ReturnType<typeof openBooks>>;
 type YearPlan = ReturnType<typeof yearPlan>;
 
 /**
- * Was im Jahr zu buchen ist, und Anlagen mit ungebuchten früheren Jahren (für die Meldung). Auch frühere Jahre mit ihrem
- * Kleinunternehmer-Status: Beim Fahrrad hängt allein an der Umsatzsteuer, ob dort etwas zu buchen war (#530).
+ * Was im Jahr zu buchen ist, Anlagen mit nicht berechenbarem Plan, und Anlagen mit ungebuchten früheren Jahren (für die
+ * Meldung), soweit sie aufhalten (afaSperren). Auch frühere Jahre mit ihrem Kleinunternehmer-Status: Beim Fahrrad hängt
+ * allein an der Umsatzsteuer, ob dort etwas zu buchen war (#530).
  */
-function todoOfYear(
+async function todoOfYear(
+  tx: Tx,
+  books: Books,
   assets: Asset[],
   done: Set<string>,
   year: number,
   kleinunternehmer: Awaited<ReturnType<typeof kleinunternehmerByYear>>,
   tax: boolean,
   minderungen: Map<string, number>,
-  beginnMonat: number,
 ) {
+  const beginnMonat = books.wirtschaftsjahrBeginn;
   const missing: string[] = [];
+  const mitFehler: { name: string; afaPlanFehler: string | null }[] = [];
+  const sperren = afaSperren(tx, books);
   const todo: { asset: Asset; plan: YearPlan }[] = [];
   for (const asset of assets) {
     const minderung = minderungen.get(asset.id) ?? 0;
     const start = wirtschaftsjahrNummer(asset.openingDate ?? asset.acquisitionDate, beginnMonat);
     const earlier: number[] = [];
-    for (let y = start; y < year; y++)
-      if (yearPlan(asset, y, beginnMonat, kleinunternehmer(y), tax, minderung).hasWork && !done.has(`${asset.id}|${y}`)) earlier.push(y);
+    for (let y = start; y < year; y++) {
+      const offen = yearPlan(asset, y, beginnMonat, kleinunternehmer(y), tax, minderung).hasWork && !done.has(`${asset.id}|${y}`);
+      if (offen && (await sperren.haeltAuf(asset, y))) earlier.push(y);
+    }
     if (earlier.length > 0) missing.push(`${asset.name} (${earlier.join(", ")})`);
     const plan = yearPlan(asset, year, beginnMonat, kleinunternehmer(year), tax, minderung);
-    if (plan.hasWork && !done.has(`${asset.id}|${year}`)) todo.push({ asset, plan });
+    if (done.has(`${asset.id}|${year}`)) continue;
+    if (plan.afaPlanFehler) mitFehler.push({ name: asset.name, afaPlanFehler: plan.afaPlanFehler });
+    if (plan.hasWork) todo.push({ asset, plan });
   }
-  return { missing, todo };
+  return { missing, mitFehler, todo };
 }
 
 /**
@@ -235,7 +247,11 @@ export async function bookDepreciationInTx(
         tx,
       )
     : new Map<string, number>();
-  const { missing, todo } = todoOfYear(assets, done, year, kleinunternehmer, tax, minderungen, books.wirtschaftsjahrBeginn);
+  const { missing, mitFehler, todo } = await todoOfYear(tx, books, assets, done, year, kleinunternehmer, tax, minderungen);
+  // Ganz abbrechen: Sonst fehlte die AfA dieser Anlage, ohne dass es jemand merkt (#3922)
+  if (mitFehler.length > 0) {
+    throw new AssetUserError(`${afaPlanFehlerText(afaPlanFehlerListe(mitFehler))} Bis dahin bucht Haben für ${year} keine AfA.`);
+  }
   const vehicles = await vehiclesTodo(tx, year, kleinunternehmer(year));
   missing.push(...vehicles.missing);
   // Ein Fahrzeug aus der Zeit vor Haben braucht „In Haben ab“ statt früherer Jahre (#3085)

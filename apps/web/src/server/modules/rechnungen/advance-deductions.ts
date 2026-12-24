@@ -14,6 +14,7 @@ import { cancelledIds } from "./cancelled-invoices.ts";
 import { effectivePriceMode, type DraftInput, type LineInput } from "./draft-schema.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { invoiceDocumentTotalsById } from "./invoice-taxes.ts";
+import type { Invoice } from "./invoices.ts";
 import { positionenMitVorgabe } from "./rechnungs-kostenstellen.ts";
 
 /* Abschlagsrechnungen, die eine Schlussrechnung abzieht: offene Abschläge, Abzugspositionen und ihre Prüfung */
@@ -132,7 +133,7 @@ export async function abschlagLinks(invoiceId: string) {
   return { deducts, deductedIn };
 }
 
-/** Prüft die gewählten Abschlagsrechnungen; leere Liste = in Ordnung */
+/** Prüft die gewählten Abschlagsrechnungen; leere Liste = in Ordnung. `chosen` steht wie im Editor nach Datum und Nummer */
 export async function deductionProblems(
   invoiceId: string | null,
   input: Pick<DraftInput, "contactId" | "deducts" | "taxTreatment" | "taxDetails" | "currency">,
@@ -168,7 +169,12 @@ export async function deductionProblems(
       else chosen.push(abschlag);
     }
   }
-  return { problems, chosen };
+  return { problems, chosen: open.filter((a) => chosen.includes(a)) };
+}
+
+/** Die REST-API lehnt schon am Entwurf ab, was der Editor zeigt und erst das Festschreiben sperrt (#3873) */
+export interface DeductionOptions {
+  checkDeductions?: boolean;
 }
 
 /** Positionen einer Rechnung samt Abzügen bei der Schlussrechnung; die Abschläge geprüft in der Transaktion, die speichert */
@@ -176,11 +182,24 @@ export async function allLines(tx: Tx, invoiceId: string | null, input: DraftInp
   const positionen = await positionenMitVorgabe(tx, input);
   if (input.variant !== "schluss") return positionen;
   const { problems, chosen } = await deductionProblems(invoiceId, input, tx);
-  if (problems.length > 0) throw new InvoiceError(`${problems.join(", ")}.`);
+  if (problems.length > 0) throw new InvoiceError(`${problems.join(", ")}.`, { felder: ["deducts"] });
   return [
     ...positionen,
     ...deductionLinesFor(chosen, input.language ?? "de", input.taxTreatment ?? "regulaer", effectivePriceMode(input), input.currency ?? "EUR"),
   ];
+}
+
+/** Warum die Abzüge einer Schlussrechnung nicht zu ihrer Leistung passen, sonst null */
+export const deductionExcess = (invoice: Pick<Invoice, "variant" | "gross">): string | null =>
+  invoice.variant === "schluss" && invoice.gross < 0 ? "Die Abschläge übersteigen die Gesamtleistung" : null;
+
+/**
+ * `gross` in der Währung der Rechnung: Ohne Kurs stehen am Entwurf 0 Euro. Ohne Abzug liegt eine negative Summe an den
+ * eigenen Positionen; das meldet wie bei jeder Rechnung erst das Festschreiben
+ */
+export function assertDeductionsCovered(invoice: Pick<Invoice, "variant" | "gross">, lines: readonly LineInput[]) {
+  const problem = lines.some((line) => line.deductionOf) ? deductionExcess(invoice) : null;
+  if (problem) throw new InvoiceError(`${problem}.`, { felder: ["deducts"] });
 }
 
 /** Abschlagsrechnungen, die eine Schlussrechnung abzieht, in Reihenfolge der Positionen */

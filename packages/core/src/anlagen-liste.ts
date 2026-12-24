@@ -11,16 +11,25 @@ export interface ListenAnlage {
   bookedYears: number[];
   privateUse: PrivateUse | null;
   privateUseYear: { months: number[]; withdrawal: number; vat: number } | null;
+  /** Warum sich der Plan nicht rechnen lässt (#3922) */
+  afaPlanFehler?: string | null;
 }
 
 /**
  * Anlagen des Jahres: mit AfA, mit Buchwert, privat genutzt oder mit offener oder gebuchter Buchung im Jahr. Ein Fahrrad
  * nach dem Ende der AfA hat noch Umsatzsteuer auf die Privatnutzung (#530), ein Pkw seine Entnahme, eine abgeschriebene
  * Anlage ihren Abgang als Entnahme; „AfA … buchen“ zählt sie mit, und danach steht sie mit „Gebucht“ da. Die Seite
- * Anlagen und die REST-API (#3467) zeigen dieselbe Auswahl.
+ * Anlagen und die REST-API (#3467) zeigen dieselbe Auswahl. Eine Anlage mit nicht berechenbarem Plan bleibt dabei: Die
+ * Meldungen verlinken auf die Seite, dort wird sie berichtigt.
  */
 export function sichtbareAnlagen<A extends ListenAnlage>(anlagen: A[], jahr: number): A[] {
   return anlagen.filter(
-    (a) => a.year !== null || (a.closing !== null && a.closing > 0) || (a.privateUseYear?.months.length ?? 0) > 0 || a.pending || a.bookedYears.includes(jahr),
+    (a) =>
+      a.year !== null ||
+      (a.closing !== null && a.closing > 0) ||
+      (a.privateUseYear?.months.length ?? 0) > 0 ||
+      a.pending ||
+      a.bookedYears.includes(jahr) ||
+      Boolean(a.afaPlanFehler),
   );
 }

@@ -9,6 +9,7 @@ import {
   DURCHLAEUFE,
   databaseUrlFuer,
   type Durchlauf,
+  EB_ABRUF_PORT,
   EB_KONTENWAHL_PORT,
   ENABLE_BANKING_PORT,
   ETSY_PORT,
@@ -73,6 +74,15 @@ function storesUndMarktplaetze(durchlauf?: Durchlauf): Record<string, string> {
   };
 }
 
+/**
+ * Port der nachgebauten API von Enable Banking: „eb-kontenwahl“ und „enablebanking-abruf“ laufen gleichzeitig und haben je eine
+ * eigene, alle übrigen zeigen auf die in belege-steuern-einstellungen.spec.ts. Ohne gespeicherten Zugang fragt kein Server dort an
+ */
+function enableBankingPort(durchlauf?: Durchlauf): number {
+  if (durchlauf === "eb-kontenwahl") return EB_KONTENWAHL_PORT;
+  return durchlauf === "enablebanking-abruf" ? EB_ABRUF_PORT : ENABLE_BANKING_PORT;
+}
+
 /** Server starten, je Durchlauf (e2e/durchlaeufe.ts) ein eigener; Datenbank leeren und migrieren übernimmt e2e/vorbereiten.ts */
 function webServer(durchlauf?: Durchlauf) {
   const serverPort = portFuer(durchlauf);
@@ -130,9 +140,7 @@ function webServer(durchlauf?: Durchlauf) {
       // KI-Auslesung (#1735) nur im Durchlauf „ki-warteschlange“ gegen den nachgebauten Dienst; sonst ist sie aus
       EXTRACTION_BASE_URL: durchlauf === "ki-warteschlange" ? `http://127.0.0.1:${KI_PORT}/v1` : "",
       EXTRACTION_MODEL: durchlauf === "ki-warteschlange" ? "e2e-modell" : "",
-      // Nachgebaute API in belege-steuern-einstellungen.spec.ts, für „eb-kontenwahl“ die in eb-kontenwahl.spec.ts; ohne
-      // gespeicherten Zugang fragt kein Server dort an
-      ENABLE_BANKING_API_URL: `http://127.0.0.1:${durchlauf === "eb-kontenwahl" ? EB_KONTENWAHL_PORT : ENABLE_BANKING_PORT}`,
+      ENABLE_BANKING_API_URL: `http://127.0.0.1:${enableBankingPort(durchlauf)}`,
       ENABLE_BANKING_APP_ID: "",
       ENABLE_BANKING_KEY: "",
       ENABLE_BANKING_KEY_FILE: "",

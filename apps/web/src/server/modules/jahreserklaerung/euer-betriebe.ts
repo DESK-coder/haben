@@ -1,5 +1,5 @@
 import { euerTotals, euerUstUmgliedern, type EuerFigures } from "@haben/elster";
-import { iabEuerWerte, jahrespauschaleBetrag, listAssets, pendingLeasedVehicles, tagespauschaleAusschluss } from "../buchhaltung/index.ts";
+import { iabEuerWerte, jahrespauschaleBetrag, listAssets, pendingLeasedVehicles, afaPlanFehlerFeld, tagespauschaleAusschluss } from "../buchhaltung/index.ts";
 import {
   euerJeBetrieb,
   type JeBetrieb,
@@ -58,6 +58,7 @@ export async function euerYearJeBetrieb(year: number, betrieb: string, vorab?: J
     jahrespauschale,
     anlagen: aveuerAnlagen(eigene),
     pendingAssets: eigene.filter((a) => a.pending).length,
+    ...afaPlanFehlerFeld(eigene),
     pendingVehicles,
     offeneIabPruefungen: iab.offeneIabPruefungen,
     offeneIabReste: iab.offeneIabReste,

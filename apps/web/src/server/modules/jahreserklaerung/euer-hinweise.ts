@@ -1,6 +1,6 @@
 import { euerVorzeichenMeldungen } from "@haben/elster";
 import { euerHatWerte } from "../auswertungen/index.ts";
-import { offeneAfaText } from "../../../lib/offene-afa.ts";
+import { offeneAfaText, afaPlanFehlerText } from "../../../lib/offene-afa.ts";
 import { arbeitszimmerIssues } from "./arbeitszimmer-hinweise.ts";
 import type { EuerYear, Issue, IssueOptions } from "./typen.ts";
 
@@ -24,6 +24,7 @@ export function euerIssues(data: EuerYear, { vermerkt = false, gewstMitWerten = 
       aktion: "afa-buchen",
     });
   }
+  if (data.afaPlanFehler) issues.push({ tone: "fehler", text: afaPlanFehlerText(data.afaPlanFehler), link: "/anlagen" });
   // Siehe ustIssues: der Vermerk „außerhalb von Haben abgegeben“ ersetzt die Meldung über Habens leere Daten
   if (data.offeneIabReste > 0)
     issues.push({ tone: "fehler", text: "Offene Investitionsabzugsbeträge mit abgelaufener Frist sind im Abzugsjahr zu korrigieren.", link: "/anlagen" });

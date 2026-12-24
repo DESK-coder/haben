@@ -25,8 +25,8 @@ import {
   type Company,
   type RateFields,
 } from "../stammdaten/index.ts";
-import { allLines } from "./advance-deductions.ts";
-import { lockInvoice } from "./advance-vat.ts";
+import { allLines, assertDeductionsCovered, type DeductionOptions } from "./advance-deductions.ts";
+import { lockInvoice, lockInvoices } from "./advance-vat.ts";
 import { attachmentFiles, removeFiles, unusedFiles } from "./attachments.ts";
 import { bankverbindungFuerEntwurf } from "./beleg-bankverbindung.ts";
 import { rechnungsentwurfMarkenprofil } from "./beleg-markenprofil.ts";
@@ -209,11 +209,11 @@ export async function assertCustomer(tx: Tx, contactId: string | null | undefine
 }
 
 /** Mit dem Stand des Entwurfs (draft-version.ts), wie updateDraft */
-export async function createDraft(actor: string, input: DraftInput, extra: DraftExtra = {}) {
+export async function createDraft(actor: string, input: DraftInput, extra: DraftExtra = {}, options: DeductionOptions = {}) {
   return withActor(actor, async (tx) => {
     // Storno, Korrektur und der Lauf einer Vorlage übernehmen den Kunden; gewählt wird er nur bei einer neuen Rechnung
     if (!extra.correctsId && !extra.recurringId) await assertCustomer(tx, input.contactId);
-    const invoice = await insertDraft(tx, input, extra);
+    const invoice = await insertDraft(tx, input, extra, options);
     return { ...invoice, version: (await draftVersion(tx, "rechnung", invoice.id))! };
   });
 }
@@ -222,6 +222,7 @@ export async function createDraft(actor: string, input: DraftInput, extra: Draft
 async function lockDraftReferences(tx: Tx, input: DraftInput, draftId: string | null, kind: Invoice["kind"], correctsId?: string | null) {
   // Angebot zuerst, Bezüge vor dem Audit-Eintrag sperren. Sonst wartet eine parallele Zahlung auf die Kette.
   const references = [...(input.deducts ?? []), correctsId, input.replacesInvoiceId].filter((id): id is string => Boolean(id));
+  await lockInvoices(tx, references);
   let quoteId = input.quoteId;
   for (const id of [...new Set(references)].sort()) {
     const original = await lockInvoice(tx, id);
@@ -231,7 +232,7 @@ async function lockDraftReferences(tx: Tx, input: DraftInput, draftId: string | 
 }
 
 /** Legt einen Entwurf in einer laufenden Transaktion an, z. B. zusammen mit dem Festschreiben (Storno) */
-export async function insertDraft(tx: Tx, draft: DraftInput, extra: DraftExtra = {}): Promise<Invoice> {
+export async function insertDraft(tx: Tx, draft: DraftInput, extra: DraftExtra = {}, { checkDeductions = false }: DeductionOptions = {}): Promise<Invoice> {
   await lockQuotes(tx, await quotesTouching(tx, [draft.replacesInvoiceId], [draft.quoteId]));
   const quoteId = await lockDraftReferences(tx, draft, null, extra.kind ?? "rechnung", extra.correctsId);
   const input = { ...draft, quoteId };
@@ -257,6 +258,7 @@ export async function insertDraft(tx: Tx, draft: DraftInput, extra: DraftExtra =
     .insert(schema.invoices)
     .values({ ...values, ...columns, bankverbindungId, letterheadProfileId, replacesInvoiceId: input.replacesInvoiceId ?? null })
     .returning();
+  if (checkDeductions) assertDeductionsCovered({ variant: invoice!.variant, gross: calculation.totals.gross }, lines);
   await storeLines(tx, invoice!, lines, calculation, taxes);
   await syncQuoteBilling(tx, [invoice!.quoteId]);
   return invoice!;
@@ -277,6 +279,8 @@ export async function lockDraft(tx: Tx, id: string): Promise<Invoice> {
 export async function updateDraft(actor: string, id: string, proposed: DraftInput, basis?: string, apiPositionen?: "ersetzen" | "beibehalten") {
   return withActor(actor, async (tx) => {
     const quoteIds = await lockQuotes(tx, await quotesTouching(tx, [id, proposed.replacesInvoiceId], [proposed.quoteId]));
+    // Bisherige und neue Abschläge gemeinsam, sonst warten zwei Entwürfe mit denselben Abschlägen aufeinander
+    await lockInvoices(tx, [id, ...(proposed.deducts ?? [])]);
     const draft = await lockDraft(tx, id);
     await assertDraftVersion(tx, "rechnung", id, basis, (message) => new InvoiceError(message));
     const apiAenderung = apiPositionen !== undefined;
@@ -339,6 +343,7 @@ export async function updateDraft(actor: string, id: string, proposed: DraftInpu
       .set({ ...values, bankverbindungId, letterheadProfileId, replacesInvoiceId, ...(keepsPlanRow ? {} : { paymentPlanRow: null }) })
       .where(eq(schema.invoices.id, id))
       .returning();
+    if (apiAenderung) assertDeductionsCovered({ variant: updated!.variant, gross: calculation.totals.gross }, lines);
     await storeLines(tx, updated!, lines, calculation, taxes);
     // Bezug oder Rechnungsart geändert: das bisherige und das neue Angebot neu bewerten
     await syncQuoteBilling(tx, quoteIds);

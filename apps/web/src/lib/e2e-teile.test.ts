@@ -295,6 +295,17 @@ describe("Webserver aus playwright.config.ts", () => {
     return [config.webServer ?? []].flat().map((server) => Number(new URL(server.url!).port));
   };
 
+  /** Die Umgebungen aller Server eines Laufs ohne `--project` */
+  const alleServer = async () => {
+    process.argv = ["bun", "playwright", "test"];
+    vi.resetModules();
+    const { default: config } = await import("../../playwright.config.ts");
+    const [erster] = [config.webServer ?? []].flat();
+    const server = JSON.parse(erster?.env?.E2E_SERVER ?? "[]") as Record<string, string>[];
+    expect(server).toHaveLength(Object.keys(DURCHLAEUFE).length + 1);
+    return server;
+  };
+
   it("nur die Server des Durchlaufs und seiner Abhängigkeit", async () => {
     expect(await ports("--project=rechnungen-kontakte")).toEqual([portFuer("rechnungen"), portFuer("rechnungen-kontakte")]);
   });
@@ -328,15 +339,18 @@ describe("Webserver aus playwright.config.ts", () => {
   });
 
   it("lenkt Google Play und App Store Connect an jedem Server auf den Nachbau, damit kein Test Google oder Apple fragt (#2099)", async () => {
-    process.argv = ["bun", "playwright", "test"];
-    vi.resetModules();
-    const { default: config } = await import("../../playwright.config.ts");
-    const [erster] = [config.webServer ?? []].flat();
-    const server = JSON.parse(erster?.env?.E2E_SERVER ?? "[]") as Record<string, string>[];
-    expect(server).toHaveLength(Object.keys(DURCHLAEUFE).length + 1);
-    for (const umgebung of server)
+    for (const umgebung of await alleServer())
       for (const name of ["GOOGLE_PLAY_TOKEN_URL", "GOOGLE_PLAY_STORAGE_URL", "APP_STORE_CONNECT_URL"])
         expect(umgebung[name] && new URL(umgebung[name]).origin, `${name} auf Port ${umgebung.PORT}`).toBe(`http://127.0.0.1:${STORES_PORT}`);
+  });
+
+  it("lenkt Enable Banking an jedem Server auf einen Nachbau, „eb-kontenwahl“ und „enablebanking-abruf“ auf je einen eigenen (#2099)", async () => {
+    const eigene = new Map([
+      [portFuer("eb-kontenwahl"), durchlaeufe.EB_KONTENWAHL_PORT],
+      [portFuer("enablebanking-abruf"), durchlaeufe.EB_ABRUF_PORT],
+    ]);
+    for (const { PORT, ENABLE_BANKING_API_URL } of await alleServer())
+      expect(ENABLE_BANKING_API_URL, `Server auf Port ${PORT}`).toBe(`http://127.0.0.1:${eigene.get(Number(PORT)) ?? durchlaeufe.ENABLE_BANKING_PORT}`);
   });
 
   it("nur der Hauptserver für mit-daten", async () => {

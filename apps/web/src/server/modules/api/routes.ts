@@ -154,7 +154,7 @@ export const API_ROUTES: ApiRoute[] = [
     tag: "Rechnungen",
     summary: "Rechnungsentwurf anlegen",
     description:
-      "Legt einen Entwurf an; festgeschrieben wird in Haben. Nicht angegebene Felder nehmen die Vorgaben aus den Firmendaten, Format und Sprache die des Kontakts. " +
+      "Legt einen Entwurf an, mit variant auch als Abschlags- oder Schlussrechnung; festgeschrieben wird in Haben. Nicht angegebene Felder nehmen die Vorgaben aus den Firmendaten, Format und Sprache die des Kontakts. " +
       "Mit externalSource und externalId idempotent: Gibt es die Referenz schon, kommt die vorhandene Rechnung unverändert mit 200 zurück; ist sie storniert, entsteht eine neue mit derselben Referenz.",
     requestBody: "InvoiceDraftCreate",
     responses: {
@@ -162,7 +162,7 @@ export const API_ROUTES: ApiRoute[] = [
       200: { schema: "Invoice", description: "Zu dieser externen Referenz gibt es schon eine nicht stornierte Rechnung, sie bleibt unverändert" },
     },
     errors: {
-      422: "Fachlich abgelehnt, z. B. unbekannter Kontakt oder ein Gesamtrabatt über der Summe der Positionen (issues nennt discount)",
+      422: "Fachlich abgelehnt, z. B. unbekannter Kontakt, ein Gesamtrabatt über der Summe der Positionen (issues nennt discount) oder Abschläge, die sich nicht abziehen lassen oder bei schluss fehlen (deducts)",
     },
     handler: createInvoiceHandler,
   },
@@ -198,8 +198,8 @@ export const API_ROUTES: ApiRoute[] = [
     requestBody: "InvoiceDraftPatch",
     responses: { 200: { schema: "Invoice", description: "Der geänderte Entwurf" } },
     errors: {
-      409: "Die Rechnung ist festgeschrieben oder die Belegart lässt sich nur in Haben ändern",
-      422: "Fachlich abgelehnt, z. B. unbekannter Kontakt, lines bei einem Entwurf mit Kostenstellen oder ein Gesamtrabatt über der Summe der Positionen, auch wenn nur lines kleiner wird (issues nennt discount)",
+      409: "Die Rechnung ist festgeschrieben, ein Storno, eine Korrektur oder gehört zu einem Angebot oder einer Auftragsbestätigung",
+      422: "Fachlich abgelehnt, z. B. unbekannter Kontakt, lines bei einem Entwurf mit Kostenstellen oder ein Gesamtrabatt über der Summe der Positionen, auch wenn nur lines kleiner wird (issues nennt discount); ebenso Abschläge, die sich nicht abziehen lassen oder bei schluss fehlen (deducts)",
     },
     handler: updateInvoiceHandler,
   },

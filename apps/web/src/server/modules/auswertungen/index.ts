@@ -76,3 +76,4 @@ export { kundenBericht, zahlungsdauern, type KundenBericht, type KundenZeile } f
 export { belegZahlungsHistorie, type BelegZahlungsEreignis } from "./euer-belegzahlungen.ts";
 export { euerAusJournal, type EuerJournal } from "./euer-journal.ts";
 export { offenerPosten, zeilenfolge, zwischenkontoAlsVorsteuer } from "./euer-journal-buchungen.ts";
+export { planAendern, planAnlegen, planbareJahre, PlanError, planLaden, planLoeschen, planSchema, type Plan, type PlanEingabe } from "./plan-speicher.ts";

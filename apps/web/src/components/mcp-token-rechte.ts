@@ -176,7 +176,7 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     kurz: "Festschreiben",
     zeilenLabel: "Rechnungen: Festschreiben",
     liest: "rechnungen:lesen",
-    hint: "Schreibt bereits bezahlte Entwürfe einer gewählten Quelle samt Buchung fest, unbezahlte nur mit dem Haken dafür, und versendet sie auf Wunsch per E-Mail; Storno und Korrektur bleiben in Haben.",
+    hint: "Schreibt bereits bezahlte Entwürfe einer gewählten Quelle samt Buchung fest, unbezahlte nur mit dem Haken dafür, und versendet sie auf Wunsch per E-Mail; Abschlags- und Schlussrechnung, Storno und Korrektur bleiben in Haben.",
   },
   {
     scope: "rechnungen:mahnen",

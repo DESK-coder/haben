@@ -74,7 +74,8 @@ export const TOKEN_SCOPE_LABELS: Record<TokenScope, string> = {
   "mandate:schreiben": "API: SEPA-Lastschriftmandate lesen, anlegen und widerrufen",
   "rechnungen:lesen": "API: Rechnungen, Entwürfe und Vorlagen für wiederkehrende Rechnungen lesen",
   "rechnungen:entwuerfe": "API: Rechnungen lesen, Entwürfe anlegen, ändern und löschen",
-  "rechnungen:festschreiben": "API: Entwürfe einer externen Quelle festschreiben und auf Wunsch per E-Mail versenden; Storno und Korrektur bleiben in Haben",
+  "rechnungen:festschreiben":
+    "API: Entwürfe einer externen Quelle festschreiben und auf Wunsch per E-Mail versenden; Abschlags- und Schlussrechnung, Storno und Korrektur bleiben in Haben",
   "rechnungen:mahnen": "API: Überfällige Rechnungen einer externen Quelle mahnen und die Mahnung auf Wunsch per E-Mail versenden; bucht nichts",
   "rechnungen:extern":
     "API: Ausgangsrechnungen und Stornos aus einem Fremdsystem einliefern und den Nummernkreis der Rechnungen lesen; übernommen und gebucht wird in Haben",

@@ -120,4 +120,10 @@ describe.skipIf(!testDatabaseUrl)("Artikel aus Lexware Office (Postgres)", { tim
     expect(row).toEqual({ description: "Nullbyte", note: "ab" });
     expect(result.progress?.failed).toEqual([expect.objectContaining({ lexofficeId: "article/22", number: "P-22 · Kiste" })]);
   });
+
+  it("ein halbes Surrogatpaar in einem abgelehnten Artikel hält den Abruf nicht an (#1910)", async () => {
+    const result = await run({ articles: [article("31", { title: "Kiste 📦\ud800", unitName: "Kis\udc00te" })] });
+    expect(result.status).toBe("fertig");
+    expect(result.progress?.failed).toEqual([expect.objectContaining({ lexofficeId: "article/31", number: "P-31 · Kiste 📦\ufffd" })]);
+  });
 });

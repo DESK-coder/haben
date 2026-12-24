@@ -242,6 +242,30 @@ describe.skipIf(!testDatabaseUrl)("Wiederkehrende Rechnungen (Postgres)", () => 
     ]);
   });
 
+  it("Vorauszahlung mit Vorlauf: die Rechnung vom 17.12. trägt den Januar, jährlich das ganze Folgejahr", async () => {
+    const monat = template({ nextDate: "2026-12-17", servicePeriod: "folgend", note: "Abo {monat} {jahr}: {zeitraum}" });
+    const created = await recurring.createRecurring(actor, monat);
+    expect(created).toMatchObject({ servicePeriod: "folgend", anchorDay: 17 });
+    await recurring.createRecurring(actor, template({ recurrence: "P1Y", nextDate: "2026-12-17", servicePeriod: "folgend", note: "Abo {zeitraum}" }));
+    expect((await recurring.runDueRecurring("2027-01-17", kleinunternehmerStand)).created).toBe(3);
+    const rows = await sql`select issue_date, service_from, service_to, note from invoices order by issue_date, note`;
+    expect(rows.map((r) => [r.issue_date, r.service_from, r.service_to, r.note])).toEqual([
+      ["2026-12-17", "2027-01-01", "2027-01-31", "Abo Januar 2027: Januar 2027"],
+      ["2026-12-17", "2027-01-01", "2027-12-31", "Abo Januar – Dezember 2027"],
+      ["2027-01-17", "2027-02-01", "2027-02-28", "Abo Februar 2027: Februar 2027"],
+    ]);
+  });
+
+  it("alle 2 Wochen mit Vorlauf: der Zeitraum beginnt am nächsten Termin", async () => {
+    await recurring.createRecurring(actor, template({ recurrence: "P2W", nextDate: "2026-11-23", servicePeriod: "folgend" }));
+    expect((await recurring.runDueRecurring("2026-12-07", kleinunternehmerStand)).created).toBe(2);
+    const rows = await sql`select issue_date, service_from, service_to from invoices order by issue_date`;
+    expect(rows.map((r) => [r.issue_date, r.service_from, r.service_to])).toEqual([
+      ["2026-11-23", "2026-12-07", "2026-12-20"],
+      ["2026-12-07", "2026-12-21", "2027-01-03"],
+    ]);
+  });
+
   it("Wechsel von Wochen auf Monate nimmt den Ankertag vom nächsten Termin, auch wenn er unverändert bleibt", async () => {
     const input = template({ recurrence: "P2W", nextDate: "2026-11-23" });
     const created = await recurring.createRecurring(actor, input);

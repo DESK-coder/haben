@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AssetError, assetAccount, depreciationAccount, depreciationSchedule, openingDateIssue } from "./afa.ts";
+import { assetAccount, depreciationAccount, depreciationSchedule, openingDateIssue, wertgrenzenIssues } from "./afa.ts";
 
 const sum = (rows: { depreciation: number; disposal: number }[]) => rows.reduce((s, r) => s + r.depreciation + r.disposal, 0);
 
@@ -92,7 +92,12 @@ describe("depreciationSchedule", () => {
   });
 
   it("prüft Grenzen", () => {
-    expect(() => depreciationSchedule({ acquisitionDate: "2026-01-01", cost: 90_000, method: "gwg", usefulLifeMonths: null })).toThrow(AssetError);
+    // Die Wertgrenzen prüft der Plan nicht (#3922): 900 € brutto sind ohne Vorsteuerabzug ein GWG mit 756,30 € netto
+    expect(wertgrenzenIssues("gwg", 90_000)).toEqual(["Als GWG nur bis 800 € netto"]);
+    expect(wertgrenzenIssues("gwg", 80_000)).toEqual([]);
+    expect(wertgrenzenIssues("sammelposten", 25_000)).toEqual(["Sammelposten nur von 250,01 € bis 1.000 € netto"]);
+    expect(wertgrenzenIssues("sammelposten", 100_000)).toEqual([]);
+    expect(depreciationSchedule({ acquisitionDate: "2026-01-01", cost: 90_000, method: "gwg", usefulLifeMonths: null })).toHaveLength(1);
     expect(() => depreciationSchedule({ acquisitionDate: "2026-01-01", cost: 90_000, method: "linear", usefulLifeMonths: null })).toThrow("Nutzungsdauer");
   });
 });

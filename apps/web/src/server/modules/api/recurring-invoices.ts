@@ -14,7 +14,7 @@ import { getContact, loadCompany } from "../stammdaten/index.ts";
 import { fail, noContent, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { kundenSteuer } from "./kontakt-steuer.ts";
 import type { ApiRoute } from "./routes.ts";
-import { invoiceSchema, isoDate, page, pageQuery, requestSchemas, responseSchemas, timestamp } from "./schemas.ts";
+import { invoiceSchema, isoDate, lineSchema, page, pageQuery, requestSchemas, responseSchemas, timestamp } from "./schemas.ts";
 
 const recurringCreateSchema = recurringInputSchema
   // Gegliederte Nummern (#2259), Markenprofil (#245) und Ansprechpartner (#3465) setzt nur die Oberfläche
@@ -48,7 +48,7 @@ const NOT_FOUND = "Vorlage nicht gefunden.";
 const RECURRING_STATUS = ["aktiv", "pausiert", "beendet"] as const;
 type RecurringStatus = (typeof RECURRING_STATUS)[number];
 
-const recurringLineSchema = invoiceSchema.shape.lines.element.omit({ position: true, net: true });
+const recurringLineSchema = lineSchema.omit({ position: true, net: true });
 
 const recurringInvoiceSchema = z
   .object({

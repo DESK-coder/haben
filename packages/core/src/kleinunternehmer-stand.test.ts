@@ -75,6 +75,22 @@ describe("Kleinunternehmer-Stand aus dem Protokoll (#276)", () => {
     expect(kleinunternehmerImZeitraum(gewechselt, { von, bis })).toBe(erwartet);
   });
 
+  it.each([
+    ["2025-12-01", "2025-12-31"],
+    ["2025-12-01", "2026-01-31"],
+    ["2026-01-01", "2026-01-31"],
+  ])("am 03.01. ausgeschaltet, am 10.01. wieder eingeschaltet: %s bis %s gilt er ganz", (von, bis) => {
+    const zurueckgenommen: KleinunternehmerStand = {
+      aenderungen: [
+        { date: "2025-03-01", value: true },
+        { date: "2026-01-03", value: false },
+        { date: "2026-01-10", value: true },
+      ],
+      aktuell: true,
+    };
+    expect(kleinunternehmerImZeitraum(zurueckgenommen, { von, bis })).toBe("ganz");
+  });
+
   it("liest den Stand am Ende des Monats", () => {
     expect(kleinunternehmerImMonat(stand, "2026-09-03")).toBe(true);
     expect(kleinunternehmerImMonat(stand, "2026-10-01")).toBe(false);

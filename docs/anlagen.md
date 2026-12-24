@@ -46,7 +46,11 @@ Die Vorschläge folgen der amtlichen AfA-Tabelle. Du kannst Abschreibung und Nut
 | Geringwertiges Wirtschaftsgut | Allein nutzbar und bis 800 € netto: du darfst es voll im Jahr der Anschaffung absetzen, ein Wahlrecht (§ 6 Abs. 2 EStG). Konten 0480 / 0670, AfA 4855 / 6260. |
 | Sammelposten | Allein nutzbar und von 250,01 € bis 1.000 € netto: du darfst es gleichmäßig verteilen, je ein Fünftel im Anschaffungsjahr und in den vier folgenden Jahren, ein Wahlrecht (§ 6 Abs. 2a EStG). Ein Abgang ändert daran nichts. Konten 0485 / 0675, AfA 4862 / 6264. |
 
-GWG und Sammelposten prüft Haben gegen die Grenzen. Maßgeblich ist der Nettobetrag, auch wenn die Anschaffungskosten die Vorsteuer enthalten (ohne Vorsteuerabzug).
+GWG und Sammelposten prüft Haben gegen die Grenzen, wenn die Anlage entsteht. Maßgeblich ist der Nettobetrag, auch wenn die Anschaffungskosten die Vorsteuer enthalten ([R 9b Abs. 2 EStR](https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/4a-Umsatzsteuerrechtlicher-Vorsteuerabzug-9b/Paragraf-9b/r-9b.html)); abgeschrieben werden die vollen Kosten.
+
+- **Aus einem Beleg:** Es zählt das Netto der Positionen der jeweiligen Anlage.
+- **Ohne Beleg** (Übernahme, CSV) und ohne Vorsteuerabzug: Es reicht, wenn der Betrag selbst oder der Betrag ohne 19 % Umsatzsteuer in den Grenzen liegt. Ohne Vorsteuerabzug heißt: am Anschaffungstag Kleinunternehmer, oder die Firma bzw. der Betrieb der Kostenstelle (ohne KOST1 der für Buchungen ohne KOST1) zieht keine Vorsteuer. Bis zur ersten Buchung prüft Haben neu, wenn du Abschreibung, Kosten, Anschaffungstag oder KOST1 änderst.
+- **Investitionsabzugsbetrag:** Die Herabsetzung mindert auch den Betrag für die Grenzen (§ 7g Abs. 2 Satz 3 EStG); geprüft wird beim Zuordnen.
 
 Kleine Anschaffungen bis 800 € netto kannst du weiter mit der Kategorie **Hardware (GWG bis 800 € netto)** als Ausgabe buchen, ohne Eintrag im Anlagenverzeichnis.
 
@@ -186,7 +190,7 @@ Aus Lexoffice und den meisten anderen Programmen kommt kein Anlagenverzeichnis �
 | Feld | Woher |
 |---|---|
 | Bezeichnung, Art, Abschreibung, Nutzungsdauer | wie in der bisherigen Buchhaltung |
-| Anschaffungsdatum und Anschaffungskosten netto | aus dem Anlagenverzeichnis |
+| Anschaffungsdatum und Anschaffungskosten | aus dem Anlagenverzeichnis; netto, ohne Vorsteuerabzug einschließlich der Umsatzsteuer |
 | Erster Tag in Haben | in der Regel der 01.01. des ersten Jahres, das du in Haben buchst; ein Monatserster oder der Anschaffungstag |
 | Restbuchwert zum Vortag | Buchwert am Tag davor, beim 01.01. der 31.12. des Vorjahres laut bisheriger Buchhaltung |
 
@@ -213,7 +217,13 @@ Solange nichts gebucht ist, lässt sich eine übernommene Anlage ändern und lö
 
 ## AfA buchen
 
-**AfA … buchen** bucht für alle Anlagen die Abschreibung des Jahres, dazu die Privatnutzung [gemieteter und geleaster Fahrzeuge](#gemietete-und-geleaste-fahrzeuge). Das geht ab dem letzten Monat des Wirtschaftsjahres, im Kalenderjahr also ab dem 1. Dezember, für Vorjahre jederzeit. Frühere Jahre müssen zuerst gebucht sein. Die Rückfrage nennt die Zahl der Anlagen, die Summe der AfA und, bei Abgängen im Jahr, deren Restbuchwert. Denselben Knopf hat der Fehler zur fehlenden AfA auf der [Jahreserklärung](jahreserklaerung.md) und im [Jahresabschluss](gmbh-abschluss.md#fehlende-afa-mit-dem-abschluss-buchen), der sie auch mitbuchen kann. Gebucht wird je Anlage zum 31.12., bei einem Abgang zum Abgangsdatum:
+**AfA … buchen** bucht für alle Anlagen die Abschreibung des Jahres, dazu die Privatnutzung [gemieteter und geleaster Fahrzeuge](#gemietete-und-geleaste-fahrzeuge). Das geht ab dem letzten Monat des Wirtschaftsjahres, im Kalenderjahr also ab dem 1. Dezember, für Vorjahre jederzeit. Frühere Jahre müssen zuerst gebucht sein. Die Rückfrage nennt die Zahl der Anlagen, die Summe der AfA und, bei Abgängen im Jahr, deren Restbuchwert. Denselben Knopf hat der Fehler zur fehlenden AfA auf der [Jahreserklärung](jahreserklaerung.md) und im [Jahresabschluss](gmbh-abschluss.md#fehlende-afa-mit-dem-abschluss-buchen), der sie auch mitbuchen kann.
+
+- **Plan nicht berechenbar:** **AfA … buchen**, die [Jahreserklärung](jahreserklaerung.md), der Jahresabschluss und die E-Bilanz nennen die Anlage mit dem Grund, und sie steht in der Liste; gebucht wird dann für das Jahr nichts, bis sie berichtigt ist. In GmbH und UG hält ein nicht berechenbarer Steuerplan (etwa wegen der Sonder-AfA) die Buchung nicht auf; Jahresabschluss und E-Bilanz melden ihn.
+- **Gesperrte Jahre** (abgeschlossen, vor der Eröffnung oder im früheren Kontenrahmen gebucht): Die AfA bleibt dort als offen stehen und hält die späteren Jahre nicht auf. Ob und wie sie nachzuholen ist, klärst du mit der Steuerberatung; der Jahresabschluss weist darauf hin.
+- **Ausstehende Eröffnung:** Fiele die Eröffnungsbuchung einer übernommenen Anlage in ein gesperrtes Jahr, gilt das Jahr weiter als zuerst zu buchen. Setze dann **Erster Tag in Haben** und den Restbuchwert auf das erste Jahr, das sich noch buchen lässt.
+
+Gebucht wird je Anlage zum 31.12., bei einem Abgang zum Abgangsdatum:
 
 ```
 4832 Abschreibungen auf Kfz   6.000,00   an  0320 Pkw   6.000,00

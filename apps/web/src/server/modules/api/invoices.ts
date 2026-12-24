@@ -5,11 +5,11 @@ import {
   createDraftForReference,
   latestInvoiceIds,
   createDraft,
+  deductionIds,
   deleteDraft,
   draftInputOf,
   draftSchema,
   getInvoice,
-  InvoiceError,
   listInvoices,
   newDraftDefaults,
   rechnungZahlungen,
@@ -21,6 +21,7 @@ import {
 } from "../rechnungen/index.ts";
 import { getContact, listMandates, loadCompany, type Contact } from "../stammdaten/index.ts";
 import { fail, issuesOnlyAt, noContent, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
+import { deductsWithoutSchluss, missingDeducts, returnedDeduction, withFieldIssues, withLowerCaseIds } from "./invoice-variant.ts";
 import { kundenSteuer } from "./kontakt-steuer.ts";
 import { repeatWhenCancelled } from "./reference-answer.ts";
 import { deliveryAddressOf, draftCreateSchema, draftPatchSchema, invoiceQuerySchema, type invoiceSchema, type invoiceSummarySchema } from "./schemas.ts";
@@ -92,6 +93,8 @@ function invoiceOut(row: ListRow, invoice: Invoice, lines: InvoiceLine[], paymen
     currency: invoice.currency,
     exchangeRate: invoice.exchangeRate,
     tax: invoice.tax,
+    variant: invoice.variant,
+    deducts: invoice.variant === "schluss" ? deductionIds(lines) : [],
     discount: discountFromColumns(invoice.discountPercent, invoice.discountAmount),
     lines: lines.map(
       ({
@@ -109,6 +112,7 @@ function invoiceOut(row: ListRow, invoice: Invoice, lines: InvoiceLine[], paymen
         textAfter,
         subtotalAfter,
         hidePrice,
+        deductionOf,
       }) => ({
         position,
         description,
@@ -124,6 +128,7 @@ function invoiceOut(row: ListRow, invoice: Invoice, lines: InvoiceLine[], paymen
         textAfter: textAfter ?? "",
         subtotalAfter,
         hidePrice,
+        deductionOf,
       }),
     ),
     createdAt: invoice.createdAt.toISOString(),
@@ -264,7 +269,7 @@ async function createInvoice(request: ApiRequest): Promise<ApiResult | null> {
   const problem = await contactProblem(shape.data.contactId);
   if (problem) return problem;
   const contact = shape.data.contactId ? (await getContact(shape.data.contactId))?.contact : undefined;
-  const { externalSource, externalId, ...fields } = request.body as Record<string, unknown>;
+  const { externalSource, externalId, ...fields } = withLowerCaseIds(request.body as Record<string, unknown>);
   const steuer = await kundenSteuer(contact, fields);
   const company = await loadCompany();
   // Zahlungsziel und Skonto ohne Angabe wie im Editor: vom Kunden, sonst aus den Firmendaten (#2585), das Skonto passend zu
@@ -282,15 +287,23 @@ async function createInvoice(request: ApiRequest): Promise<ApiResult | null> {
   if (steuer) merged.lines = mitFestemSatz(shape.data.lines, steuer.taxTreatment);
   const input = validateDraft(merged);
   if ("failure" in input) return input.failure;
+  const deductsProblem = deductsWithoutSchluss(input.data);
+  if (deductsProblem) return deductsProblem;
   const reference =
     shape.data.externalSource && shape.data.externalId ? { externalSource: shape.data.externalSource, externalId: shape.data.externalId } : null;
   const existing = reference && (await activeInvoiceByReference(reference));
   if (existing) return respondToReference(existing.id, request);
-  const directDebit = await lastschriftProblem(input.data);
-  if (directDebit) return directDebit;
-  const { invoice, created } = reference
-    ? await createDraftForReference(request.actor, input.data, reference)
-    : { invoice: await createDraft(request.actor, input.data), created: true };
+  // Erst nach der Referenz: Eine Wiederholung nennt Abschläge, die ihre Schlussrechnung inzwischen abzieht
+  const missing = input.data.variant === "schluss" && !("deducts" in fields) ? await missingDeducts(input.data.contactId) : null;
+  const problemBeforeWrite = missing ?? (await returnedDeduction(input.data)) ?? (await lastschriftProblem(input.data));
+  if (problemBeforeWrite) return problemBeforeWrite;
+  const saved = await withFieldIssues(async () =>
+    reference
+      ? createDraftForReference(request.actor, input.data, reference, { checkDeductions: true })
+      : { invoice: await createDraft(request.actor, input.data, {}, { checkDeductions: true }), created: true },
+  );
+  if ("failure" in saved) return saved.failure;
+  const { invoice, created } = saved.data;
   return created ? respondCreated(invoice.id, request) : respondToReference(invoice.id, request);
 }
 
@@ -302,17 +315,16 @@ export async function updateInvoiceHandler(request: ApiRequest): Promise<ApiResu
   if (!found) return notFound(INVOICE_NOT_FOUND);
   const { invoice, lines } = found;
   if (invoice.status !== "draft") return fail("conflict", LOCKED);
-  if (invoice.kind !== "rechnung" || invoice.variant || (invoice.quoteId && !invoice.replacesInvoiceId) || invoice.orderConfirmationId) {
-    return fail(
-      "conflict",
-      "Storno, Korrektur, Abschlags- und Schlussrechnung sowie Rechnungen zu einem Angebot oder einer Auftragsbestätigung bitte in Haben bearbeiten.",
-    );
+  if (invoice.kind !== "rechnung" || (invoice.quoteId && !invoice.replacesInvoiceId) || invoice.orderConfirmationId) {
+    return fail("conflict", "Storno, Korrektur sowie Rechnungen zu einem Angebot oder einer Auftragsbestätigung bitte in Haben bearbeiten.");
   }
-  const body = request.body as Record<string, unknown>;
+  const body = withLowerCaseIds(request.body as Record<string, unknown>);
   const neuerKunde = "contactId" in body && body.contactId !== invoice.contactId;
   // Mit dem Markenprofil des neuen Kunden kommen dessen Standardtexte (#245), wie im Editor
-  const texte = neuerKunde ? await texteNachKundenwechsel("rechnung", invoice, shape.data.contactId) : {};
+  const texte = neuerKunde ? await texteNachKundenwechsel("rechnung", invoice, body.contactId as string | null) : {};
   const merged = { ...draftInputOf(invoice, lines), ...texte, ...body, factoring: invoice.factoring };
+  // Wird aus der Schlussrechnung etwas anderes, entfallen ihre Abzüge
+  if (!("deducts" in body) && merged.variant !== "schluss") merged.deducts = [];
   // Ein Ansprechpartner gehört zu genau einem Kunden (#424): Wechselt der Kunde, entfällt die Person, die jemand in Haben gewählt hat;
   // die API selbst setzt keine
   // Ebenso die Bankverbindung (#1887): Ohne Angabe gilt dann die Vorgabe des neuen Kunden (bankverbindungFuerEntwurf)
@@ -328,16 +340,18 @@ export async function updateInvoiceHandler(request: ApiRequest): Promise<ApiResu
   }
   const input = validateDraft(merged);
   if ("failure" in input) return input.failure;
-  const problem = (await contactProblem(input.data.contactId)) ?? (await lastschriftProblem(input.data));
+  const { contactId, variant, deducts } = input.data;
+  // Ohne Abzüge nur, wenn das schon so entschieden war: nicht, wenn erst dieser Aufruf Art oder Kunden setzt
+  const undecided = variant === "schluss" && deducts.length === 0 && (invoice.variant !== "schluss" || contactId !== invoice.contactId);
+  const problem =
+    deductsWithoutSchluss(input.data) ??
+    (await contactProblem(contactId)) ??
+    (undecided && !("deducts" in body) ? await missingDeducts(contactId) : null) ??
+    (await returnedDeduction(input.data, lines)) ??
+    (await lastschriftProblem(input.data));
   if (problem) return problem;
-  try {
-    await updateDraft(request.actor, invoice.id, input.data, undefined, "lines" in body ? "ersetzen" : "beibehalten");
-  } catch (error) {
-    // Seit dem Lesen geändert: Der Rabatt passt nicht mehr zu den Positionen, die jetzt im Entwurf stehen
-    if (!(error instanceof InvoiceError) || error.felder.length === 0) throw error;
-    return fail("unprocessable", error.message, { issues: error.felder.map((path) => ({ path, message: error.message })) });
-  }
-  return respondWith(invoice.id, request);
+  const saved = await withFieldIssues(() => updateDraft(request.actor, invoice.id, input.data, undefined, "lines" in body ? "ersetzen" : "beibehalten"));
+  return "failure" in saved ? saved.failure : respondWith(invoice.id, request);
 }
 
 export async function deleteInvoiceHandler(request: ApiRequest): Promise<ApiResult> {

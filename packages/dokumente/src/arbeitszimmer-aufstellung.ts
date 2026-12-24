@@ -82,8 +82,9 @@ function ustHinweisText(a: ArbeitszimmerAufstellung): string {
  * (`ArbeitszimmerAufstellung.e6003101`, ohne die Jahrespauschale): ab 2024 die tatsächlichen Aufwendungen, für 2023 samt
  * der verbleibenden Tagespauschale, die dort kein eigenes Feld hatte. Ist zusätzlich die Jahrespauschale gebucht
  * (gesperrter Fehlerfall), trägt die Zeile nur die tatsächlichen Aufwendungen und sagt das mit „ohne Jahrespauschale“;
- * die Pauschale steht in ihrem eigenen Block. Ohne Vorsteuerabzug ist der Betrag brutto (§ 9b Abs. 1 EStG). Ein Jahr
- * ohne datierte Zeilen hat keine Jahresübersicht und damit auch diese Zeile nicht.
+ * die Pauschale steht in ihrem eigenen Block. Ohne Vorsteuerabzug ist der Betrag brutto (§ 9b Abs. 1 EStG), bei selbst
+ * geschuldeter Steuer (§ 13b UStG, Erwerb) netto wie in der Anlage EÜR. Ein Jahr ohne datierte Zeilen hat keine
+ * Jahresübersicht und damit auch diese Zeile nicht.
  */
 function e6003101ZeileText(a: ArbeitszimmerAufstellung): string {
   if (a.kopf.zeilen === 0) return "";

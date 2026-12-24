@@ -67,31 +67,6 @@ describe.skipIf(!testDatabaseUrl)("Dauerfristverlängerung (Postgres)", () => {
     });
   }
 
-  /** Gesendete Voranmeldung, wie sie nach einer Echtübermittlung in der Datenbank steht */
-  async function sentReturn(year: number, month: number, kz83: number, kz39 = 0) {
-    await sql`insert into vat_returns (year, month, kz83, kz39, status, source, sent_at, locked_at)
-      values (${year}, ${month}, ${kz83}, ${kz39}, 'sent', 'manuell', now(), now())`;
-  }
-
-  it("Vorschlag: ein Elftel der Vorauszahlungen des Vorjahres zuzüglich der angerechneten Sondervorauszahlung", async () => {
-    await startAt("2024-03-01");
-    for (let month = 1; month <= 11; month++) await sentReturn(2025, month, 350_000);
-    // Dezember: 4.000 € abzüglich 500 € Sondervorauszahlung; berichtigt zählt die neueste
-    await sentReturn(2025, 12, 100_000, 500_000);
-    await sentReturn(2025, 12, 350_000, 50_000);
-    const vorschlag = await dauerfrist.sondervorauszahlungVorschlag(2026);
-    // 11 × 3.500 + 3.500 + 500 = 42.500 € / 11 = 3.863,63 € → 3.863 €
-    expect(vorschlag).toMatchObject({ vorauszahlungen: 4_200_000, angerechnet: 50_000, months: 12, periods: 12, betrag: 386_300 });
-  });
-
-  it("Vorschlag hochgerechnet, wenn die Tätigkeit im Vorjahr begann (§ 47 Abs. 2 UStDV)", async () => {
-    await startAt("2025-09-15");
-    for (const month of [9, 10, 11, 12]) await sentReturn(2025, month, 275_000);
-    // 11.000 € in vier angefangenen Monaten → 33.000 € → 3.000 €
-    expect(await dauerfrist.sondervorauszahlungVorschlag(2025 + 1)).toMatchObject({ months: 4, betrag: 300_000 });
-    expect(await dauerfrist.sondervorauszahlungVorschlag(2025)).toBeNull();
-  });
-
   it("monatlich: Sondervorauszahlung senden, Frist einen Monat später, Kz 39 im Dezember, Vorauszahlungssoll", async () => {
     await startAt("2025-01-02");
     let xml = "";

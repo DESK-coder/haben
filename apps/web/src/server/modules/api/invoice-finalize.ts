@@ -71,14 +71,14 @@ export const INVOICE_FINALIZE_ROUTES: ApiRoute[] = [
       "andere Zahlungsarten (Überweisung, Lastschrift) nur mit einem Token, an dem in Haben „Auch unbezahlte Entwürfe“ gewählt ist. " +
       "Haben schreibt fest wie bei „Sofort festschreiben“ der wiederkehrenden Rechnungen: Nummer, PDF, E-Rechnung und Buchung. " +
       "Mit senden geht die Rechnung danach mit der Vorlage an die E-Mail-Adresse des Kunden. Idempotent: Eine festgeschriebene " +
-      "Rechnung kommt unverändert zurück, eine Mail geht nur, solange noch keine erfolgreich gegangen ist. Storno und Korrektur gibt es nur in Haben.",
+      "Rechnung kommt unverändert zurück, eine Mail geht nur, solange noch keine erfolgreich gegangen ist. Storno und Korrektur gibt es nur in Haben, ebenso das Festschreiben und Versenden von Abschlags- und Schlussrechnungen.",
     requestBody: "InvoiceFinalize",
     responses: {
       200: { schema: "InvoiceFinalized", description: "Festgeschrieben (oder schon festgeschrieben), mit dem Ergebnis des Versands" },
     },
     errors: {
       403: "Dem Token fehlt das Recht rechnungen:festschreiben, oder die Rechnung kommt aus einer anderen Quelle",
-      422: "Nicht bereit (Hinweise wie im Editor in issues, auch die Rückfragen zur Kleinunternehmergrenze und zu 0 % auf „Regulär“), nicht „Bereits bezahlt“ und das Token ohne „Auch unbezahlte Entwürfe“, ohne externe Referenz, mit senden ohne E-Mail-Adresse oder E-Mail-Zugang, mit senden für eine stornierte Rechnung, oder während des Festschreibens dreimal in Folge geändert; der Entwurf bleibt unverändert",
+      422: "Nicht bereit (Hinweise wie im Editor in issues, auch die Rückfragen zur Kleinunternehmergrenze und zu 0 % auf „Regulär“), nicht „Bereits bezahlt“ und das Token ohne „Auch unbezahlte Entwürfe“, ohne externe Referenz, eine Abschlags- oder Schlussrechnung, mit senden ohne E-Mail-Adresse oder E-Mail-Zugang, mit senden für eine stornierte Rechnung, oder während des Festschreibens dreimal in Folge geändert; der Entwurf bleibt unverändert",
     },
     handler: finalizeInvoiceHandler,
   },

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   dauerfristActive,
   dauerfristFrequency,
+  fehlendeVoranmeldungen,
+  monateMitTaetigkeit,
   sondervorauszahlung,
   sondervorauszahlungFor,
   sondervorauszahlungTermin,
@@ -120,5 +122,81 @@ describe("dauerfristActive", () => {
   it("Sondervorauszahlung nur für das Jahr, für das sie angemeldet ist", () => {
     expect(sondervorauszahlungFor(settings, 2025)).toBe(300_000);
     expect(sondervorauszahlungFor(settings, 2026)).toBe(0);
+  });
+});
+
+// § 47 Abs. 2 UStDV: Hochgerechnet wird nur, wer im Vorjahr nur einen Teil des Jahres tätig war; angefangene Monate zählen
+// voll. Den Beginn der Tätigkeit nennt das Gründungsdatum, nicht die erste Buchung (#2789).
+describe("Monate mit Tätigkeit im Vorjahr (#2789)", () => {
+  const ohne = { foundedOn: null, ersteBuchung: null, eroeffnung: false, abgegeben: [] };
+  const monate = (year: number, ...months: number[]) => months.map((month) => ({ year, month }));
+
+  it("Gründung im Vorjahr: ab dem Gründungsdatum, nicht ab der späteren ersten Buchung", () => {
+    // Gründung 03.03.2025, erste Buchung 14.05.2025: März bis Dezember sind zehn angefangene Monate, nicht acht
+    expect(monateMitTaetigkeit(2026, { ...ohne, foundedOn: "2025-03-03", ersteBuchung: "2025-05-14" })).toBe(10);
+  });
+
+  it("Gründung vor dem Vorjahr: ganzes Jahr, auch wenn Haben erst im Vorjahr beginnt", () => {
+    expect(monateMitTaetigkeit(2026, { ...ohne, foundedOn: "2019-04-01", ersteBuchung: "2025-07-01" })).toBe(12);
+  });
+
+  it("Gründung im Jahr selbst: kein Vorjahr, die Sondervorauszahlung richtet sich nach diesem Jahr (§ 47 Abs. 3 UStDV)", () => {
+    expect(monateMitTaetigkeit(2026, { ...ohne, foundedOn: "2026-02-01", ersteBuchung: "2025-12-15" })).toBeNull();
+  });
+
+  it("ohne Gründungsdatum wie bisher ab der ersten Buchung, außer eine Eröffnungsbuchung übernimmt einen älteren Betrieb", () => {
+    expect(monateMitTaetigkeit(2026, { ...ohne, ersteBuchung: "2025-09-15" })).toBe(4);
+    expect(monateMitTaetigkeit(2026, { ...ohne, ersteBuchung: "2026-01-02" })).toBeNull();
+    expect(monateMitTaetigkeit(2026, { ...ohne, ersteBuchung: "2025-07-01", eroeffnung: true })).toBe(12);
+    expect(monateMitTaetigkeit(2026, ohne)).toBeNull();
+  });
+
+  // § 47 Abs. 2 Satz 1 UStDV: hochgerechnet wird die Summe der Vorauszahlungen „dieses Zeitraums“. Zählt eine Voranmeldung
+  // in der Summe, zählt auch ihr Zeitraum zu den Monaten (Selbstprüfung #3879).
+  it("Voranmeldung vor dem Gründungsdatum oder der ersten Buchung: ab ihrem Zeitraum", () => {
+    const vorGruendung = { ...ohne, foundedOn: "2025-07-01", ersteBuchung: "2025-04-10" };
+    expect(monateMitTaetigkeit(2026, { ...vorGruendung, abgegeben: monate(2025, 7, 5, 4) })).toBe(9);
+    expect(monateMitTaetigkeit(2026, { ...ohne, ersteBuchung: "2025-07-01", abgegeben: monate(2025, 1, 2, 3, 4, 5, 6, 7) })).toBe(12);
+    expect(monateMitTaetigkeit(2026, { ...ohne, ersteBuchung: "2025-07-01", abgegeben: monate(2024, 12) })).toBe(12);
+    expect(monateMitTaetigkeit(2026, { ...ohne, abgegeben: monate(2025, 11, 12) })).toBe(2);
+    // Eine Buchung allein, etwa eine Ausgabe vor der Eröffnung, ändert den Beginn nicht
+    expect(monateMitTaetigkeit(2026, vorGruendung)).toBe(6);
+  });
+
+  // Gründung am Monatsersten, die einzige frühere Voranmeldung für den Monat direkt davor: Ihre Vorauszahlung zählt in der
+  // Summe, also auch der Juni (Review Runde 2 #3879)
+  it("Voranmeldung für den Monat direkt vor der Gründung am Monatsersten: ab diesem Monat", () => {
+    expect(monateMitTaetigkeit(2026, { ...ohne, foundedOn: "2025-07-01", abgegeben: monate(2025, 6, 7) })).toBe(7);
+  });
+
+  // GmbH, gegründet am 03.03.2025, seit 01.01.2026 in Haben mit der Eröffnung aus der Schlussbilanz 2025: tätig war sie zehn
+  // angefangene Monate, nicht das ganze Vorjahr (§ 47 Abs. 2 UStDV, Review Runde 2 #3879)
+  it("Gründungsdatum im Vorjahr und Eröffnungsbuchung: ab dem Gründungsdatum", () => {
+    expect(monateMitTaetigkeit(2026, { ...ohne, foundedOn: "2025-03-03", ersteBuchung: "2026-01-01", eroeffnung: true })).toBe(10);
+  });
+
+  it("Voranmeldung für das Quartal der Gründung: weiter ab dem Gründungsdatum", () => {
+    const gruendung = { ...ohne, foundedOn: "2025-02-10" };
+    expect(monateMitTaetigkeit(2026, { ...gruendung, abgegeben: monate(2025, 41, 42) })).toBe(11);
+    expect(monateMitTaetigkeit(2026, { ...ohne, foundedOn: "2025-05-10", abgegeben: monate(2025, 41, 42) })).toBe(12);
+  });
+});
+
+describe("Voranmeldungen des Vorjahres, die nicht in Haben sind (#2789)", () => {
+  const monatlich = jahr(2025, [1, "monatlich"]);
+  const gesendet = (...months: number[]) => months.map((month) => ({ year: 2025, month }));
+
+  it("Zeiträume ab dem Beginn der Tätigkeit ohne gesendete Voranmeldung", () => {
+    expect(fehlendeVoranmeldungen(monatlich, 2026, 10, gesendet(5, 6, 7, 8, 9, 10, 11, 12))).toEqual(gesendet(3, 4));
+    expect(fehlendeVoranmeldungen(monatlich, 2026, 12, gesendet(7, 8, 9, 10, 11, 12))).toEqual(gesendet(1, 2, 3, 4, 5, 6));
+    expect(fehlendeVoranmeldungen(monatlich, 2026, 12, gesendet(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12))).toEqual([]);
+  });
+
+  it("Quartale, befreite Monate und Monate als Kleinunternehmer brauchen keine Voranmeldung", () => {
+    // Gründung im Februar: das 1. Quartal zählt mit seinem letzten Monat; ab Oktober befreit
+    const settings = jahr(2025, [1, "vierteljaehrlich"], [10, "keine"]);
+    expect(fehlendeVoranmeldungen(settings, 2026, 11, gesendet(42))).toEqual(gesendet(41, 43));
+    // Bis Juni Kleinunternehmer: erst ab Juli eine Voranmeldung
+    expect(fehlendeVoranmeldungen(monatlich, 2026, 12, gesendet(7, 8), (m) => m.month <= 6)).toEqual(gesendet(9, 10, 11, 12));
   });
 });

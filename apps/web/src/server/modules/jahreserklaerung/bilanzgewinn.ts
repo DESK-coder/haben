@@ -2,7 +2,7 @@ import { abschluss, einzelunternehmenHinzurechnungen, gewinnermittlungImJahr, ia
 import { sql } from "drizzle-orm";
 import { db, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
-import { iabEuerWerte, ledgerRange, listAssets, pendingLeasedVehicles, saldenliste } from "../buchhaltung/index.ts";
+import { iabEuerWerte, ledgerRange, listAssets, pendingLeasedVehicles, afaPlanFehlerFeld, saldenliste } from "../buchhaltung/index.ts";
 import { bilanzUebergangsgewinn } from "../gewinnermittlung/index.ts";
 import { loadCompany, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
 
@@ -24,6 +24,7 @@ export async function einzelBilanzgewinn(year: number, q?: Db | Tx): Promise<Ein
   const iab = await iabEuerWerte(year, q);
   const uebergang = await bilanzUebergangsgewinn(year, q);
   const gewinn = report.jahresergebnis + hinzurechnungen.nichtAbziehbar + hinzurechnungen.gewerbesteuer + iabGewinnkorrektur(iab.figures) + uebergang;
+  const assets = await listAssets(year, q);
   return {
     gewinn,
     jahresergebnis: report.jahresergebnis,
@@ -31,7 +32,8 @@ export async function einzelBilanzgewinn(year: number, q?: Db | Tx): Promise<Ein
     hinzurechnungen,
     offeneIabReste: iab.offeneIabReste,
     offeneIabPruefungen: iab.offeneIabPruefungen,
-    pendingAssets: (await listAssets(year, q)).filter((a) => a.pending).length,
+    pendingAssets: assets.filter((a) => a.pending).length,
+    ...afaPlanFehlerFeld(assets),
     pendingVehicles: await pendingLeasedVehicles(year, q),
     fpl: {
       "fpl.netIncome": report.jahresergebnis,
@@ -54,6 +56,7 @@ interface EinzelBilanzgewinn {
   offeneIabReste: number;
   offeneIabPruefungen: number;
   pendingAssets: number;
+  afaPlanFehler?: string[];
   pendingVehicles: number;
   fpl: Record<string, number>;
 }

@@ -43,6 +43,8 @@ export interface EuerYear {
   anlagen: AveuerAnlage[];
   /** Anlagen, deren AfA bzw. Privatnutzung für das Jahr noch nicht gebucht ist */
   pendingAssets: number;
+  /** Anlagen mit nicht berechenbarem Plan, je Name und Grund; ohne solche weggelassen */
+  afaPlanFehler?: string[];
   /** Gemietete und geleaste Fahrzeuge, deren Privatnutzung für das Jahr noch nicht gebucht ist (#3085) */
   pendingVehicles: number;
   offeneIabPruefungen: number;

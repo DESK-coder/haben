@@ -960,6 +960,34 @@
       "function": "public.haben_reject_truncate()"
     },
     {
+      "table": "public.business_plan_values",
+      "name": "business_plan_values_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER business_plan_values_audit AFTER INSERT OR DELETE OR UPDATE ON public.business_plan_values FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.business_plan_values",
+      "name": "business_plan_values_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER business_plan_values_no_truncate BEFORE TRUNCATE ON public.business_plan_values FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
+      "table": "public.business_plans",
+      "name": "business_plans_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER business_plans_audit AFTER INSERT OR DELETE OR UPDATE ON public.business_plans FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.business_plans",
+      "name": "business_plans_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER business_plans_no_truncate BEFORE TRUNCATE ON public.business_plans FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
       "table": "public.cash_entries",
       "name": "cash_entries_append_only",
       "enabled": "O",

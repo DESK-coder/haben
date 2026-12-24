@@ -105,6 +105,19 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     expect(doc.components.schemas.RecurringInvoicePatch).not.toHaveProperty("properties.active");
   });
 
+  it("nennt beim Leistungszeitraum einer Vorlage jeden Wert mit seiner Bedeutung, auch den folgenden Zeitraum", () => {
+    for (const schema of ["RecurringInvoiceCreate", "RecurringInvoicePatch", "RecurringInvoice"] as const) {
+      expect(doc.components.schemas[schema], schema).toMatchObject({
+        properties: {
+          servicePeriod: {
+            enum: ["laufend", "folgend", "vorher", "bis", "keiner"],
+            description: expect.stringContaining("folgend = ab dem Monat danach (bei Wochen ab dem nächsten Termin)"),
+          },
+        },
+      });
+    }
+  });
+
   it("beschreibt den REST-Import von Bankumsätzen mit eigenem Recht, Vertrag als Eingabe und den Fehlern (#306)", () => {
     expect(doc.paths["/bankimporte"]).toMatchObject({
       post: {
@@ -197,7 +210,7 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     expect(create.additionalProperties).toBe(false);
     expect(create.required).toEqual(["lines"]);
     expect(create.properties).toHaveProperty("externalSource");
-    expect(create.properties).not.toHaveProperty("variant");
+    expect(create.properties).not.toHaveProperty("advanceType");
     const patch = doc.components.schemas.InvoiceDraftPatch as { properties: Record<string, unknown> };
     expect(patch.properties).not.toHaveProperty("externalId");
     const position = doc.components.schemas.InvoiceLineInput as { additionalProperties: boolean; properties: Record<string, unknown> };

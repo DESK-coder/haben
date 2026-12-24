@@ -2,6 +2,7 @@ import { type Allocation, type AufstellungKostenzeile, belegAnteile, einzigeKont
 import { asc, desc, inArray } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { abrechnungPrivatteil, positionenAusBeleg } from "../belege/index.ts";
+import { zusammen } from "./arbeitszimmer-aufstellung-zeilen.ts";
 import { abrechnungsText, einzelneArt, ersteBeschreibung, richtungAus } from "./arbeitszimmer-buchungstext.ts";
 
 /*
@@ -336,14 +337,6 @@ export async function belege(ids: readonly string[], q: Db | Tx): Promise<Map<st
       doc.abrechnung === null
         ? gruppenAusPositionen(positionen, entnahmen, kennungen)
         : gruppenAusAbrechnung(eigeneZeilen, salden.get(doc.id) ?? [], kennungen, beschreibung, richtungAus(doc.abrechnung), herkunft);
-    // Die eine Zeile, die den ganzen Beleg trägt, heißt wie ihre Gruppe (#3616): bei einer Ein-Satz-Abrechnung einer Art mit
-    // eigener Beschreibung „Gutschrift Frischwasser“. Der Belegtext bleibt `Beleg.beschreibung` für Kurztext und Belegverzeichnis.
-    const ganz = { netto: 0, steuer: 0, privat: 0, beschreibung: ersteBeschreibung(gruppen.map((g) => g.beschreibung)) };
-    for (const g of gruppen) {
-      ganz.netto += g.netto;
-      ganz.steuer += g.steuer;
-      ganz.privat += g.privat;
-    }
     result.set(doc.id, {
       supplierName: doc.supplierName,
       invoiceNumber: doc.invoiceNumber,
@@ -355,7 +348,9 @@ export async function belege(ids: readonly string[], q: Db | Tx): Promise<Map<st
       flaeche: flaechen.length === 1 ? flaecheAus(mitFlaeche[0]!.allocation) : null,
       gruppen,
       positionen: eigeneZeilen.length,
-      ganz,
+      // Die eine Zeile, die den ganzen Beleg trägt, heißt wie ihre Gruppe (#3616): bei einer Ein-Satz-Abrechnung einer Art mit
+      // eigener Beschreibung „Gutschrift Frischwasser“. Der Belegtext bleibt `Beleg.beschreibung` für Kurztext und Belegverzeichnis.
+      ganz: zusammen(gruppen),
     });
   }
   return result;

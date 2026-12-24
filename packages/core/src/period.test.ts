@@ -11,6 +11,7 @@ import {
   parsePeriodKey,
   periodKey,
   periodLabel,
+  periodsLabel,
   previousMonthKey,
   quarterOfMonth,
 } from "./period.ts";
@@ -42,6 +43,14 @@ describe("Zeitraum", () => {
   });
   it("Bezeichnung", () => {
     expect(periodLabel({ year: 2026, month: 3 })).toBe("März 2026");
+  });
+  it("mehrere Zeiträume, aufeinanderfolgende zusammengefasst (#2789)", () => {
+    const monate = (...months: number[]) => months.map((month) => ({ year: 2025, month }));
+    expect(periodsLabel(monate(3))).toBe("März 2025");
+    expect(periodsLabel(monate(3, 4))).toBe("März und April 2025");
+    expect(periodsLabel(monate(1, 2, 3, 4, 5, 6))).toBe("Januar bis Juni 2025");
+    expect(periodsLabel(monate(1, 2, 5, 9, 10, 11))).toBe("Januar und Februar 2025, Mai 2025, September bis November 2025");
+    expect(periodsLabel(monate(41, 42, 7, 8, 9))).toBe("1. und 2. Quartal 2025, Juli bis September 2025");
   });
   it("abzugeben ist der Vormonat", () => {
     expect(currentFilingPeriod(new Date(2026, 9, 2))).toEqual({ year: 2026, month: 9 });

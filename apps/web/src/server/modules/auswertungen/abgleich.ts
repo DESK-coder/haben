@@ -10,7 +10,7 @@ import {
   type VatPeriod,
 } from "@haben/core";
 import { and, desc, gte, lt, ne, sql } from "drizzle-orm";
-import { offeneAfaText } from "../../../lib/offene-afa.ts";
+import { offeneAfaText, afaPlanFehlerText } from "../../../lib/offene-afa.ts";
 import { depreciationForEuer, offeneAfa } from "../buchhaltung/index.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { versteuerungForYear } from "../stammdaten/index.ts";
@@ -259,6 +259,7 @@ export async function euerAbgleich(year: number, q: Db | Tx = db): Promise<Abgle
 
   // AfA und Privatnutzung stehen erst im Journal, wenn das Jahr gebucht ist
   const offen = await offeneAfa(year, q);
+  if (offen.afaPlanFehler) hinweise.push(afaPlanFehlerText(offen.afaPlanFehler));
   if (offen.anlagen + offen.fahrzeuge > 0) {
     const was = offen.anlagen > 0 ? `AfA ${year} ist` : `Die Privatnutzung ${year} ist`;
     hinweise.push(`${was} für ${offeneAfaText(offen)} noch nicht gebucht; AfA und Privatnutzung werden danach abgeglichen.`);

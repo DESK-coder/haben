@@ -551,7 +551,7 @@ Neben jedem Format wählst du je Belegart, wie der Zähler läuft:
 
 Alle drei Varianten sind zulässig; eine Rechnungsnummer muss nur einmalig sein (UStAE 14.5 Abs. 10).
 
-- **Auf „läuft weiter“ umschalten:** Haben zählt hinter der letzten Nummer des jüngsten Jahres weiter; die nächste Nummer kannst du danach im Abschnitt der Belegart setzen, etwa auf die nächste aus sevDesk oder Lexoffice: Mit dem Format `AB{NNNN}` folgt auf `AB0646` dort `AB0647` in Haben.
+- **Auf „läuft weiter“ umschalten:** Haben übernimmt den bisherigen Zählerstand und zählt dahinter weiter; die nächste Nummer kannst du danach im Abschnitt der Belegart setzen, etwa auf die nächste aus sevDesk oder Lexoffice: Mit dem Format `AB{NNNN}` folgt auf `AB0646` dort `AB0647` in Haben.
 - **Monatszähler:** Die Auswahl gibt es bei allen Belegarten nur mit `{MM}` und einem Jahresplatzhalter. Entfernst du einen davon, stellt Haben den jeweiligen Zähler auf „beginnt jedes Jahr neu“ zurück.
 - **Beim Einschalten des Monatszählers:** Haben übernimmt passende Nummern bereits festgeschriebener Rechnungen, Angebote, Auftragsbestätigungen und Lieferscheine. Bereits gespeicherte Monatszählerstände bleiben erhalten.
 - **Zurück auf „beginnt jedes Jahr neu“:** geht nur mit dem Jahr im Format; der Zähler des Jahres steht dann, wo er vor dem Umschalten stand. Ergibt das eine schon vergebene Nummer, meldet Haben sie wie bei einem Formatwechsel (unten).

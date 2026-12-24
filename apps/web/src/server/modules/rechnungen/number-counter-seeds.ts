@@ -1,4 +1,4 @@
-import { formatDocumentNumber, monthlyCounterCircle, parseDocumentNumber } from "@haben/core";
+import { formatDocumentNumber, kalenderjahr, monthlyCounterCircle, parseDocumentNumber } from "@haben/core";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
 import { counterTable, lockNumbering, type NumberKind } from "./number-counter.ts";
@@ -84,7 +84,7 @@ function monthlySeeds(documents: NumberedRecord[], format: string, perCustomer: 
     const parsed = parseDocumentNumber(format, document.number, document.date);
     if (!parsed) continue;
     const last = document.counter ?? parsed.counter;
-    const calendarYear = parsed.year ?? Number(document.date.slice(0, 4));
+    const calendarYear = parsed.year ?? kalenderjahr(document.date);
     const date = Array.from({ length: 12 }, (_, index) => `${calendarYear}-${String(index + 1).padStart(2, "0")}-01`).find(
       (candidate) => formatDocumentNumber(format, candidate, last, document.customerNumber ?? undefined) === document.number,
     );
@@ -129,7 +129,7 @@ function yearlySeeds(documents: NumberedRecord[], perCustomer: boolean) {
   const result = new Map<string, { year: number; last: number; contactId: string | null }>();
   for (const document of documents) {
     if (document.counter === null) continue;
-    const year = Number(document.date.slice(0, 4));
+    const year = kalenderjahr(document.date);
     const contactId = perCustomer ? document.contactId : null;
     const key = `${year}:${contactId ?? ""}`;
     const latest = result.get(key);

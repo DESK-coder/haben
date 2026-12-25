@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 const VERSUCHE = 3;
 const ZEITLIMIT_MS = 8_000;
 const PAUSEN_MS = [250, 500] as const;
+const VERSUCHSNUMMERN = Array.from({ length: VERSUCHE }, (_, versuch) => versuch);
 
 type Warte = (ms: number) => Promise<void>;
 type SchemaFetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -11,7 +12,7 @@ const warten: Warte = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Lädt ein externes Testschema begrenzt oft und nimmt nur den festgeschriebenen Inhalt an. */
 export async function loadVerifiedSchema(url: string, sha256: string, fetcher: SchemaFetch = fetch, pause: Warte = warten): Promise<string | null> {
-  for (let versuch = 0; versuch < VERSUCHE; versuch++) {
+  for (const versuch of VERSUCHSNUMMERN) {
     try {
       const response = await fetcher(url, { signal: AbortSignal.timeout(ZEITLIMIT_MS) });
       if (!response.ok) {

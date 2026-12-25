@@ -722,7 +722,30 @@ describe.skipIf(!testDatabaseUrl)("Anlage EÜR je Betrieb (Postgres, #484)", { t
       };
     };
 
-    it("90 Belege, 40 Rechnungen mit Teilzahlungen und 6 Anlagen: die Invariante hält; Laufzeit je Betrieb gegen die gemeinsame EÜR", async () => {
+    /** Ergebnis, Zahl der Datenbankabfragen und Dauer (nur für die Ausgabe: Sie hängt an der Last des Rechners, #3988) */
+    async function gezaehlt<T>(f: () => Promise<T>) {
+      const { db } = await import("../../db/index.ts");
+      const abfrage = vi.spyOn(db.$client, "unsafe");
+      try {
+        const von = performance.now();
+        const wert = await f();
+        return { wert, abfragen: abfrage.mock.calls.length, ms: Math.round(performance.now() - von) };
+      } finally {
+        abfrage.mockRestore();
+      }
+    }
+
+    /** Der Durchlauf aller Betriebe ohne die Abfragen für die Zahlungen ans Finanzamt; deren Zahl wächst mit den Belegen (#3925) */
+    async function durchlauf() {
+      const { betriebeUstZahlungen } = await import("./betriebe-ust-zahlungen.ts");
+      const alles = await gezaehlt(() => jeBetrieb(2025));
+      const zahlungen = await gezaehlt(() => betriebeUstZahlungen(2025));
+      expect(zahlungen.abfragen).toBeGreaterThan(0);
+      expect(alles.abfragen).toBeGreaterThan(zahlungen.abfragen);
+      return { abfragen: alles.abfragen - zahlungen.abfragen, ms: alles.ms, zahlungenMs: zahlungen.ms };
+    }
+
+    it("90 Belege, 40 Rechnungen mit Teilzahlungen und 6 Anlagen: die Invariante hält; mehr Belege, Rechnungen und Betriebe kosten keine Abfrage mehr", async () => {
       await reset("SKR04", "ist");
       const r = zufall(484);
       const ziehe = <T>(liste: readonly T[]) => liste[Math.floor(r() * liste.length)]!;
@@ -762,43 +785,32 @@ describe.skipIf(!testDatabaseUrl)("Anlage EÜR je Betrieb (Postgres, #484)", { t
           kost1Id: ziehe([kost.BER, kost.PV, kost.LEHRE, undefined]),
         } as never);
       }
-      // Der mittlere von drei Läufen dämpft einzelne Ausreißer durch Last oder GC auf dem CI-Runner.
-      const messen = async <T>(f: () => Promise<T>, anzahl = 3) => {
-        const laeufe: { wert: T; ms: number }[] = [];
-        while (laeufe.length < anzahl) {
-          const von = performance.now();
-          const wert = await f();
-          laeufe.push({ wert, ms: Math.round(performance.now() - von) });
-        }
-        return laeufe.sort((a, b) => a.ms - b.ms)[Math.floor(anzahl / 2)]!;
-      };
-      const gemeinsam = await messen(() => annual.euerYear(2025));
-      const { betriebeUstZahlungen } = await import("./betriebe-ust-zahlungen.ts");
-      const paarMessungen: { proBetrieb: number; zahlungen: number }[] = [];
-      for (let i = 0; i < 3; i++) {
-        const proBetrieb = () => messen(() => annual.euerYear(2025, betriebe.PV), 1);
-        const ustZahlungen = () => messen(() => betriebeUstZahlungen(2025), 1);
-        if (i % 2 === 0) {
-          const betrieb = await proBetrieb();
-          const zahlungen = await ustZahlungen();
-          paarMessungen.push({ proBetrieb: betrieb.ms, zahlungen: zahlungen.ms });
-        } else {
-          const zahlungen = await ustZahlungen();
-          const betrieb = await proBetrieb();
-          paarMessungen.push({ proBetrieb: betrieb.ms, zahlungen: zahlungen.ms });
-        }
-      }
-      const mittleres = (werte: number[]) => werte.sort((a, b) => a - b)[Math.floor(werte.length / 2)]!;
-      const proBetrieb = { ms: mittleres(paarMessungen.map((paar) => paar.proBetrieb)) };
-      const zahlungen = { ms: mittleres(paarMessungen.map((paar) => paar.zahlungen)) };
-      const overheadProBetrieb = mittleres(paarMessungen.map((paar) => paar.proBetrieb - paar.zahlungen));
-      const ganz = await messen(() => pruefeInvariante(2025), 1); // nur für die Ausgabe
-      console.log(
-        `Laufzeit EÜR 2025 (90 Belege, 40 Rechnungen, 6 Anlagen): gemeinsam ${gemeinsam.ms} ms, ein Betrieb (Durchlauf aller Betriebe) ${proBetrieb.ms} ms, davon Zahlungen ans Finanzamt (Stufe 2b) ${zahlungen.ms} ms, Invariante samt gemeinsamer EÜR ${ganz.ms} ms`,
-      );
+      const gemeinsam = await gezaehlt(() => annual.euerYear(2025));
       expect(gemeinsam.wert.gewinn).not.toBe(0);
-      // Die Zahlungen ans Finanzamt (höchstens 24 Voranmeldungszeiträume) kosten schon seit 2b; der Durchlauf je Betrieb selbst bleibt unter dem Dreifachen
-      expect(overheadProBetrieb).toBeLessThan(gemeinsam.ms * 3 + 300);
+      const vorher = await durchlauf();
+      await pruefeInvariante(2025);
+      console.log(
+        `Laufzeit EÜR 2025 (90 Belege, 40 Rechnungen, 6 Anlagen): gemeinsam ${gemeinsam.ms} ms, Durchlauf aller Betriebe ${vorher.ms} ms, davon Zahlungen ans Finanzamt (Stufe 2b) ${vorher.zahlungenMs} ms`,
+      );
+
+      for (let i = 0; i < 3; i++) {
+        await beleg(
+          "2025-05-12",
+          [
+            ["PV", 10_000],
+            ["LEHRE", 5_000],
+          ],
+          "privat",
+        );
+        await rechnung("2025-06-05", 50_000, "PV", [["2025-07-01", 59_500]]);
+      }
+      expect((await durchlauf()).abfragen, "mehr Belege und Rechnungen").toBe(vorher.abfragen);
+
+      // Solange die AfA offen ist, rechnet Haben den Plan der Anlagen je Betrieb (planDerAnlagen); gebucht liest es ihn nicht mehr
+      await assets.bookDepreciation(actor, 2025, TODAY);
+      const gebucht = await durchlauf();
+      await sql`insert into betriebe (name, einkunftsart, is_fallback, created_by) values ('Verlag', 'selbstaendig', false, 'test')`;
+      expect((await durchlauf()).abfragen, "ein Betrieb mehr").toBe(gebucht.abfragen);
     }, 300_000);
   });
 

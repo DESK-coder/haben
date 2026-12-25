@@ -762,7 +762,7 @@ describe.skipIf(!testDatabaseUrl)("Anlage EÜR je Betrieb (Postgres, #484)", { t
           kost1Id: ziehe([kost.BER, kost.PV, kost.LEHRE, undefined]),
         } as never);
       }
-      // Der schnellste von drei Läufen: Ein einzelner Ausreißer (Last, GC auf dem CI-Runner) sagt nichts über den Durchlauf
+      // Der mittlere von drei Läufen dämpft einzelne Ausreißer durch Last oder GC auf dem CI-Runner.
       const messen = async <T>(f: () => Promise<T>, anzahl = 3) => {
         const laeufe: { wert: T; ms: number }[] = [];
         while (laeufe.length < anzahl) {
@@ -770,18 +770,35 @@ describe.skipIf(!testDatabaseUrl)("Anlage EÜR je Betrieb (Postgres, #484)", { t
           const wert = await f();
           laeufe.push({ wert, ms: Math.round(performance.now() - von) });
         }
-        return laeufe.sort((a, b) => a.ms - b.ms)[0]!;
+        return laeufe.sort((a, b) => a.ms - b.ms)[Math.floor(anzahl / 2)]!;
       };
       const gemeinsam = await messen(() => annual.euerYear(2025));
-      const proBetrieb = await messen(() => annual.euerYear(2025, betriebe.PV));
-      const zahlungen = await messen(async () => (await import("./betriebe-ust-zahlungen.ts")).betriebeUstZahlungen(2025));
+      const { betriebeUstZahlungen } = await import("./betriebe-ust-zahlungen.ts");
+      const paarMessungen: { proBetrieb: number; zahlungen: number }[] = [];
+      for (let i = 0; i < 3; i++) {
+        const proBetrieb = () => messen(() => annual.euerYear(2025, betriebe.PV), 1);
+        const ustZahlungen = () => messen(() => betriebeUstZahlungen(2025), 1);
+        if (i % 2 === 0) {
+          const betrieb = await proBetrieb();
+          const zahlungen = await ustZahlungen();
+          paarMessungen.push({ proBetrieb: betrieb.ms, zahlungen: zahlungen.ms });
+        } else {
+          const zahlungen = await ustZahlungen();
+          const betrieb = await proBetrieb();
+          paarMessungen.push({ proBetrieb: betrieb.ms, zahlungen: zahlungen.ms });
+        }
+      }
+      const mittleres = (werte: number[]) => werte.sort((a, b) => a - b)[Math.floor(werte.length / 2)]!;
+      const proBetrieb = { ms: mittleres(paarMessungen.map((paar) => paar.proBetrieb)) };
+      const zahlungen = { ms: mittleres(paarMessungen.map((paar) => paar.zahlungen)) };
+      const overheadProBetrieb = mittleres(paarMessungen.map((paar) => paar.proBetrieb - paar.zahlungen));
       const ganz = await messen(() => pruefeInvariante(2025), 1); // nur für die Ausgabe
       console.log(
         `Laufzeit EÜR 2025 (90 Belege, 40 Rechnungen, 6 Anlagen): gemeinsam ${gemeinsam.ms} ms, ein Betrieb (Durchlauf aller Betriebe) ${proBetrieb.ms} ms, davon Zahlungen ans Finanzamt (Stufe 2b) ${zahlungen.ms} ms, Invariante samt gemeinsamer EÜR ${ganz.ms} ms`,
       );
       expect(gemeinsam.wert.gewinn).not.toBe(0);
       // Die Zahlungen ans Finanzamt (höchstens 24 Voranmeldungszeiträume) kosten schon seit 2b; der Durchlauf je Betrieb selbst bleibt unter dem Dreifachen
-      expect(proBetrieb.ms - zahlungen.ms).toBeLessThan(gemeinsam.ms * 3 + 300);
+      expect(overheadProBetrieb).toBeLessThan(gemeinsam.ms * 3 + 300);
     }, 300_000);
   });
 

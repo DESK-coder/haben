@@ -207,11 +207,10 @@ function lastFinalized(
   const last = byCircle[circleKey(circle, contactId)];
   if (last || !running) return last;
   const suffix = contactId === null ? null : `:${contactId}`;
-  const years = Object.keys(byCircle)
-    .filter((key) => (suffix === null ? !key.includes(":") : key.endsWith(suffix)))
-    .map((key) => Number(key.split(":")[0]))
-    .filter((y) => y > 0);
-  return years.length > 0 ? byCircle[circleKey(Math.max(...years), contactId)] : last;
+  const finalized = Object.entries(byCircle)
+    .filter(([key]) => (suffix === null ? !key.includes(":") : key.endsWith(suffix)) && Number(key.split(":")[0]) > 0)
+    .map(([, ref]) => ref);
+  return finalized.reduce<FinalizedCircleRef | undefined>((latest, ref) => (!latest || ref.issueDate > latest.issueDate ? ref : latest), last);
 }
 
 /**

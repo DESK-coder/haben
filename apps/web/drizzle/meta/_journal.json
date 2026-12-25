@@ -4233,8 +4233,15 @@
     {
       "idx": 604,
       "version": "7",
-      "when": 1798168603075,
-      "tag": "0604_monatliche_nummernkreise",
+      "when": 1798162691982,
+      "tag": "0604_darlehen_kostenstellen",
+      "breakpoints": true
+    },
+    {
+      "idx": 605,
+      "version": "7",
+      "when": 1798187900987,
+      "tag": "0605_monatliche_nummernkreise",
       "breakpoints": true
     }
   ]

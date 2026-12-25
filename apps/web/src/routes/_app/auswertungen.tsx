@@ -133,6 +133,9 @@ function AnsichtenLinks({ year, sphaeren, betriebe }: { year: number; sphaeren: 
       <Link className="btn" to="/auswertungen/liquiditaet">
         Liquidität
       </Link>
+      <Link className="btn" to="/auswertungen/vertraege">
+        Verträge
+      </Link>
     </div>
   );
 }

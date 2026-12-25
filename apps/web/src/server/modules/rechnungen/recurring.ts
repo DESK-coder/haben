@@ -70,11 +70,11 @@ function values(raw: RecurringInput) {
   };
 }
 
-/** Vorlagen mit dem Namen des Kunden; mit `id` nur diese. Bei gleichem Termin nach Namen und id, sonst hinge die Reihenfolge an der Tabelle */
+/** Vorlagen mit Name und Markenprofil des Kunden; mit `id` nur diese. Bei gleichem Termin nach Namen und id, sonst hinge die Reihenfolge an der Tabelle */
 export async function listRecurring(id?: string) {
   const r = schema.recurringInvoices;
   return db
-    .select({ recurring: r, contactName: schema.contacts.name })
+    .select({ recurring: r, contactName: schema.contacts.name, contactLetterheadProfileId: schema.contacts.letterheadProfileId })
     .from(r)
     .innerJoin(schema.contacts, eq(schema.contacts.id, r.contactId))
     .where(id ? eq(r.id, id) : undefined)

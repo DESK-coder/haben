@@ -1,13 +1,14 @@
 import { expect, type Page, test } from "@playwright/test";
-import { SESSION } from "./daten.ts";
+import { day, SESSION } from "./daten.ts";
 import { kundeWaehlen, weitereAngabenOeffnen } from "./einrichtung.ts";
 import { gehe, mitServerAufrufen } from "./warten.ts";
 import { pickOption } from "./pick-option.ts";
+import { vorlageAnlegen, vorlageLoeschen } from "./serie.ts";
 
 /*
  * Markenprofile (#245, docs/beleggestaltung.md#markenprofile): unter Einstellungen › Beleggestaltung ein zweites Profil
  * anlegen, seine Gestaltung bearbeiten, am Kontakt wählen, eigenen Standard-Kopftext und Belegtext geben; der Rechnungseditor schlägt es für diesen Kunden vor, für einen
- * anderen das Standardprofil. Am Ende gelöscht, damit die übrigen Tests von „mit-daten“ den Grundbestand sehen. Was auf
+ * anderen das Standardprofil, und Auswertungen › Verträge filtert danach. Am Ende gelöscht, damit die übrigen Tests von „mit-daten“ den Grundbestand sehen. Was auf
  * dem Beleg und in der E-Rechnung steht, prüft rechnungen/markenprofil-beleg.test.ts, den Absender im Versand
  * rechnungen-abrechnung.spec.ts.
  */
@@ -79,6 +80,36 @@ async function belegtextAnlegen(page: Page) {
   await expect(texte).not.toContainText("Das Studio hebt die Rechnung auf.");
 }
 
+/** Auswertungen › Verträge (#3887): ab zwei Profilen filtert die Seite die Einnahmen, das Profil kommt hier vom Kunden */
+async function vertraegeFiltern(page: Page) {
+  const naechste = day(20);
+  const urls = [
+    await vorlageAnlegen(page, { name: "Hosting Studio", kunde: "Nordwerk Software GmbH · Hamburg", preis: "20,00", naechste }),
+    await vorlageAnlegen(page, { name: "Wartung Standard", kunde: "Rheinpixel GmbH · Köln", preis: "89,00", naechste }),
+  ];
+  await gehe(page, "/auswertungen/vertraege");
+  const einnahmen = page.getByRole("region", { name: "Feste Einnahmen" });
+  const wahl = page.getByLabel("Markenprofil", { exact: true });
+  await expect(einnahmen.getByRole("link", { name: "Wartung Standard" })).toBeVisible();
+  const kennzahl = page.locator(".card", { hasText: "Feste Einnahmen je Monat" }).locator(".kpi-value");
+  const gesamt = await kennzahl.textContent();
+  await pickOption(wahl, NAME);
+  await expect(page).toHaveURL(/marke=[0-9a-f-]{36}/);
+  const gefiltert = page.url();
+  await expect(einnahmen.getByRole("link", { name: "Hosting Studio" })).toBeVisible();
+  await expect(einnahmen.getByRole("link", { name: "Wartung Standard" })).toHaveCount(0);
+  await expect(einnahmen.getByRole("row", { name: /^Summe/ })).toContainText("20,00 €");
+  // Die Kennzahlen gelten weiter für die ganze Firma
+  await expect(kennzahl).toHaveText(gesamt!);
+  await vorlageLoeschen(page, urls[0]!);
+  // Ohne Vertrag bleibt die gewählte Marke wählbar, der Leertext führt zurück zu allen
+  await gehe(page, gefiltert);
+  await expect(einnahmen).toContainText(`Keine Verträge mit dem Markenprofil „${NAME}“.`);
+  await einnahmen.getByRole("link", { name: "Filter zurücksetzen" }).click();
+  await expect(einnahmen.getByRole("link", { name: "Wartung Standard" })).toBeVisible();
+  await vorlageLoeschen(page, urls[1]!);
+}
+
 test("Markenprofil anlegen, seine Gestaltung wählen, am Kontakt bevorzugen, im Rechnungsentwurf mit seinen Texten vorbelegt und löschen", async ({ page }) => {
   // Mit nur einem Profil bleibt alles wie bisher: keine Auswahl im Editor und am Kontakt
   await gehe(page, "/rechnungen/neu");
@@ -134,6 +165,8 @@ test("Markenprofil anlegen, seine Gestaltung wählen, am Kontakt bevorzugen, im 
   await kopftext.fill("Wie besprochen berechne ich:");
   await pickOption(auswahl, "Standard (Standard)");
   await expect(kopftext).toHaveValue("Wie besprochen berechne ich:");
+
+  await vertraegeFiltern(page);
 
   await standardTextLoeschen(page);
   // Gelöscht: der Kontakt nimmt wieder das Standardprofil, und mit einem Profil steht kein Feld mehr da

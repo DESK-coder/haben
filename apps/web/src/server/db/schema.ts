@@ -4534,7 +4534,7 @@ export const allocationKindEnum = pgEnum("allocation_kind", [
 /**
  * Darlehen, die das Unternehmen aufgenommen hat (packages/core/src/darlehen.ts): Geber und Restlaufzeit bestimmen das
  * Konto, der Zweck das Zinskonto. Ein laufendes Darlehen bringt seine Restschuld zum Stichtag mit. Nach der ersten
- * Zuordnung sind die Grundlagen fest (Trigger), nur der Name bleibt änderbar.
+ * Zuordnung sind die Grundlagen fest (Trigger); Name und Kostenstellen bleiben änderbar.
  */
 export const loans = pgTable(
   "loans",
@@ -4547,6 +4547,9 @@ export const loans = pgTable(
     /** Restschuld eines übernommenen Darlehens am Stichtag; 0 bei einem neuen */
     openingBalance: bigint("opening_balance", { mode: "number" }).$type<Cents>().notNull().default(0),
     openingDate: date("opening_date", { mode: "string" }),
+    /** Vorgabe beim Direktbuchen (#3672); wie beim Namen auch nach Zahlungen änderbar */
+    defaultKost1Id: uuid("default_kost1_id").references(() => costCenters.id),
+    defaultKost2Id: uuid("default_kost2_id").references(() => costCenters.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("loans_name_trgm_idx").using("gin", sql`haben_unaccent(${t.name}) gin_trgm_ops`)],

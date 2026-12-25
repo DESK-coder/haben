@@ -144,7 +144,15 @@ export {
   reverseDocumentCashEntry,
   type ImportedCashEntry,
 } from "./cash.ts";
-export { createLoan, DarlehenError, darlehenZahlungen, listLoans, loanSchema } from "./darlehen.ts";
+export {
+  createLoan,
+  DarlehenError,
+  darlehenZahlungen,
+  listLoans,
+  loanCostCentersSchema,
+  loanSchema,
+  updateLoanCostCenters,
+} from "./darlehen.ts";
 export { type OffeneUeberzahlung, offeneUeberzahlungen } from "./ueberzahlung.ts";
 export {
   searchBank,

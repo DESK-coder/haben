@@ -198,6 +198,28 @@ describe.skipIf(!testDatabaseUrl)("Monat im Nummernformat und durchlaufender Zä
     expect(await finalizeNew("2026-12-01")).toBe("RE-2612-10001-0001");
   });
 
+  it.each([false, true])("übernimmt monatliche Rechnungen beim späteren Wechsel auf den Kundenzähler (läuft weiter: %s)", async (running) => {
+    const format = "RE-{JJ}{MM}-{KUNDENNR}-{NNNN}";
+    await formats.saveNumberFormats(actor, { invoice: format, quote: QUOTE, invoiceMonthly: true });
+    expect(await finalizeNew("2026-10-01")).toBe("RE-2610-10001-0001");
+    expect(await finalizeNew("2026-10-02")).toBe("RE-2610-10001-0002");
+    await formats.saveNumberFormats(actor, { invoice: format, quote: QUOTE, invoiceMonthly: false, invoiceRunning: running });
+    await formats.saveNumberFormats(actor, { invoice: format, quote: QUOTE, invoicePerCustomer: true });
+
+    expect(await finalizeNew("2026-10-07")).toBe("RE-2610-10001-0003");
+  });
+
+  it.each([false, true])("übernimmt monatliche Angebote beim späteren Wechsel auf den Kundenzähler (läuft weiter: %s)", async (running) => {
+    const format = "AN-{JJ}{MM}-{KUNDENNR}-{NNNN}";
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNN}", quote: format, quoteMonthly: true });
+    expect(await finalizeQuote("2026-10-01")).toBe("AN-2610-10001-0001");
+    expect(await finalizeQuote("2026-10-02")).toBe("AN-2610-10001-0002");
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNN}", quote: format, quoteMonthly: false, quoteRunning: running });
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNN}", quote: format, quotePerCustomer: true });
+
+    expect(await finalizeQuote("2026-10-07")).toBe("AN-2610-10001-0003");
+  });
+
   it("übernimmt beim Wechsel zurück auf jährlich den höchsten Monatszähler des Jahres", async () => {
     await formats.saveNumberFormats(actor, { invoice: "RE-{JJ}{MM}-{NNNN}", quote: QUOTE, invoiceMonthly: true });
     expect(await finalizeNew("2026-11-01")).toBe("RE-2611-0001");

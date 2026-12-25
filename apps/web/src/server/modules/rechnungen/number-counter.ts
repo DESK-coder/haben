@@ -67,9 +67,8 @@ function customerCircleYear<T extends { issueDate: SQLWrapper; numberYear: SQLWr
     // Kalenderjahr: Monatskreis aus Belegjahr und Monat; die SQL-Prüfung arbeitet mit der gespeicherten Zahl.
     return sql<number>`(extract(year from ${numbered.issueDate})::integer * 12 + extract(month from ${numbered.issueDate})::integer)::smallint`;
   }
-  if (running) return sql<number>`${numbered.numberYear}`;
-  // Kalenderjahr: Jahreskreis für Altbelege aus dem durchlaufenden Kreis.
-  return sql<number>`case when ${numbered.numberYear} = 0 then extract(year from ${numbered.issueDate})::smallint else ${numbered.numberYear} end`;
+  // Kalenderjahr: Monatskreise und jährliche Altbelege beim Wechsel auf Kundenzähler dem Belegjahr zuordnen.
+  return sql<number>`case when ${numbered.numberYear} > 9999 or (${numbered.numberYear} = 0 and ${sql.raw(String(!running))}) then extract(year from ${numbered.issueDate})::smallint else ${numbered.numberYear} end`;
 }
 
 /** Nummerneinstellungen je Art; ohne Zähler je Kunde ist perCustomer immer aus */

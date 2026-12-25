@@ -4240,8 +4240,22 @@
     {
       "idx": 605,
       "version": "7",
-      "when": 1798187900987,
-      "tag": "0605_monatliche_nummernkreise",
+      "when": 1798187447234,
+      "tag": "0605_kasse_belege",
+      "breakpoints": true
+    },
+    {
+      "idx": 606,
+      "version": "7",
+      "when": 1798187459748,
+      "tag": "0606_kasse_belege_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 607,
+      "version": "7",
+      "when": 1798190447428,
+      "tag": "0607_monatliche_nummernkreise",
       "breakpoints": true
     }
   ]

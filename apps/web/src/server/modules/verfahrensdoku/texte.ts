@@ -101,6 +101,7 @@ function kasse(s: InstanzStand, angaben: ProcedureDetails): { absaetze: string[]
     "Einen bar bezahlten Beleg trägt Haben beim Buchen des Belegs ein.",
     "Das Kassenbuch nennt neben dem Datum der Bewegung den Tag der Erfassung, so bleibt ein späterer Eintrag erkennbar (GoBD Rz. 85).",
     s.kasse.uebernommen ? "Bei Kassenbewegungen aus einem früheren Programm ist das der Tag der Übernahme." : "",
+    "Zu Einlage, Entnahme und Geldtransit lassen sich Belege anhängen, etwa ein unterschriebener Eigenbeleg; Haben speichert sie mit Prüfsumme, ersetzen oder löschen lassen sie sich nicht.",
     "Ein Storno ist eine Gegenzeile mit eigener Nummer. Eine Zeile, mit der der Bestand am Ende eines Tages negativ würde, lehnt Haben ab.",
   ]
     .filter(Boolean)

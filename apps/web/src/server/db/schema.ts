@@ -1332,6 +1332,23 @@ export const cashEntries = pgTable(
   ],
 );
 
+/** Datei zu einer Einlage, Entnahme, Abhebung oder Einzahlung (#3377), etwa der unterschriebene Eigenbeleg. Nur anhängen; die Kassenzeile bleibt unberührt. */
+export const cashEntryFiles = pgTable(
+  "cash_entry_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cashEntryId: uuid("cash_entry_id")
+      .notNull()
+      .references(() => cashEntries.id),
+    filename: text("filename").notNull(),
+    sha256: text("sha256").notNull(),
+    mimeType: text("mime_type").notNull(),
+    size: integer("size").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("cash_entry_files_unique").on(t.cashEntryId, t.sha256), index("cash_entry_files_sha256").on(t.sha256)],
+);
+
 /**
  * Jede Änderung mit altem und neuem Wert, per Trigger befüllt, nur anhängen. Jeder Eintrag ist mit seinem
  * Vorgänger verkettet: row_hash = SHA-256(prev_hash || Inhalt), berechnet vom Trigger in der Datenbank.

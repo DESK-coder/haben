@@ -98,6 +98,7 @@ const OEFFENTLICH = ["oauth.ts:getOAuthAvailable", "setup.ts:getAuthState", "zug
 const STEUERBERATUNG_LAEDT = [
   "auswertungen/$jahr.ts",
   "auswertungen/bwa.$format.ts",
+  "auswertungen/kostenstellen.ts",
   "beleg/$id.ts",
   "belegseite/$id.$nr.ts",
   "datev/$jahr.ts",

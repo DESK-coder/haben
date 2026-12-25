@@ -25,7 +25,7 @@ import {
   type Company,
   type RateFields,
 } from "../stammdaten/index.ts";
-import { allLines, assertDeductionsCovered, type DeductionOptions } from "./advance-deductions.ts";
+import { allLines, assertDeductionsCovered, type DeductionOptions, type GezeigterAbzug } from "./advance-deductions.ts";
 import { lockInvoice, lockInvoices } from "./advance-vat.ts";
 import { attachmentFiles, removeFiles, unusedFiles } from "./attachments.ts";
 import { bankverbindungFuerEntwurf } from "./beleg-bankverbindung.ts";
@@ -233,13 +233,13 @@ async function lockDraftReferences(tx: Tx, input: DraftInput, draftId: string | 
 }
 
 /** Legt einen Entwurf in einer laufenden Transaktion an, z. B. zusammen mit dem Festschreiben (Storno) */
-export async function insertDraft(tx: Tx, draft: DraftInput, extra: DraftExtra = {}, { checkDeductions = false }: DeductionOptions = {}): Promise<Invoice> {
+export async function insertDraft(tx: Tx, draft: DraftInput, extra: DraftExtra = {}, options: DeductionOptions = {}): Promise<Invoice> {
   await lockQuotes(tx, await quotesTouching(tx, [draft.replacesInvoiceId], [draft.quoteId]));
   const quoteId = await lockDraftReferences(tx, draft, null, extra.kind ?? "rechnung", extra.correctsId);
   const input = { ...draft, quoteId };
   const { bundesland } = await loadCompany(tx);
   await checkQuote(tx, input.quoteId);
-  const lines = await allLines(tx, null, input);
+  const lines = await allLines(tx, null, input, options.gezeigt);
   const basis = extra.kind === "korrektur" && extra.correctsId ? await correctionBasis(tx, extra.correctsId) : undefined;
   const rate = await draftRate(tx, input, extra.correctsId ?? null, null);
   const { values, calculation, taxes } = draftValues(input, bundesland, lines, rate, extra.kind, basis);
@@ -259,7 +259,7 @@ export async function insertDraft(tx: Tx, draft: DraftInput, extra: DraftExtra =
     .insert(schema.invoices)
     .values({ ...values, ...columns, bankverbindungId, letterheadProfileId, replacesInvoiceId: input.replacesInvoiceId ?? null })
     .returning();
-  if (checkDeductions) assertDeductionsCovered({ variant: invoice!.variant, gross: calculation.totals.gross }, lines);
+  if (options.checkDeductions) assertDeductionsCovered({ variant: invoice!.variant, gross: calculation.totals.gross }, lines);
   await storeLines(tx, invoice!, lines, calculation, taxes);
   await syncQuoteBilling(tx, [invoice!.quoteId]);
   return invoice!;
@@ -273,26 +273,29 @@ export async function lockDraft(tx: Tx, id: string): Promise<Invoice> {
   return invoice;
 }
 
+type ApiPositionen = "ersetzen" | "beibehalten";
+
 /**
  * Speichert den Entwurf; `version` ist sein neuer Stand, mit dem das Festschreiben ihn prüft. Mit `basis` nur, wenn der
- * Entwurf noch auf diesem Stand ist (Speichern vor dem Festschreiben, draft-version.ts)
+ * Entwurf noch auf diesem Stand ist (Speichern vor dem Festschreiben, draft-version.ts), mit `gezeigt` nur, wenn die Abzüge
+ * noch die aus dem Formular sind
  */
-export async function updateDraft(actor: string, id: string, proposed: DraftInput, basis?: string, apiPositionen?: "ersetzen" | "beibehalten") {
+export async function updateDraft(actor: string, id: string, proposed: DraftInput, basis?: string, api?: ApiPositionen, gezeigt?: GezeigterAbzug[]) {
   return withActor(actor, async (tx) => {
     const quoteIds = await lockQuotes(tx, await quotesTouching(tx, [id, proposed.replacesInvoiceId], [proposed.quoteId]));
     // Bisherige und neue Abschläge gemeinsam, sonst warten zwei Entwürfe mit denselben Abschlägen aufeinander
     await lockInvoices(tx, [id, ...(proposed.deducts ?? [])]);
     const draft = await lockDraft(tx, id);
     await assertDraftVersion(tx, "rechnung", id, basis, (message) => new InvoiceError(message));
-    const apiAenderung = apiPositionen !== undefined;
-    if (apiPositionen === "ersetzen" && (draft.defaultKost1Id || draft.defaultKost2Id || (await hatRechnungskostenstellen(tx, id)))) {
+    const apiAenderung = api !== undefined;
+    if (api === "ersetzen" && (draft.defaultKost1Id || draft.defaultKost2Id || (await hatRechnungskostenstellen(tx, id)))) {
       throw new InvoiceError("Die REST-API überträgt keine Kostenstellen. Bearbeite die Positionen dieses Entwurfs in Haben.");
     }
     const replacesInvoiceId = proposed.replacesInvoiceId === undefined ? draft.replacesInvoiceId : proposed.replacesInvoiceId;
     await assertQuotesLocked(tx, quoteIds, [id, replacesInvoiceId], [proposed.quoteId]);
     const quoteId = await lockDraftReferences(tx, { ...proposed, replacesInvoiceId }, id, draft.kind);
     const positionen =
-      apiPositionen === "beibehalten"
+      api === "beibehalten"
         ? await tx.select().from(schema.invoiceLines).where(eq(schema.invoiceLines.invoiceId, id)).orderBy(asc(schema.invoiceLines.position))
         : undefined;
     const input = {
@@ -316,7 +319,8 @@ export async function updateDraft(actor: string, id: string, proposed: DraftInpu
     }
     const { bundesland } = await loadCompany(tx);
     if (draft.kind === "rechnung") await checkQuote(tx, input.quoteId);
-    const lines = draft.kind === "rechnung" ? await allLines(tx, id, input) : [...(await positionenMitVorgabe(tx, input)), ...(await keptDeductions(tx, id))];
+    const lines =
+      draft.kind === "rechnung" ? await allLines(tx, id, input, gezeigt) : [...(await positionenMitVorgabe(tx, input)), ...(await keptDeductions(tx, id))];
     if (input.variant && draft.kind !== "rechnung") throw new InvoiceError("Storno und Korrektur sind keine Abschlags- oder Schlussrechnung.");
     // Eine Korrektur rechnet wie die ursprüngliche Rechnung, netto oder brutto
     const rate = await draftRate(tx, input, draft.correctsId, draft);

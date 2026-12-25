@@ -65,8 +65,8 @@ describe.skipIf(!testDatabaseUrl)("Kassenbuch als Bericht (Postgres)", () => {
       .trim()
       .split("\r\n")
       .slice(2)
-      // Der Tag der Erfassung ist der Tag des Testlaufs, er hat einen eigenen Test
-      .map((row) => row.replace(/;"\d{4}-\d{2}-\d{2}"$/, ""));
+      // Der Tag der Erfassung ist der Tag des Testlaufs; er und die Angabe zum Beleg dahinter haben eigene Tests
+      .map((row) => row.replace(/;"\d{4}-\d{2}-\d{2}";"(ja|nein)?"$/, ""));
 
   it("der Endbestand eines Monats ist der Anfangsbestand des nächsten, auch über einen Monat ohne Bewegung", async () => {
     await cash.createCashEntry(actor, { kind: "einlage", date: "2026-08-31", amount: 10_000 }, today);
@@ -81,7 +81,7 @@ describe.skipIf(!testDatabaseUrl)("Kassenbuch als Bericht (Postgres)", () => {
     // Bestand heute gilt unabhängig vom gezeigten Zeitraum
     expect(books.map((b) => b.current)).toEqual([7_500, 7_500, 7_500]);
     expect(await cash.cashBook({ von: "2026-07-01", bis: "2026-09-30" })).toMatchObject({ opening: 0, closing: 10_000 });
-    expect((await cash.cashBookCsv(month("10", 31))).split("\r\n")[1]).toBe('"";"2026-10-01";"Anfangsbestand";"";;;100,00;"";"";"";"";"";;"";""');
+    expect((await cash.cashBookCsv(month("10", 31))).split("\r\n")[1]).toBe('"";"2026-10-01";"Anfangsbestand";"";;;100,00;"";"";"";"";"";;"";"";""');
   });
 
   it("Beleg mit zwei Steuersätzen: Nummer, Sätze und Steuer an der Zeile und mit umgekehrtem Vorzeichen an der Gegenzeile", async () => {
@@ -121,7 +121,7 @@ describe.skipIf(!testDatabaseUrl)("Kassenbuch als Bericht (Postgres)", () => {
     await cash.createCashIncome(actor, { date: "2025-03-02", amount: 11_900, text: "Markt", steuer: { behandlung: "regulaer", steuersatz: 1900 } }, today);
     await sql`update company set kontenrahmen = ${after}`;
     const rows = (await cash.cashBookCsv(2025)).trim().split("\r\n").slice(2);
-    expect(rows.map((r) => r.split(";").at(-2))).toEqual([`"${privat}"`, `"${erloese}"`]);
+    expect(rows.map((r) => r.split(";").at(-3))).toEqual([`"${privat}"`, `"${erloese}"`]);
     // Auch ein Monat ohne Bewegung gehört zum Kontenrahmen seines Jahres, ein neues Jahr zum heutigen
     expect((await cash.cashBook({ von: "2025-05-01", bis: "2025-05-31" })).kontenrahmen).toBe(before);
     expect((await cash.cashBook(2026)).kontenrahmen).toBe(after);
@@ -135,7 +135,7 @@ describe.skipIf(!testDatabaseUrl)("Kassenbuch als Bericht (Postgres)", () => {
       await tx`update cash_entries set created_at = '2026-03-31T23:30:00Z'`;
     });
     expect((await cash.cashBook(month("03", 31))).entries).toMatchObject([{ date: "2026-03-02", recordedOn: "2026-04-01" }]);
-    expect((await cash.cashBookCsv(month("03", 31))).trim()).toMatch(/;"1890";"2026-04-01"$/);
+    expect((await cash.cashBookCsv(month("03", 31))).trim()).toMatch(/;"1890";"2026-04-01";"nein"$/);
   });
 
   it("Dateien für den gewählten Zeitraum: CSV und PDF mit dem Betrieb im Namen, auch ohne Bewegung", async () => {

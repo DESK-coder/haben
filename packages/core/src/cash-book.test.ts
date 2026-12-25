@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cashBookContraAccounts, cashBookTotals, cashBookTotalsByLabel } from "./cash-book.ts";
+import { cashBookContraAccounts, cashBookTotals, cashBookTotalsByLabel, cashBookEvidence, takesCashFiles } from "./cash-book.ts";
 
 describe("Kassenbuch als Bericht (#3363)", () => {
   it("summiert Einnahmen und Ausgaben getrennt, beide ohne Vorzeichen", () => {
@@ -49,5 +49,26 @@ describe("Gegenkonto einer Kassenzeile (#3363)", () => {
   it("nur gegen ein Steuerkonto gebucht: dieses Konto; ohne Buchung keines", () => {
     expect(cashBookContraAccounts("SKR03", [line("1588", 500, 0), line("1000", 0, 500)])).toEqual(["1588"]);
     expect(cashBookContraAccounts("SKR03", [])).toEqual([]);
+  });
+});
+
+describe("Beleg zur Kassenzeile (#3377)", () => {
+  const zeile = { kind: "einlage", reversesId: null, reversed: false };
+
+  it.each(["einlage", "entnahme", "abhebung", "einzahlung"])("%s nimmt Belege, storniert und als Gegenzeile nicht", (kind) => {
+    expect(takesCashFiles({ ...zeile, kind })).toBe(true);
+    expect(takesCashFiles({ ...zeile, kind, reversed: true })).toBe(false);
+    expect(takesCashFiles({ ...zeile, kind, reversesId: "z-1" })).toBe(false);
+  });
+
+  it.each(["beleg", "rechnung", "einnahme", "import"])("%s nimmt keine", (kind) => {
+    expect(takesCashFiles({ ...zeile, kind })).toBe(false);
+  });
+
+  it("sagt nur „nein“, wo sich ein Beleg anhängen lässt", () => {
+    expect(cashBookEvidence({ takesFiles: true, hasEvidence: false })).toBe(false);
+    expect(cashBookEvidence({ takesFiles: true, hasEvidence: true })).toBe(true);
+    expect(cashBookEvidence({ takesFiles: false, hasEvidence: true })).toBe(true);
+    expect(cashBookEvidence({ takesFiles: false, hasEvidence: false })).toBeNull();
   });
 });

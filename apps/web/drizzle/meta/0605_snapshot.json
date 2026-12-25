@@ -1,5 +1,5 @@
 {
-  "id": "db76f568-1086-4cf2-8279-188e03474ad5",
+  "id": "23d0805c-ef9f-4649-9ba4-2e6c3a4a96a8",
   "prevId": "3b07af1b-eb37-4533-9dd6-9757552f0462",
   "version": "7",
   "dialect": "postgresql",
@@ -5848,6 +5848,114 @@
       },
       "isRLSEnabled": false
     },
+    "public.cash_entry_files": {
+      "name": "cash_entry_files",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "cash_entry_id": {
+          "name": "cash_entry_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "filename": {
+          "name": "filename",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mime_type": {
+          "name": "mime_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "size": {
+          "name": "size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cash_entry_files_unique": {
+          "name": "cash_entry_files_unique",
+          "columns": [
+            {
+              "expression": "cash_entry_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sha256",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "cash_entry_files_sha256": {
+          "name": "cash_entry_files_sha256",
+          "columns": [
+            {
+              "expression": "sha256",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cash_entry_files_cash_entry_id_cash_entries_id_fk": {
+          "name": "cash_entry_files_cash_entry_id_cash_entries_id_fk",
+          "tableFrom": "cash_entry_files",
+          "tableTo": "cash_entries",
+          "columnsFrom": [
+            "cash_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.company": {
       "name": "company",
       "schema": "",
@@ -6219,13 +6327,6 @@
           "notNull": true,
           "default": false
         },
-        "invoice_counter_monthly": {
-          "name": "invoice_counter_monthly",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "quote_counter_running": {
           "name": "quote_counter_running",
           "type": "boolean",
@@ -6242,27 +6343,6 @@
         },
         "delivery_note_counter_running": {
           "name": "delivery_note_counter_running",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "quote_counter_monthly": {
-          "name": "quote_counter_monthly",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "order_confirmation_counter_monthly": {
-          "name": "order_confirmation_counter_monthly",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "delivery_note_counter_monthly": {
-          "name": "delivery_note_counter_monthly",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -8842,7 +8922,7 @@
         },
         "delivery_notes_number_circle": {
           "name": "delivery_notes_number_circle",
-          "value": "(\"delivery_notes\".\"number_year\" = 0 or \"delivery_notes\".\"number_year\" = extract(year from \"delivery_notes\".\"issue_date\") or \"delivery_notes\".\"number_year\" = extract(year from \"delivery_notes\".\"issue_date\") * 12 + extract(month from \"delivery_notes\".\"issue_date\")) and \"delivery_notes\".\"number_counter\" > 0"
+          "value": "(\"delivery_notes\".\"number_year\" = 0 or \"delivery_notes\".\"number_year\" = extract(year from \"delivery_notes\".\"issue_date\")) and \"delivery_notes\".\"number_counter\" > 0"
         }
       },
       "isRLSEnabled": false
@@ -21177,7 +21257,7 @@
         },
         "order_confirmations_number_circle": {
           "name": "order_confirmations_number_circle",
-          "value": "(\"order_confirmations\".\"number_year\" = 0 or \"order_confirmations\".\"number_year\" = extract(year from \"order_confirmations\".\"issue_date\") or \"order_confirmations\".\"number_year\" = extract(year from \"order_confirmations\".\"issue_date\") * 12 + extract(month from \"order_confirmations\".\"issue_date\")) and \"order_confirmations\".\"number_counter\" > 0"
+          "value": "(\"order_confirmations\".\"number_year\" = 0 or \"order_confirmations\".\"number_year\" = extract(year from \"order_confirmations\".\"issue_date\")) and \"order_confirmations\".\"number_counter\" > 0"
         }
       },
       "isRLSEnabled": false

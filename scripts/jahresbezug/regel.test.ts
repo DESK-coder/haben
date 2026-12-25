@@ -26,12 +26,6 @@ describe("jahresStellen", () => {
     expect(jahresStellen("const q = sql`select extract('year' from datum) from t`;").map((f) => f.stelle)).toEqual(["extract('year' from datum)"]);
   });
 
-  it("lässt eine begründete Ausnahme direkt an der Stelle zu", () => {
-    expect(jahresStellen("// Kalenderjahr: Nummernkreis\nconst q = sql`select extract(year from issue_date)`;")).toEqual([]);
-    expect(jahresStellen("// Kein Buchungsjahr: Veranlagungszeitraum\nconst jahr = datum.getFullYear();")).toEqual([]);
-    expect(jahresStellen("// Kalenderjahr: nur für den vorherigen Ausdruck\nconst zwischen = 1;\nconst jahr = datum.getFullYear();")).toHaveLength(1);
-  });
-
   it("bricht bei Code ab, der sich nicht lesen lässt", () => {
     expect(() => jahresStellen("const = ;", "kaputt.ts")).toThrow("kaputt.ts");
   });

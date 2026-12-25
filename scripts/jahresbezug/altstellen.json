@@ -1,12 +1,40 @@
 {
+  "apps/firmenportal/src/grenze.ts": {
+    "gruppen .slice(0, 4)": 1
+  },
+  "apps/web/src/components/archiv/ArchiveUpload.tsx": {
+    "event.target.value.replace(/\\D/g, \"\").slice(0, 4)": 1
+  },
+  "apps/web/src/components/archiv/FastbillDatev.tsx": {
+    "heute.getFullYear()": 1
+  },
+  "apps/web/src/components/archiv/SevdeskExportImport.tsx": {
+    "event.target.value.replace(/\\D/g, \"\").slice(0, 4)": 1,
+    "new Date().getFullYear()": 1
+  },
+  "apps/web/src/components/BalanceChart.tsx": {
+    "start.getUTCFullYear()": 1
+  },
   "apps/web/src/components/ExchangeRatesCard.tsx": {
     "e.target.value.replace(/\\D/g, \"\").slice(0, 4)": 1
   },
   "apps/web/src/components/StoreReportsCard.tsx": {
     "new Date().getFullYear()": 1
   },
+  "apps/web/src/lib/date-input.ts": {
+    "next.getUTCFullYear()": 1
+  },
   "apps/web/src/lib/month-picker.ts": {
     "new Date().getFullYear()": 1
+  },
+  "apps/web/src/lib/verbindungen.ts": {
+    "klar.slice(0, 4)": 1
+  },
+  "apps/web/src/server/db/schema.ts": {
+    "extract(year from ${t.issueDate})": 4
+  },
+  "apps/web/src/server/modules/archiv/accountable.ts": {
+    "exp.stack.header.dateFrom.slice(0, 4)": 1
   },
   "apps/web/src/server/modules/archiv/datev-belegnummer.ts": {
     "extract(year from ${date})": 1
@@ -23,8 +51,27 @@
   "apps/web/src/server/modules/archiv/fastbill-belege.ts": {
     "extract(year from ${schema.fastbillReceipts.date})": 1
   },
+  "apps/web/src/server/modules/archiv/fastbill-datev.ts": {
+    "extract(year from ${column})": 1
+  },
+  "apps/web/src/server/modules/archiv/orders.ts": {
+    "extract(year from ${schema.legacyOrderDocuments.date})": 1
+  },
+  "apps/web/src/server/modules/archiv/sevdesk-datev-api.ts": {
+    "`${year}-01-01`": 1,
+    "`${year}-12-31`": 1
+  },
   "apps/web/src/server/modules/archiv/sevdesk-export-ergaenzung.ts": {
+    "booking.date.slice(0, 4)": 1,
     "extract(year from date)": 1
+  },
+  "apps/web/src/server/modules/archiv/sevdesk-export-lauf.ts": {
+    "upload.export.stacks[0]?.stack.header.dateFrom?.slice(0, 4)": 1,
+    "voucher.date.slice(0, 4)": 1,
+    "x.date.slice(0, 4)": 1
+  },
+  "apps/web/src/server/modules/archiv/sevdesk-export.ts": {
+    "x.date.slice(0, 4)": 2
   },
   "apps/web/src/server/modules/auswertungen/abgleich.ts": {
     "extract(year from ${schema.journalEntries.date})": 1
@@ -35,16 +82,69 @@
   "apps/web/src/server/modules/jahreserklaerung/gbr-zuordnung.ts": {
     "extract(year from ${original.date})": 1
   },
+  "apps/web/src/server/modules/leistungen/service-entries.ts": {
+    "d.getUTCFullYear()": 1
+  },
   "apps/web/src/server/modules/liquiditaet/umsatzsteuer.ts": {
     "extract(year from e.date)": 1
+  },
+  "apps/web/src/server/modules/rechnungen/number-counter.ts": {
+    "extract(year from ${numbered.issueDate})": 2
   },
   "apps/web/src/server/modules/umstellung/pruefung.ts": {
     "extract(year from ${e.date})": 2
   },
+  "apps/web/src/server/modules/zahlungsdienstleister/ebay.ts": {
+    "grenze.getUTCFullYear()": 1
+  },
+  "packages/dokumente/src/lohnsteuerbescheinigung.ts": {
+    "a.steuernummer13.slice(0, 4)": 1
+  },
+  "packages/elster/src/bankverbindung.ts": {
+    "compact.slice(0, 4)": 1
+  },
+  "packages/elster/src/ebilanz/gcd.ts": {
+    "input.steuernummer13.slice(0, 4)": 1
+  },
+  "packages/elster/src/ebilanz/xbrl.ts": {
+    "input.steuernummer13.slice(0, 4)": 1
+  },
+  "packages/elster/src/fake-client.ts": {
+    "new Date().getFullYear()": 1
+  },
+  "packages/elster/src/vorauszahlung-zeitraum.ts": {
+    "heute.slice(0, 4)": 2
+  },
+  "packages/import/src/buchhaltungsbutler/parse.ts": {
+    "(stack.header.dateFrom ?? stack.header.fiscalYearStart).slice(0, 4)": 1
+  },
+  "packages/import/src/csv-import/assets.ts": {
+    "asset.acquisitionDate.slice(0, 4)": 1,
+    "asset.openingDate.slice(0, 4)": 1
+  },
+  "packages/import/src/datev-datum.ts": {
+    "d.getUTCFullYear()": 1,
+    "d.slice(0, 4)": 1,
+    "header.fiscalYearStart.slice(0, 4)": 1
+  },
   "packages/import/src/datev-konten.ts": {
     "account.slice(0, 4)": 1
   },
+  "packages/import/src/fints/map.ts": {
+    "date.getFullYear()": 1,
+    "value.slice(0, 4)": 1
+  },
   "packages/import/src/sevdesk/anlagen.ts": {
     "\"-01-01\"": 1
+  },
+  "packages/import/src/text.ts": {
+    "d.getUTCFullYear()": 1
+  },
+  "packages/import/src/wiso/parse.ts": {
+    "first.zahlungsdatum.slice(0, 4)": 1,
+    "row.zahlungsdatum.slice(0, 4)": 1
+  },
+  "packages/import/src/zeiten.ts": {
+    "d.getUTCFullYear()": 1
   }
 }

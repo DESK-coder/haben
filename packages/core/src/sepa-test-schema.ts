@@ -1,0 +1,34 @@
+import { createHash } from "node:crypto";
+
+const VERSUCHE = 3;
+const ZEITLIMIT_MS = 8_000;
+const PAUSEN_MS = [250, 500] as const;
+
+type Warte = (ms: number) => Promise<void>;
+type SchemaFetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+const warten: Warte = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Lädt ein externes Testschema begrenzt oft und nimmt nur den festgeschriebenen Inhalt an. */
+export async function loadVerifiedSchema(url: string, sha256: string, fetcher: SchemaFetch = fetch, pause: Warte = warten): Promise<string | null> {
+  for (let versuch = 0; versuch < VERSUCHE; versuch++) {
+    try {
+      const response = await fetcher(url, { signal: AbortSignal.timeout(ZEITLIMIT_MS) });
+      if (!response.ok) {
+        if (response.status !== 429 && response.status < 500) return null;
+        if (versuch === VERSUCHE - 1) return null;
+        await pause(PAUSEN_MS[versuch]!);
+        continue;
+      }
+
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const gepruefterHash = createHash("sha256").update(bytes).digest("hex");
+      if (gepruefterHash !== sha256) return null;
+      return new TextDecoder().decode(bytes);
+    } catch {
+      if (versuch === VERSUCHE - 1) return null;
+      await pause(PAUSEN_MS[versuch]!);
+    }
+  }
+  return null;
+}

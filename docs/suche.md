@@ -66,7 +66,7 @@ Eine Aktion öffnet nur das Formular, gespeichert oder gesendet wird nichts:
 
 - **Neue Rechnung**, **Neue wiederkehrende Rechnung**, **Neues Angebot**, **Neuer Kontakt**, **Neuer Dauerbeleg**, **Buchung erfassen**, **Anlage übernehmen** und **Mitarbeiter anlegen** öffnen ihre Seite zum Anlegen.
 - **Neuer Artikel**, **Neuer Textbaustein** und **Neuer Zeiteintrag** öffnen das Formular über ihrer Liste.
-- **Beleg hochladen** und **Umsätze importieren** setzen den Fokus auf **Dateien auswählen** bzw. **Datei importieren**. Die Datei wählst du dann selbst, mit `Enter` oder einem Klick. Zeigt **Bank** dabei alle Konten oder ein Konto mit **Jetzt abrufen**, fragt ein Dialog zuerst nach dem Konto.
+- **Beleg hochladen** und **Umsätze importieren** setzen den Fokus auf **Dateien auswählen** bzw. **Datei importieren**. Die Datei wählst du dann selbst, mit `Enter` oder einem Klick. Zeigt **Bank** dabei alle Konten oder ein Konto ohne **Datei importieren**, fragt ein Dialog zuerst nach dem Konto. Nimmt kein Konto eine Datei an, liegt der Fokus auf dem ersten Knopf im Seitenkopf.
 
 **Tastenkürzel anzeigen** öffnet die [Übersicht der Tastenkürzel](barrierefreiheit.md#mit-der-tastatur-bedienen), am Handy der einzige Weg dorthin.
 

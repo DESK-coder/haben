@@ -263,6 +263,7 @@ export const MIT_DATEN_DATEIEN = [
   "seitenansicht.spec.ts",
   "seitenwechsel.spec.ts",
   "serie-abschnitte.spec.ts",
+  "serie-vorschau.spec.ts",
   "status-anordnung.spec.ts",
   "steuerberatung.spec.ts",
   "vertrieb.spec.ts",

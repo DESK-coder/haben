@@ -261,7 +261,7 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `sso_issuers`, `sso_takeovers` | Einrichtung je Issuer und Betreiberzuordnung | nur anhängen, Audit |
 | `sso_roles` | Zuletzt bestätigte externe Rolle je Konto und Issuer | Audit |
 | `token_events`, `local_owner_recoveries` | Token-Verwaltung ohne Geheimnisse und Offline-Vorbereitung eines lokalen Inhabers | nur anhängen, Audit |
-| `mcp_tokens` | API-Tokens für MCP und REST-API: Name, SHA-256 des Tokens, Anfang zum Wiedererkennen, Rechte, mit `rechnungen:festschreiben` oder `rechnungen:mahnen` die Quelle (`finalize_source`), mit `rechnungen:festschreiben` auch, ob unbezahlte Entwürfe, Ablauf, letzte Nutzung, Widerruf | ohne Audit (Zugangsdaten wie die Passkeys) |
+| `mcp_tokens` | API-Tokens für MCP und REST-API: Name, SHA-256 des Tokens, Anfang zum Wiedererkennen, Rechte, mit `rechnungen:festschreiben`, `rechnungen:mahnen` oder `lieferscheine:festschreiben` die Quelle (`finalize_source`), mit `rechnungen:festschreiben` auch, ob unbezahlte Entwürfe, Ablauf, letzte Nutzung, Widerruf | ohne Audit (Zugangsdaten wie die Passkeys) |
 | `webhooks` | Ausgehende Webhooks: Adresse, Ereignisse, Beschreibung, pausiert, Secret verschlüsselt in `ciphertext`, Token, das ihn über die API angelegt hat (wird es gelöscht, auch der Webhook), Adresse von Haben beim Anlegen (eine Kopie unter anderer Adresse stellt nichts zu) | Audit ohne Secret |
 | `webhook_deliveries` | Outbox der Meldungen je Webhook: Ereignis, Objekt, Versuche, nächster Versuch, Ergebnis; nach 30 Tagen gelöscht | ohne Audit (Betriebsdaten) |
 | `webhook_bezahlt` | Rechnungen, die der Abgleich als bezahlt gemeldet hat, damit jede nur einmal meldet | ohne Audit (Betriebsdaten) |

@@ -54,6 +54,16 @@ GWG und Sammelposten prüft Haben gegen die Grenzen, wenn die Anlage entsteht. M
 
 Kleine Anschaffungen bis 800 € netto kannst du weiter mit der Kategorie **Hardware (GWG bis 800 € netto)** als Ausgabe buchen, ohne Eintrag im Anlagenverzeichnis.
 
+### Sammelposten: eine Wahl für das ganze Jahr
+
+Bildest du einen Sammelposten, gehört alles hinein, was du im selben Wirtschaftsjahr für über 250 € bis 1.000 € netto angeschafft hast und was man allein nutzen kann ([§ 6 Abs. 2a Satz 5 EStG](https://www.gesetze-im-internet.de/estg/__6.html)). Bis 250 € netto darfst du daneben sofort absetzen. Ist etwas in diesem Rahmen anders abgeschrieben, nennt Haben die betroffenen Anschaffungen unter **Anlagen** und in der [Jahreserklärung](jahreserklaerung.md). Der Hinweis sperrt nichts: Ob man etwas allein nutzen kann, weiß Haben nicht.
+
+- **Computer und Software** zählen trotz der Nutzungsdauer von einem Jahr mit, denn die Nutzungsdauer spielt beim Sammelposten keine Rolle ([BMF-Schreiben vom 30.09.2010](https://esth.bundesfinanzministerium.de/esth/2025/B-Anhaenge/Anhang-16/IX/anhang-16-IX.html), Rn. 11 und 15). Nicht hinein gehören Software über 800 € netto ([R 5.5 Abs. 1 EStR](https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/3-Gewinn-4-7i/Paragraf-5/r-5-5.html)) und Geräte, die nur am Computer laufen, etwa ein reiner Drucker. Haben kann beides nicht unterscheiden: mit Steuerberatung abstimmen.
+- **Kategorie Hardware:** Auch gebuchte Belege zählen, je Position über 250 € netto. Stehen mehrere Geräte in einer Position, sieht Haben die einzelnen Preise nicht; eine Gutschrift hebt den Kauf im Vergleich nicht auf.
+- **Mehrere Betriebe:** Haben vergleicht je Betrieb, weil das BMF-Schreiben den Sammelposten je Bilanz bzw. EÜR vorsieht (Rn. 9). Für mehrere Betriebe einer Person steht das dort nicht ausdrücklich: mit Steuerberatung abstimmen.
+- **Nicht verglichen** werden Anlagen, die du erst nach dem Jahr der Anschaffung aus einem anderen Programm übernommen hast, stornierte Belege und was im Jahr der Anschaffung schon wieder abging (Rn. 10). Auch Belege, die im alten Programm schon bezahlt waren, vergleicht Haben nicht: Als Beleg übernimmt es nur [offene Posten](umzug.md#schritt-3-offene-posten-übernehmen).
+- **Ohne Vorsteuerabzug und ohne Beleg** rechnet Haben für den Vergleich 19 % Umsatzsteuer aus den Anschaffungskosten heraus. Bei 7 % oder ohne Umsatzsteuer kann der Hinweis deshalb fehlen oder zu viel nennen.
+
 ## Degressive AfA
 
 Bewegliche Wirtschaftsgüter darfst du statt linear degressiv abschreiben, wenn du sie in einem dieser Zeiträume angeschafft hast:

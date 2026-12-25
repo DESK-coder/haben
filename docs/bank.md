@@ -19,7 +19,7 @@ Oben stehen alle Konten als Kacheln mit Name, Zeitpunkt des letzten Stands, Sald
 
 - **Beim Öffnen:** Ab zwei Konten zeigt **Bank** alle. Soll stattdessen immer ein Konto ausgewählt sein, wähle unter **Einstellungen › Bank** an seiner Zeile **⋯ › Beim Öffnen von Bank zeigen**; derselbe Punkt nimmt die Wahl zurück. Die Wahl gilt für alle Benutzer. Ein Link auf ein Konto oder auf **Alle Konten** geht vor; ein Link auf einen Umsatz eines anderen Kontos zeigt **Alle Konten**. Stilllegen oder Ausschließen nimmt die Wahl zurück.
 
-- **Seitenkopf:** Rechts steht zum gewählten Konto, woher der Stand kommt („FinTS · heute 06:00“), daneben **Jetzt abrufen** oder **Datei importieren** und unter **⋯** alles Weitere.
+- **Seitenkopf:** Rechts steht zum gewählten Konto, woher der Stand kommt („FinTS · heute 06:00“), daneben **Jetzt abrufen** oder **Datei importieren** und unter **⋯** alles Weitere. Wo Haben keine Datei annimmt, steht dort bei Google Play und App Store **Abruf einrichten** bzw. **Verbindung bearbeiten**, bei SumUp **Umsatz eintragen …**.
 - **Ohne vollständigen Saldo:** Ein Zahlungsdienstleister ohne [Anfangsbestand](bank-zahlungsdienstleister.md) zeigt auf der Kachel „Summe seit …“. Ein Bankkonto ohne Salden im Auszug hat erst mit [Anfangsbestand](bank-von-hand.md#anfangsbestand) einen Saldo.
 - **Problem:** Die Kachel zeigt den Status, und darunter steht, was du tun kannst. Bei Google Play, App Store, Etsy oder Amazon führt **Zur Store-Verbindung** bzw. **Zur Verbindung** direkt zu den Einstellungen. Ein [stillgelegtes Konto](#konto-stilllegen) zeigt nie einen Status, sondern „Stillgelegt seit …“.
 
@@ -46,7 +46,7 @@ Das **Abrufprotokoll** führt je Lauf Zeitpunkt, Anbieter, Auslöser, Ergebnis u
 
 ## Automatischer Abruf
 
-Unter **Verbindungen** öffnet **Konten hinzufügen** ein Menü: **Bank hinzufügen**, **Zahlungsdienstleister hinzufügen** ([geführte Einrichtung](bank-zahlungsdienstleister.md), für jeden Anbieter, mit API oder Exportdatei) und **Konto ohne Abruf anlegen** (ein Bankkonto mit IBAN oder eine [Kreditkarte](#kreditkarte)). **Datei importieren** findest du am ausgewählten Konto ohne automatischen Abruf, auch bei verbundenem App Store, Google Play, Etsy oder Amazon, und unter **Alle Konten**, sobald es ein solches Konto gibt. **Bank hinzufügen** fragt **Wie verbinden?**:
+Unter **Verbindungen** öffnet **Konten hinzufügen** ein Menü: **Bank hinzufügen**, **Zahlungsdienstleister hinzufügen** ([geführte Einrichtung](bank-zahlungsdienstleister.md), für jeden Anbieter, mit API oder Exportdatei) und **Konto ohne Abruf anlegen** (ein Bankkonto mit IBAN oder eine [Kreditkarte](#kreditkarte)). **Datei importieren** findest du am ausgewählten Konto ohne automatischen Abruf, auch bei verbundenem Etsy oder Amazon, und unter **Alle Konten**, sobald es ein solches Konto gibt. Für Google Play, App Store und SumUp nimmt Haben [keine Datei](bank-zahlungsdienstleister.md) an. **Bank hinzufügen** fragt **Wie verbinden?**:
 
 - **Online-Banking über Enable Banking (PSD2):** für die meisten Banken in Europa; braucht den Zugang zu Enable Banking unter **Einstellungen › Bank** ([Anbindungen](installation-anbindungen.md#kontoabruf-enable-banking)).
 - **FinTS (PIN/TAN):** vor allem für Sparkassen, Volks- und Raiffeisenbanken; im offiziellen Image ohne Einrichtung, siehe [FinTS und Vivid](#fints-und-vivid).

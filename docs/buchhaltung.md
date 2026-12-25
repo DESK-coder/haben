@@ -623,7 +623,7 @@ Ein Klick auf ein Konto öffnet das **Kontenblatt**. Es zeigt:
 
 Über ein Quartal oder Jahr kommt eine Zwischensumme je Monat dazu. Gegenkonten und Herkunft sind verlinkt, die Herkunft wie im Journal. Aus der [BWA](bwa.md#bwa-für-gmbh-und-ug) öffnet das Kontenblatt einen Zeitraum von–bis innerhalb eines Jahres; die Eröffnung reicht dann bis zum Tag vor „von“, und blättern geht erst nach der Wahl eines anderen Zeitraums.
 
-Beides gibt es über „CSV“ als Datei, im selben Format wie die übrigen Exporte (Semikolon, Dezimalkomma, UTF-8 mit BOM), etwa für die Steuerberatung oder zum Abgleich mit Lexoffice.
+Beides gibt es über „CSV“ als Datei, im selben Format wie die übrigen Exporte (Semikolon, Dezimalkomma, UTF-8 mit BOM), etwa für die Steuerberatung oder zum Abgleich mit Lexoffice. Die Dateien heißen nach Zeitraum und Betrieb, etwa `Saldenliste-2026-Q1-Muster-GmbH.csv`, beim Kontenblatt mit dem Konto davor: `Kontenblatt-1200-2026-03-Muster-GmbH.csv`. Der Zeitraum im Namen richtet sich nach dem Kalender, auch bei einem abweichenden Wirtschaftsjahr: Beginnt es im Oktober, heißt das erste Quartal des Wirtschaftsjahres 2025/26 `2025-Q4`.
 
 Die CSV der Saldenliste ist zugleich die **Summen- und Saldenliste**: Nach Konto, Bezeichnung, Kontenklasse, Eröffnung, Soll und Haben im Zeitraum, Saldo und S/H folgen der EB-Wert (Saldenvortrag und Eröffnungsbuchungen, nur bei Bilanzierung) und die Verkehrszahlen ab Jahresbeginn bis zum Ende des Zeitraums (Soll kumuliert, Haben kumuliert), ohne den EB-Wert.
 

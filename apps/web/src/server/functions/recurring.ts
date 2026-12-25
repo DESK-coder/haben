@@ -18,6 +18,8 @@ import {
   getRecurring,
   listRecurring,
   recurringInputSchema,
+  recurringPreview,
+  recurringPreviewSchema,
   runDueRecurring,
   updateRecurring,
 } from "../modules/rechnungen/index.ts";
@@ -110,6 +112,12 @@ export const removeRecurring = createServerFn({ method: "POST" })
     await deleteRecurring(context.user.id, data);
     return { ok: true };
   });
+
+/** Blatt der nächsten Rechnung aus dem Stand des Formulars (#3829); gespeichert wird nichts */
+export const renderRecurringPreview = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(recurringPreviewSchema)
+  .handler(({ data }) => recurringPreview(data, today()));
 
 /** Fällige Termine sofort ausführen, statt auf den stündlichen Lauf zu warten */
 export const runRecurringNow = createServerFn({ method: "POST" })

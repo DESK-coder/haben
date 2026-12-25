@@ -118,11 +118,11 @@ test("Kassenbuch je Monat: Auswahl, Blättern, Datum im Formular, Download als P
   await zeitraum.getByRole("combobox", { name: "Zeitraum" }).selectOption("q4");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kassenbuch 4. Quartal 2025");
   for (const [name, datei] of [
-    ["PDF", /^Kassenbuch-2025-Q4.*\.pdf$/],
-    ["CSV", /^Kassenbuch-2025-Q4.*\.csv$/],
+    ["PDF", "Kassenbuch-2025-Q4-Mustermann-IT-Max-Mustermann.pdf"],
+    ["CSV", "Kassenbuch-2025-Q4-Mustermann-IT-Max-Mustermann.csv"],
   ] as const) {
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name, exact: true }).click()]);
-    expect(download.suggestedFilename()).toMatch(datei);
+    expect(download.suggestedFilename()).toBe(datei);
   }
 });
 

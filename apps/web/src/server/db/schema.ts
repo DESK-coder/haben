@@ -2477,6 +2477,11 @@ export const quotes = pgTable(
   ],
 );
 
+/** Gespeicherte Bestätigung; `quotePosition` je Zeile aus dem Angebot (#3182), fehlt ohne Angebot und bei älteren */
+export type StoredConfirmation = Omit<NumberedConfirmationDocument, "lines"> & {
+  lines: (NumberedConfirmationDocument["lines"][number] & { quotePosition?: number })[];
+};
+
 /**
  * Festgeschriebene Auftragsbestätigung (#1572): eigene Nummer im Nummernkreis (#3610), das PDF und der Stand der Daten, aus dem es
  * erzeugt wurde. Nur anhängbar; externe Referenz für Wiederholungen aus der REST-API.
@@ -2493,7 +2498,7 @@ export const orderConfirmations = pgTable(
     quoteId: uuid("quote_id").references(() => quotes.id),
     externalSource: text("external_source"),
     externalId: text("external_id"),
-    document: jsonb("document").$type<NumberedConfirmationDocument>().notNull(),
+    document: jsonb("document").$type<StoredConfirmation>().notNull(),
     /** Nur bei Zeilen aus der Zeit vor #2835; seither liegt das PDF im Dokumentenspeicher unter `pdfSha256` */
     pdf: bytea("pdf"),
     pdfSha256: text("pdf_sha256"),
@@ -6655,7 +6660,7 @@ export const mcpTokens = pgTable("mcp_tokens", {
   prefix: text("prefix").notNull(),
   /** Rechte des Tokens, TOKEN_SCOPES in modules/mcp/tokens.ts: haben:lesen für MCP, kontakte:…, rechnungen:… und belege:… für die REST-API */
   scopes: text("scopes").array().notNull(),
-  /** Mit rechnungen:festschreiben: die externe Quelle (invoices.external_source), deren Entwürfe das Token festschreiben darf (#1918) */
+  /** Für die Rechte aus QUELLEN_RECHTE: die externe Quelle (external_source), für deren Belege sie gelten (#1918, #3646) */
   finalizeSource: text("finalize_source"),
   /** Schalter zu finalize_source: Das Token schreibt auch Entwürfe fest, die nicht „Bereits bezahlt“ sind (Überweisung, Lastschrift) */
   finalizeUnpaid: boolean("finalize_unpaid").notNull().default(false),

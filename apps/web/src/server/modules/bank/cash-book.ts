@@ -2,7 +2,6 @@ import {
   bareinnahmeAnteil,
   bareinnahmeText,
   cashBookContraAccounts,
-  cashBookFilename,
   cashBookRateText,
   cashEntryLabel,
   germanDay,
@@ -15,8 +14,9 @@ import {
   wirtschaftsjahrZu,
   type WirtschaftsjahrEinstellung,
   type Zeitraum,
+  zeitraumImDateinamen,
 } from "@haben/core";
-import { buildCashBookPdf, fileSafe } from "@haben/dokumente";
+import { buildCashBookPdf, companyFilename } from "@haben/dokumente";
 import { asc, between, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "../../db/index.ts";
@@ -280,7 +280,7 @@ export type CashBookFile = { format: "csv"; csv: string; filename: string } | { 
 /** Download von der Seite Kasse, der Betrieb im Namen der Datei wie bei der BWA */
 export async function cashBookFile(zeitraum: Zeitraum, format: "csv" | "pdf", today: string): Promise<CashBookFile> {
   const report = await loadReport(zeitraum);
-  const filename = cashBookFilename(zeitraum, format, fileSafe(report.firma));
+  const filename = companyFilename(`Kassenbuch-${zeitraumImDateinamen(zeitraum)}`, report.firma, format);
   if (format === "csv") return { format, csv: reportCsv(report), filename };
   return { format, pdf: reportPdf(report, today), filename };
 }

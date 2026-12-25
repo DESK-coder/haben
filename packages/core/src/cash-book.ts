@@ -1,4 +1,3 @@
-import { zeitraumImDateinamen } from "./bwa-export.ts";
 import type { Zeitraum } from "./bwa-zeitraum.ts";
 import { formatRate } from "./invoice.ts";
 import { ACCOUNTS, type Kontenrahmen } from "./kontenplan.ts";
@@ -88,9 +87,4 @@ export function cashBookContraAccounts(
   const other = lines.filter((l) => l.account !== kasse && balance(l) * cash < 0).map((l) => l.account);
   const withoutTax = other.filter((account) => withTax || !istDatevSteuerkonto(kontenrahmen, account));
   return [...new Set(withoutTax.length > 0 ? withoutTax : other)].sort();
-}
-
-/** „Kassenbuch-2026-03-Muster-GmbH.pdf“, nach demselben Schema wie die BWA (bwaDateiname) */
-export function cashBookFilename(zeitraum: Zeitraum, extension: "csv" | "pdf", firma: string): string {
-  return `Kassenbuch-${zeitraumImDateinamen(zeitraum)}${firma ? `-${firma}` : ""}.${extension}`;
 }

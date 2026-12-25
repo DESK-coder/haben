@@ -1483,7 +1483,7 @@ test("REST-API: Token mit Rechten anlegen, Rechnungsentwurf mit Bestellnummer un
   await expect(calls.getByText("POST /belege").first()).toBeVisible();
 });
 
-test("REST-API: Rechte zum Festschreiben und Mahnen nur mit Quelle (#1918, #3562)", async () => {
+test("REST-API: Rechte zum Festschreiben und Mahnen nur mit Quelle (#1918, #3562, #3646)", async () => {
   await go("/einstellungen?bereich=ki");
   const zugang = page.getByLabel("Zugang für KI-Assistenten und API einschalten");
   if (!(await zugang.isChecked())) await zugang.click();
@@ -1574,6 +1574,23 @@ test("REST-API: Rechte zum Festschreiben und Mahnen nur mit Quelle (#1918, #3562
   expect(mahnung.status()).toBe(422);
   expect(((await mahnung.json()) as { error: { message: string } }).error.message).toMatch(/Entwurf/);
   expect((await page.request.get(`/api/v1/rechnungen/${invoice.id}/mahnungen`, { headers: mahnen })).status()).toBe(404);
+
+  // Lieferscheine zur Rechnung festschreiben: eigenes Recht derselben Quelle (#3646)
+  await go("/einstellungen?bereich=ki");
+  await form.getByLabel("Name").fill("Shop-Lieferscheine");
+  await rechte.getByRole("group", { name: "KI-Assistent (MCP)" }).getByRole("button", { name: "Aus" }).click();
+  await rechte.getByText("Weitere Rechte").click();
+  await rechte.getByRole("checkbox", { name: /lieferscheine:festschreiben/ }).check();
+  await expect(unbezahlt).toHaveCount(0);
+  await form.getByLabel("Quelle des Dienstes").click();
+  await page.getByRole("option", { name: "e2eshop", exact: true }).click();
+  await form.getByRole("button", { name: "Token anlegen" }).click();
+  const lieferscheine = { Authorization: `Bearer ${await page.getByLabel(/Token für „Shop-Lieferscheine“/).inputValue()}` };
+  await expect(page.getByText(/^Nur für Lieferscheine der Quelle e2eshop$/)).toBeVisible();
+  // Ohne Lieferschein festzuschreiben, damit die Nummern der übrigen Tests bleiben: Das Recht reicht bis zur Suche
+  const unbekannt = "00000000-0000-4000-8000-000000000000";
+  expect((await page.request.post(`/api/v1/lieferscheine/${unbekannt}/festschreiben`, { headers: lieferscheine, data: {} })).status()).toBe(404);
+  expect((await page.request.post(`/api/v1/lieferscheine/${unbekannt}/festschreiben`, { headers: mahnen, data: {} })).status()).toBe(403);
   expect((await page.request.delete(`/api/v1/rechnungen/${invoice.id}`, { headers: auth })).status()).toBe(204);
 });
 

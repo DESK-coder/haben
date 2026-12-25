@@ -568,6 +568,53 @@ describe.skipIf(!testDatabaseUrl)("Anlage EÜR je Betrieb (Postgres, #484)", { t
     expect(pv.gewinn + lehre.gewinn + (await annual.euerYear(2025, betriebe.BER)).gewinn).toBe(gemeinsam.gewinn);
   });
 
+  // BMF v. 15.8.2023, Rn. 1: Die Jahrespauschale gilt die Aufwendungen „für die gesamte betriebliche und berufliche Betätigung“ ab
+  it("Jahrespauschale (Lehre) macht Belege des Arbeitszimmers in Photovoltaik nicht abziehbar (#2944)", async () => {
+    await reset("SKR04", "soll");
+    await beleg("2025-04-10", [["PV", 30_000]], "privat", "arbeitszimmer");
+    expect((await annual.euerYear(2025, betriebe.PV)).figures).toMatchObject({ arbeitszimmer: 30_000 });
+    await pauschalen.createPauschale(actor, { art: "arbeitszimmer", jahr: 2025, monate: [1, 2, 3, 4, 5, 6], kost1Id: kost.LEHRE }, TODAY);
+    const pv = await annual.euerYear(2025, betriebe.PV);
+    const lehre = await annual.euerYear(2025, betriebe.LEHRE);
+    const gemeinsam = await annual.euerYear(2025);
+    expect(pv.figures.arbeitszimmer).toBeUndefined();
+    expect(pv.figures.arbeitszimmerNichtAbziehbar).toBe(30_000);
+    expect(lehre.figures.arbeitszimmer).toBe(63_000);
+    expect(lehre.figures.arbeitszimmerNichtAbziehbar).toBeUndefined();
+    expect(gemeinsam.figures).toMatchObject({ arbeitszimmer: 63_000, arbeitszimmerNichtAbziehbar: 30_000 });
+    expect(pv.gewinn + lehre.gewinn + (await annual.euerYear(2025, betriebe.BER)).gewinn).toBe(gemeinsam.gewinn);
+  });
+
+  it("Betrieb nur mit steuerfreier Miete fürs Arbeitszimmer sperrt das Jahr neben der Jahrespauschale eines anderen Betriebs nicht (#2944)", async () => {
+    await reset("SKR04", "soll");
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 1, 2, 3]);
+    const { id } = await documents.uploadDocument(actor, { bytes, filename: "miete.jpg" });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Vermieter Beispiel",
+        supplierUstId: "",
+        invoiceNumber: "M-1",
+        documentDate: "2025-04-10",
+        dueDate: null,
+        category: "arbeitszimmer",
+        payment: "privat",
+        note: "",
+        amounts: [{ taxRate: 0, net: 30_000, tax: 0 }],
+        positions: [{ category: "arbeitszimmer", taxRate: 0, net: 30_000, kost1Id: kost.PV }],
+        asset: null,
+      } as never),
+    );
+    await documents.bookDocument(actor, id);
+    await pauschalen.createPauschale(actor, { art: "arbeitszimmer", jahr: 2025, monate: [1, 2, 3, 4, 5, 6], kost1Id: kost.LEHRE }, TODAY);
+    expect((await annual.euerYear(2025, betriebe.PV)).figures.arbeitszimmerNichtAbziehbar).toBe(30_000);
+    const stand = (await annual.annualOverview(2025, TODAY)).euer.betriebe!;
+    // Ein Betrieb, der für das Jahr zählt, muss sich auch abgeben lassen (betriebe-des-jahres.ts)
+    const pv = stand.find((b) => b.betrieb.id === betriebe.PV);
+    expect(pv?.issues.filter((i) => i.tone === "fehler")).toEqual([]);
+  });
+
   it("IAB: Abzug und Hinzurechnung je Betrieb, die Summe ist der gemeinsame Wert", async () => {
     await reset("SKR03", "ist");
     await iab.iabErfassen(actor, {

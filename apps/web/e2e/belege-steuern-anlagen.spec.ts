@@ -34,6 +34,38 @@ test.afterAll(async () => {
 
 const go = (path: string) => gehe(page, path);
 
+test("GWG neben einem Sammelposten: Hinweis bei den Anlagen und in der Anlage EÜR (#3923)", async () => {
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  const hinweis = (bereich: Page | Locator) =>
+    bereich.getByText(/Im Sammelposten \(über fünf Jahre verteilt\): „Schreibtisch“\. Anders abgesetzt: „Kaffeemaschine“\./);
+  try {
+    await sql`insert into assets (name, kind, method, account, acquisition_date, cost)
+      values ('Kaffeemaschine', 'sonstiges', 'gwg', '0480', ${`${YEAR}-02-10`}, 60000)`;
+    await go("/anlagen");
+    await expect(page.getByText("Kaffeemaschine").first()).toBeVisible();
+    await expect(page.getByText(/Anders abgesetzt/)).toHaveCount(0);
+    await sql`insert into assets (name, kind, method, account, acquisition_date, cost)
+      values ('Schreibtisch', 'buero', 'sammelposten', '0485', ${`${YEAR}-03-05`}, 60000)`;
+    await go("/anlagen");
+    await expect(hinweis(page.getByRole("status"))).toBeVisible();
+    await ohneAxeVerstoesse(page, ["/anlagen"]);
+    await go(`/jahreserklaerung/${YEAR}`);
+    await page.locator("#euer .tax-return-head button").first().click();
+    await expect(hinweis(page.locator("#euer"))).toBeVisible();
+    await page.keyboard.press("Escape");
+    // Im Vorjahr führt der Link zu den Anlagen des Vorjahres, nicht des laufenden Jahres
+    await sql`update assets set acquisition_date = acquisition_date - interval '1 year' where name in ('Kaffeemaschine', 'Schreibtisch')`;
+    await go(`/jahreserklaerung/${YEAR - 1}`);
+    await page.locator("#euer .tax-return-head button").first().click();
+    await page.locator("#euer .banner").filter({ hasText: "Anders abgesetzt" }).getByRole("link", { name: "Zu den Anlagen" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: `Anlagen ${YEAR - 1}` })).toBeVisible();
+    await expect(hinweis(page.getByRole("status"))).toBeVisible();
+  } finally {
+    await sql`delete from assets where name in ('Kaffeemaschine', 'Schreibtisch')`;
+    await sql.end();
+  }
+});
+
 test("IAB erfassen, einer Anlage zuordnen und wieder freigeben (#1913)", async () => {
   const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
   try {

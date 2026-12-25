@@ -174,8 +174,8 @@ const rolle = (r: string | null) => (r && isRolle(r) ? ROLLEN_LABEL[r] : "ohne R
 
 /**
  * Rechte eines Tokens; das Recht zum Festschreiben gilt nur für die eine Quelle, die beim Anlegen gewählt wurde (#1918),
- * und für unbezahlte Entwürfe nur mit dem Schalter dafür; wo dessen Freigabe protokolliert ist, steht dabei. Das Recht zum
- * Mahnen gilt ebenso nur für die Quelle (#3562).
+ * und für unbezahlte Entwürfe nur mit dem Schalter dafür; wo dessen Freigabe protokolliert ist, steht dabei. Die Rechte zum
+ * Mahnen (#3562) und zum Festschreiben von Lieferscheinen (#3646) gelten ebenso nur für die Quelle.
  */
 const tokenRechte = (t: InstanzStand["tokens"][number]) =>
   t.scopes
@@ -184,7 +184,9 @@ const tokenRechte = (t: InstanzStand["tokens"][number]) =>
         ? `${scope} (nur Entwürfe der Quelle „${t.finalizeSource}“, ${t.finalizeUnpaid ? "auch unbezahlte, Freigabe im Änderungsprotokoll als „unbezahlt-freigegeben“" : "nur „Bereits bezahlt“"})`
         : scope === "rechnungen:mahnen" && t.finalizeSource
           ? `${scope} (nur Rechnungen der Quelle „${t.finalizeSource}“)`
-          : scope,
+          : scope === "lieferscheine:festschreiben" && t.finalizeSource
+            ? `${scope} (nur Lieferscheine der Quelle „${t.finalizeSource}“, die zu einer Rechnung gehören, ohne Buchung)`
+            : scope,
     )
     .join(", ");
 
@@ -201,6 +203,11 @@ export function zugaenge(s: InstanzStand): VerfahrensdokuAbschnitt {
       ...(s.company?.mcpEnabled && s.tokens.some((t) => t.scopes.includes("rechnungen:festschreiben"))
         ? [
             "Festschreiben über die API: Ein Token mit rechnungen:festschreiben schreibt Entwürfe seiner einen Quelle ohne Klick fest, auf demselben Weg wie von Hand (Nummer, PDF, E-Rechnung, Buchung) und mit denselben Prüfungen; Abschlags- und Schlussrechnung, Storno und Korrektur bleiben in Haben. Unbezahlte Entwürfe nur, wenn der Inhaber das beim Anlegen des Tokens erlaubt hat. Quelle und Freigabe lassen sich danach nicht ändern; die Freigabe steht mit Konto und Zeitpunkt im Änderungsprotokoll („unbezahlt-freigegeben“), ihr Ende mit dem Widerruf des Tokens.",
+          ]
+        : []),
+      ...(s.company?.mcpEnabled && s.tokens.some((t) => t.scopes.includes("lieferscheine:festschreiben"))
+        ? [
+            "Lieferscheine über die API festschreiben: Ein Token mit lieferscheine:festschreiben schreibt Lieferschein-Entwürfe seiner einen Quelle, die zu einer nicht stornierten Rechnung gehören, ohne Klick fest, mit Nummer und PDF wie von Hand, und bucht nichts. Storno und Korrektur bleiben in Haben.",
           ]
         : []),
       ...(s.company?.mcpEnabled && s.tokens.some((t) => t.scopes.includes("rechnungen:mahnen"))

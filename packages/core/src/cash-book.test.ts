@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cashBookContraAccounts, cashBookFilename, cashBookTotals, cashBookTotalsByLabel } from "./cash-book.ts";
+import { cashBookContraAccounts, cashBookTotals, cashBookTotalsByLabel } from "./cash-book.ts";
 
 describe("Kassenbuch als Bericht (#3363)", () => {
   it("summiert Einnahmen und Ausgaben getrennt, beide ohne Vorzeichen", () => {
@@ -17,12 +17,6 @@ describe("Kassenbuch als Bericht (#3363)", () => {
       { label: "Privatentnahme", income: 2_500, expense: 2_500 },
       { label: "Bareinnahme", income: 10_700, expense: 0 },
     ]);
-  });
-
-  it("benennt die Datei nach Zeitraum und Firma", () => {
-    expect(cashBookFilename({ von: "2026-03-01", bis: "2026-03-31" }, "pdf", "Muster-GmbH")).toBe("Kassenbuch-2026-03-Muster-GmbH.pdf");
-    expect(cashBookFilename({ von: "2026-04-01", bis: "2026-06-30" }, "csv", "")).toBe("Kassenbuch-2026-Q2.csv");
-    expect(cashBookFilename({ von: "2026-01-01", bis: "2026-12-31" }, "csv", "")).toBe("Kassenbuch-2026.csv");
   });
 });
 

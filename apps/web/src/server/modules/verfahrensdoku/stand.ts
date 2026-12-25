@@ -69,7 +69,7 @@ export interface InstanzStand {
   ablage: { origin: string; since: Date } | null;
   elster: { validUntil: string | null } | null;
   voranmeldungenGesendet: number;
-  /** Ohne Klick: Zahlungseingänge (autoAllocationEnabled) und PayPal-Gebühren (autoFeeBookingEnabled), außer am stillgelegten Konto */
+  /** Ohne Klick: Zahlungseingänge und Rücklastschriften (autoAllocationEnabled) und PayPal-Gebühren (autoFeeBookingEnabled), außer am stillgelegten Konto */
   bankkonten: { name: string; purpose: string; autoAllocationEnabled: boolean; autoFeeBookingEnabled: boolean; closedOn: string | null }[];
   /** Kassenbuch (#3363), null ohne Zeilen; uebernommen: mit Zeilen aus einem Umzug, deren Erfassung der Tag der Übernahme ist */
   kasse: { uebernommen: boolean } | null;

@@ -365,7 +365,7 @@ Eine Verrechnung steht an der Rechnung und an ihrer Korrektur. Jede neue Zeile m
 1. Neue Bestellungen von der Plattform holen (Trigger oder Zeitplan).
 2. `GET /kontakte?q=<E-Mail>`; ist `total` 0, den Kontakt mit `POST /kontakte` anlegen.
 3. `POST /rechnungen` mit `contactId`, `externalSource`, `externalId` und den Positionen. Läuft der Abruf doppelt, kommt `200` mit der vorhandenen Rechnung statt eines Duplikats. Stornierte Bestellungen schickst du nicht mehr: Derselbe Aufruf legt dann eine [neue Rechnung](#externe-referenz-eine-rechnung-je-bestellung) an, und ein Dienst, der Schritt 4 selbst erledigt, schreibt sie fest und versendet sie.
-4. In Haben die Entwürfe prüfen und festschreiben, dann wie gewohnt versenden. Oder der Dienst entscheidet selbst: Ist die Bestellung bezahlt (oder das Token darf auch [unbezahlte Entwürfe](#unbezahlte-entwürfe) festschreiben), ruft er mit einem eigenen Token `POST /rechnungen/{id}/festschreiben` mit `{"senden": true}` auf ([Festschreiben und versenden](#festschreiben-und-versenden)).
+4. In Haben die Entwürfe prüfen und festschreiben, auch [mehrere gemeinsam](rechnungen.md#mehrere-entwürfe-gemeinsam-freigeben), dann wie gewohnt versenden. Oder der Dienst entscheidet selbst: Ist die Bestellung bezahlt (oder das Token darf auch [unbezahlte Entwürfe](#unbezahlte-entwürfe) festschreiben), ruft er mit einem eigenen Token `POST /rechnungen/{id}/festschreiben` mit `{"senden": true}` auf ([Festschreiben und versenden](#festschreiben-und-versenden)).
 
 ## Festschreiben und versenden
 

@@ -134,6 +134,15 @@ export { buyerFrom, sellerFrom } from "./invoice-document.ts";
 export { assertCustomer, createDraft, deleteDraft, insertDraft, newDraftDefaults, updateDraft } from "./invoice-drafts.ts";
 export { finalizeInvoice, finalizeIssues } from "./invoice-finalize.ts";
 export { finalizeExternalDraft, type ExternalFinalizeResult, type Versand } from "./external-finalize.ts";
+export {
+  freigabeLaeufe,
+  freigabeLauf,
+  gibEntwuerfeFrei,
+  pruefeFreigabe,
+  sendeFreigegebene,
+  type Freigabe,
+  type Pruefung,
+} from "./entwuerfe-freigeben.ts";
 export { dunExternalInvoice, dunningStatus, type ExternalDunningInput, type ZuMahnendeRechnung } from "./external-dunning.ts";
 export { contactNumbering, numbering, setNextNumber } from "./invoice-numbering.ts";
 export { getInvoice, invoiceSummary, listInvoices, type Invoice, type InvoiceLine, type InvoiceListStatus } from "./invoices.ts";

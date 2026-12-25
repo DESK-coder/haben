@@ -224,6 +224,17 @@ describe.skipIf(!testDatabaseUrl)("Verfahrensdokumentation aus der Instanz (Post
     expect(text).toMatch(/ohne Klick.*zählt nicht, wenn sie dort zu etwas anderem gehört.*„AN-2026-001“/);
   });
 
+  it("beschreibt das Buchen der Rücklastschriften ohne Klick mit seinen Bedingungen, nicht beim Zahlungsdienstleister (#3603)", async () => {
+    const text = await erfassungMitAutomatik();
+    expect(text).toMatch(
+      /Rücklastschriften bucht Haben.*„Geschäftskonto“.*ohne Klick.*Referenz.*ganzen Rechnungsnummer.*20,00\s€.*gemeldeten Zeitraum.*„system:bank-zuordnung“.*aufheben/,
+    );
+    await sql`delete from bank_accounts`;
+    await sql`insert into bank_accounts (name, purpose, provider, auto_allocation_enabled) values ('PayPal', 'zahlungsdienstleister', 'paypal', true)`;
+    const beimDienstleister = doku.buildProcedureDocument(await doku.readInstanzStand(now), { ...DETAILS }, now);
+    expect(JSON.stringify(beimDienstleister)).not.toContain("Rücklastschriften bucht Haben");
+  });
+
   it("zählt zum gemeldeten Zeitraum der Zuordnung ohne Klick auch eine vermerkte Jahreserklärung", async () => {
     // periodReported (buchhaltung/gemeldet.ts) zählt Jahreserklärungen, die gesendet oder vermerkt sind
     expect(await erfassungMitAutomatik()).toMatch(/ohne Klick.*gesendete oder vermerkte Jahreserklärung/);

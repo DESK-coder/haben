@@ -28,6 +28,7 @@ const PAGES = [
   "/rechnungen/mahnwesen",
   "/rechnungen/wiederkehrend",
   "/rechnungen/wiederkehrend/neu",
+  "/rechnungen/freigeben",
   "/angebote",
   "/angebote/neu",
   "/auftragsbestaetigungen",

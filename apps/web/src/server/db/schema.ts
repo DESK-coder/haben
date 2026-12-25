@@ -3829,8 +3829,9 @@ export const bankAccounts = pgTable(
     defaultKost1Id: uuid("default_kost1_id").references(() => costCenters.id),
     defaultKost2Id: uuid("default_kost2_id").references(() => costCenters.id),
     /**
-     * Eindeutige Zahlungseingänge zu Ausgangsrechnungen ohne Klick zuordnen (auto-zuordnung.ts); aus, solange niemand es
-     * am Konto einschaltet. Bankkonten und Zahlungsdienstleister (#3714), nie ein Privatkonto (Check unten)
+     * Eindeutige Zahlungseingänge zu Ausgangsrechnungen ohne Klick zuordnen (auto-zuordnung.ts), am Bankkonto auch
+     * Rücklastschriften (auto-ruecklastschrift.ts); aus, solange niemand es am Konto einschaltet. Bankkonten und
+     * Zahlungsdienstleister (#3714), nie ein Privatkonto (Check unten)
      */
     autoAllocationEnabled: boolean("auto_allocation_enabled").notNull().default(false),
     /** Gebühren ohne Klick auf die Nebenkosten des Geldverkehrs buchen (auto-gebuehren.ts); nur am PayPal-Konto (Check unten) */

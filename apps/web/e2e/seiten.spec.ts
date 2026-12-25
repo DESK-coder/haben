@@ -31,6 +31,7 @@ async function routes(page: Page): Promise<[string, string | null][]> {
     ["rechnung", details.rechnung],
     ["mahnwesen", "/rechnungen/mahnwesen"],
     ["wiederkehrend", "/rechnungen/wiederkehrend"],
+    ["freigeben", "/rechnungen/freigeben"],
     ["lastschriften", "/lastschriften"],
     ["artikel", "/artikel"],
     ["leistungen", "/leistungen"],

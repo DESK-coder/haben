@@ -88,6 +88,7 @@ import { Route as AppLieferscheineIdRouteImport } from './routes/_app/liefersche
 import { Route as AppLohnIndexRouteImport } from './routes/_app/lohn/index'
 import { Route as AppRechnungenIndexRouteImport } from './routes/_app/rechnungen/index'
 import { Route as AppRechnungenIdRouteImport } from './routes/_app/rechnungen/$id'
+import { Route as AppRechnungenFreigebenRouteImport } from './routes/_app/rechnungen/freigeben'
 import { Route as AppRechnungenNeuRouteImport } from './routes/_app/rechnungen/neu'
 import { Route as AppSeitenIdRouteImport } from './routes/_app/seiten/$id'
 import { Route as AppTextbausteineIndexRouteImport } from './routes/_app/textbausteine/index'
@@ -573,6 +574,11 @@ const AppRechnungenIndexRoute = AppRechnungenIndexRouteImport.update({
 const AppRechnungenIdRoute = AppRechnungenIdRouteImport.update({
   id: '/rechnungen/$id',
   path: '/rechnungen/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRechnungenFreigebenRoute = AppRechnungenFreigebenRouteImport.update({
+  id: '/rechnungen/freigeben',
+  path: '/rechnungen/freigeben',
   getParentRoute: () => AppRoute,
 } as any)
 const AppRechnungenNeuRoute = AppRechnungenNeuRouteImport.update({
@@ -1069,6 +1075,7 @@ export interface FileRoutesByFullPath {
   '/konten/$konto': typeof AppKontenKontoRoute
   '/lieferscheine/$id': typeof AppLieferscheineIdRoute
   '/rechnungen/$id': typeof AppRechnungenIdRoute
+  '/rechnungen/freigeben': typeof AppRechnungenFreigebenRoute
   '/rechnungen/neu': typeof AppRechnungenNeuRoute
   '/seiten/$id': typeof AppSeitenIdRoute
   '/umsatzsteuer/$zeitraum': typeof AppUmsatzsteuerZeitraumRoute
@@ -1230,6 +1237,7 @@ export interface FileRoutesByTo {
   '/konten/$konto': typeof AppKontenKontoRoute
   '/lieferscheine/$id': typeof AppLieferscheineIdRoute
   '/rechnungen/$id': typeof AppRechnungenIdRoute
+  '/rechnungen/freigeben': typeof AppRechnungenFreigebenRoute
   '/rechnungen/neu': typeof AppRechnungenNeuRoute
   '/seiten/$id': typeof AppSeitenIdRoute
   '/umsatzsteuer/$zeitraum': typeof AppUmsatzsteuerZeitraumRoute
@@ -1393,6 +1401,7 @@ export interface FileRoutesById {
   '/_app/konten/$konto': typeof AppKontenKontoRoute
   '/_app/lieferscheine/$id': typeof AppLieferscheineIdRoute
   '/_app/rechnungen/$id': typeof AppRechnungenIdRoute
+  '/_app/rechnungen/freigeben': typeof AppRechnungenFreigebenRoute
   '/_app/rechnungen/neu': typeof AppRechnungenNeuRoute
   '/_app/seiten/$id': typeof AppSeitenIdRoute
   '/_app/umsatzsteuer/$zeitraum': typeof AppUmsatzsteuerZeitraumRoute
@@ -1556,6 +1565,7 @@ export interface FileRouteTypes {
     | '/konten/$konto'
     | '/lieferscheine/$id'
     | '/rechnungen/$id'
+    | '/rechnungen/freigeben'
     | '/rechnungen/neu'
     | '/seiten/$id'
     | '/umsatzsteuer/$zeitraum'
@@ -1717,6 +1727,7 @@ export interface FileRouteTypes {
     | '/konten/$konto'
     | '/lieferscheine/$id'
     | '/rechnungen/$id'
+    | '/rechnungen/freigeben'
     | '/rechnungen/neu'
     | '/seiten/$id'
     | '/umsatzsteuer/$zeitraum'
@@ -1879,6 +1890,7 @@ export interface FileRouteTypes {
     | '/_app/konten/$konto'
     | '/_app/lieferscheine/$id'
     | '/_app/rechnungen/$id'
+    | '/_app/rechnungen/freigeben'
     | '/_app/rechnungen/neu'
     | '/_app/seiten/$id'
     | '/_app/umsatzsteuer/$zeitraum'
@@ -2614,6 +2626,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRechnungenIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/rechnungen/freigeben': {
+      id: '/_app/rechnungen/freigeben'
+      path: '/rechnungen/freigeben'
+      fullPath: '/rechnungen/freigeben'
+      preLoaderRoute: typeof AppRechnungenFreigebenRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/rechnungen/neu': {
       id: '/_app/rechnungen/neu'
       path: '/rechnungen/neu'
@@ -3229,6 +3248,7 @@ interface AppRouteChildren {
   AppKontenKontoRoute: typeof AppKontenKontoRoute
   AppLieferscheineIdRoute: typeof AppLieferscheineIdRoute
   AppRechnungenIdRoute: typeof AppRechnungenIdRoute
+  AppRechnungenFreigebenRoute: typeof AppRechnungenFreigebenRoute
   AppRechnungenNeuRoute: typeof AppRechnungenNeuRoute
   AppSeitenIdRoute: typeof AppSeitenIdRoute
   AppUmsatzsteuerZeitraumRoute: typeof AppUmsatzsteuerZeitraumRoute
@@ -3313,6 +3333,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppKontenKontoRoute: AppKontenKontoRoute,
   AppLieferscheineIdRoute: AppLieferscheineIdRoute,
   AppRechnungenIdRoute: AppRechnungenIdRoute,
+  AppRechnungenFreigebenRoute: AppRechnungenFreigebenRoute,
   AppRechnungenNeuRoute: AppRechnungenNeuRoute,
   AppSeitenIdRoute: AppSeitenIdRoute,
   AppUmsatzsteuerZeitraumRoute: AppUmsatzsteuerZeitraumRoute,

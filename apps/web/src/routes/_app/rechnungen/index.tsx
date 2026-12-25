@@ -12,6 +12,7 @@ import { EntwurfLoeschenDialog, entwurfLoeschenPunkt, useEntwurfLoeschen, Zeilen
 import { ZeitraumPicker } from "../../../components/ZeitraumPicker.tsx";
 import { isoDatum, zeitraumGesetzt } from "../../../lib/listen-zeitraum.ts";
 import { FILTER_NAME, filterRechnungen, RECHNUNGSFILTER } from "../../../lib/rechnungsliste.ts";
+import { FreigabeHinweis } from "../../../components/FreigabeHinweis.tsx";
 import { ForeignInvoiceImport } from "../../../components/ForeignInvoiceImport.tsx";
 import { PostfachAusgang } from "../../../components/PostfachAusgang.tsx";
 import { InvoiceTabs } from "../../../components/InvoiceTabs.tsx";
@@ -145,6 +146,7 @@ function InvoicesPage() {
       {inhaber && importing && <ForeignInvoiceImport onClose={() => setImporting(false)} />}
       {inhaber && <PostfachAusgang eingehend={uebernehmen} />}
       <NoticeBanner notice={notice} />
+      {inhaber && <FreigabeHinweis rechnungen={invoices} />}
       {invoices.length > 0 && (
         <FilterLeiste label="Rechnungen filtern" zaehler={zaehlerText(shown.length, invoices.length, ["Rechnung", "Rechnungen", "Rechnungen"])}>
           <FilterSuche label="Rechnungen durchsuchen" placeholder="Suchen: Nummer, Kunde oder Text" value={query} onChange={setQuery} />

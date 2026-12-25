@@ -125,6 +125,7 @@ export * from "./afa.ts";
 export * from "./afa-sonder.ts";
 export * from "./iab.ts";
 export * from "./afa-methoden.ts";
+export * from "./afa-tabelle.ts";
 export * from "./afa-entnahme.ts";
 export * from "./anlagenverkauf.ts";
 export * from "./anlagen-liste.ts";

@@ -118,7 +118,7 @@ function QuoteTaxNumberBanner({ hint }: { hint: string | null }) {
 }
 
 /** Hinweis bei GmbH und UG, keine Sperre: fehlende Pflichtangaben für Geschäftsbriefe */
-function LetterIssuesBanner({ issues }: { issues: string[] }) {
+export function LetterIssuesBanner({ issues }: { issues: string[] }) {
   if (issues.length === 0) return null;
   return (
     <div className="banner" role="status" id="letter-issues">

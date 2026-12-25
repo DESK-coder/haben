@@ -1,7 +1,7 @@
 ---
 title: "Anmeldung in Haben: Rollen, Passkeys und SSO-Modus"
 description: >-
-  Wie sich Inhaber und Steuerberatung bei Haben anmelden, mit Passwort, Passkey oder im SSO-Modus über OpenID Connect, und wie der Server Rollen prüft.
+  Wie sich Inhaber und eingeladene Zugänge bei Haben anmelden, mit Passwort, Passkey oder im SSO-Modus über OpenID Connect, und wie der Server Rollen prüft.
 # Für Entwickler: nicht in der Suche der Website (entwicklung.md, „Navigation und Suche“)
 search:
   exclude: true
@@ -11,7 +11,7 @@ search:
 
 ## Anmeldung
 
-Im Standardmodus hat Haben genau einen **Inhaber** und auf Wunsch Zugänge mit der Rolle **Steuerberatung**, die nur lesen ([Zugang für die Steuerberatung](steuerberatung.md)). Im SSO-Modus sind mehrere Inhaber möglich.
+Im Standardmodus hat Haben genau einen **Inhaber** und auf Wunsch Zugänge mit der Rolle **Steuerberatung**, die nur lesen, und **Angebote und Rechnungen** (`vertrieb`), die nur im Verkauf schreiben ([Zugänge](steuerberatung.md)). Im SSO-Modus sind mehrere Inhaber möglich.
 
 Haben hat zwei strikt getrennte Betriebsarten, umgeschaltet nur über `OIDC_ONLY`: den Standardmodus mit lokaler Anmeldung (dieser Abschnitt) und den SSO-Modus mit Rollen aus OIDC-Gruppen ([SSO-Modus](#sso-modus)).
 
@@ -28,7 +28,7 @@ Jedes weitere Konto entsteht nur mit einer Einladung (`server/anmeldung.ts`):
 ### Rolle, Profil und Passkey-Namen
 
 - **Rolle und Sperre** sind `additionalFields` von Better Auth mit `input: false`; die Anfrage kann sie nicht setzen. Die Spalte `role` ist die **lokale** Rolle; sie hat weiterhin die Vorgabe `steuerberatung` und bleibt bei Konten leer, die nur per SSO entstanden sind.
-- **In der Datenbank** hält der partielle eindeutige Index `user_inhaber_single` (er ersetzt `user_single`) genau einen lokalen Inhaber auch bei zwei gleichzeitigen Einrichtungen, ein CHECK auf `invitations` lässt nur Einladungen für die Steuerberatung zu, und ein Trigger lehnt gewöhnliche Rollenänderungen ab; die ausdrückliche Offline-Vorbereitung des lokalen Inhabers ist der eng begrenzte, auditierte Ausnahmeweg.
+- **In der Datenbank** hält der partielle eindeutige Index `user_inhaber_single` (er ersetzt `user_single`) genau einen lokalen Inhaber auch bei zwei gleichzeitigen Einrichtungen, ein CHECK auf `invitations` lässt nur Einladungen für Steuerberatung und `vertrieb` zu, und ein Trigger lehnt gewöhnliche Rollenänderungen ab; die ausdrückliche Offline-Vorbereitung des lokalen Inhabers ist der eng begrenzte, auditierte Ausnahmeweg.
 - **Gesperrte Endpunkte:** Die Endpunkte `update-user` und `change-email` von Better Auth sind für alle gesperrt (404, `disabledPaths` aus `@speicherstadt/auth-baseline`): Name, Bild und E-Mail änderten sich dort ohne Audit-Akteur und an der Rollenprüfung vorbei.
 - **Passkey-Namen:** Den Namen eines Passkeys prüft der `before`-Hook vor `update-passkey` und `verify-registration`, dessen Body den gespeicherten Namen trägt (getrimmt, nicht leer, höchstens 60 Zeichen, `lib/passkey-name.ts`); fremde Passkeys lehnt Better Auth selbst ab. Vor `generate-register-options` setzt derselbe Hook die Query `name` auf die E-Mail der Sitzung: Better Auth gäbe sie sonst als WebAuthn-`userName` an den Authenticator, und im Schlüsselbund des Systems stünde der Name für Haben statt der E-Mail des Zugangs (Entscheidung von Thomas, #2301).
 
@@ -62,12 +62,12 @@ Die optionale [Authenticator-App](einrichtung.md#anmeldung-mit-authenticator-app
 
 Beim Passwortwechsel speichert Haben den neuen Hash, widerruft alle Sitzungen des Kontos und legt in derselben Transaktion ein Ereignis in `password_changes` ab. Die Tabelle hält Konto-ID und Zeitpunkt fest und lässt nur neue Einträge zu. Der Audit-Trigger übernimmt das Ereignis mit dem Akteur ins Änderungsprotokoll.
 
-Ein neues Passwort für einen Zugang der Steuerberatung setzt ein Link `/passwort-neu/<token>` des Inhabers ([Neues Passwort](steuerberatung.md#neues-passwort)), gebaut wie die Einladung: 32 zufällige Bytes, gespeichert nur der SHA-256 in `password_reset_links`, 72 Stunden, je Konto höchstens ein offener Link (partieller eindeutiger Index), ein Trigger lässt eine Zeile nur einmal einlösen oder zurückziehen.
+Ein neues Passwort für einen eingeladenen Zugang setzt ein Link `/passwort-neu/<token>` des Inhabers ([Neues Passwort](steuerberatung.md#neues-passwort)), gebaut wie die Einladung: 32 zufällige Bytes, gespeichert nur der SHA-256 in `password_reset_links`, 72 Stunden, je Konto höchstens ein offener Link (partieller eindeutiger Index), ein Trigger lässt eine Zeile nur einmal einlösen oder zurückziehen.
 
 Das Zurücksetzen von Better Auth (`/request-password-reset`, `/reset-password`) nimmt Haben dafür nicht: Es ist für den Versand per E-Mail gebaut und öffnete ein „Passwort vergessen“ für jedes Konto. Eingelöst wird über `POST /api/auth/password-link` (`server/passwort-link.ts`), ohne Sitzung und nur im Standardmodus:
 
 1. Haben schlägt das Token nach und hasht das Passwort erst danach wie Better Auth.
-2. Eine Transaktion sperrt die Zeile des Kontos und prüft den Link erneut (offen, nicht abgelaufen, Steuerberatung, nicht gesperrt).
+2. Eine Transaktion sperrt die Zeile des Kontos und prüft den Link erneut (offen, nicht abgelaufen, eingeladenes Konto, nicht gesperrt).
 3. Sie löst ihn ein, setzt den Hash, leert `password_login_disabled_at`, löscht alle Sitzungen und schreibt `password_changes`; Akteur ist das Konto selbst.
 
 Passkeys und Authenticator bleiben. Erzeugen und Zurückziehen sperren dieselbe Zeile, deshalb laufen alle drei nacheinander.
@@ -84,7 +84,7 @@ Die Grenze für den Body (`limitAuthBody`) gilt wie für alle Pfade unter `/api/
 
 Geschützt wird an vier Stellen:
 
-- **Seiten:** Die Layout-Route `_app` leitet ohne Sitzung auf `/login` bzw. vor der Einrichtung auf `/setup` um, die Steuerberatung von jeder Seite außer ihren eigenen (`steuerberatungSieht` in `src/lib/rollen.ts`) auf `/steuerberatung`. Die Navigation zeigt ihr nur diese Seiten, Knöpfe zum Ändern fehlen. Das ist Bequemlichkeit, kein Schutz.
+- **Seiten:** Die Layout-Route `_app` leitet ohne Sitzung auf `/login` bzw. vor der Einrichtung auf `/setup` um, die Steuerberatung von jeder Seite außer ihren eigenen (`steuerberatungSieht` in `src/lib/rollen.ts`) auf `/steuerberatung`, `vertrieb` von jeder Seite außer seinen (`vertriebSieht`) auf `/angebote`. Die Navigation zeigt beiden nur ihre Seiten; Knöpfe für Gesperrtes fehlen. Das ist Bequemlichkeit, kein Schutz.
 
     `beforeLoad` fragt den Anmeldestatus (`getAuthState`) bei jedem Seitenwechsel und nach `router.invalidate` am Server ab. Ändert eine Navigation nur die Suchparameter (Suche und Filter einer Liste, auch beim Vorladen), gilt der Stand der angezeigten Seite weiter (`src/lib/anmeldestatus.ts`); Abmelden und Verlassen des Layouts verwerfen ihn.
 
@@ -92,23 +92,23 @@ Geschützt wird an vier Stellen:
 
     Eine am Server beendete Sitzung führt deshalb erst beim nächsten Seitenwechsel zur Anmeldung oder wenn ein Loader mit 401 ablehnt (etwa beim Monatswechsel im Journal); andere Server Functions lehnen bis dahin nur mit 401 ab. Beim Loader prüft die Fehlerseite (`SeitenFehler`) das Layout per `router.invalidate` neu, höchstens einmal in zehn Sekunden, und es leitet wie beim Seitenwechsel um.
 
-- **Server Functions:** Jede Server Function mit Daten hängt genau eine von zwei Middlewares an (`apps/web/src/server/middleware.ts`): `authMiddleware` lässt nur den Inhaber durch und ist die Vorgabe; `readMiddleware` lässt auch die Steuerberatung durch und steht nur an lesenden GET-Funktionen. Beide lesen die Sitzung über `sessionUser` (`server/rollen.ts`), das gesperrte Konten und unbekannte Rollen als nicht angemeldet behandelt, und legen das Konto mit Rolle in den Kontext. Abgelehnt wird ohne Sitzung mit 401, ohne Recht mit 403. Eine neue Server Function ist also ohne Zutun nur für den Inhaber.
+- **Server Functions:** Jede Server Function mit Daten hängt genau eine von vier Middlewares an (`apps/web/src/server/middleware.ts`): `authMiddleware` lässt nur den Inhaber durch und ist die Vorgabe; `readMiddleware` lässt auch die Steuerberatung durch und steht nur an lesenden GET-Funktionen. `verkaufMiddleware` lässt Inhaber und `vertrieb` durch, auch schreibend; `verkaufLesenMiddleware` an GET zusätzlich die Steuerberatung. Alle lesen die Sitzung über `sessionUser` (`server/rollen.ts`), das gesperrte Konten und unbekannte Rollen als nicht angemeldet behandelt, und legen das Konto mit Rolle in den Kontext. Abgelehnt wird ohne Sitzung mit 401, ohne Recht mit 403. Eine neue Server Function ist also ohne Zutun nur für den Inhaber.
 - **Nur lesen:** Für die Steuerberatung läuft der Handler zusätzlich in `runReadOnly` (`server/db/actor.ts`, `AsyncLocalStorage`): `withActor` lehnt dort jede Transaktion ab. Rutscht in eine lesende Funktion doch ein Schreibvorgang mit Audit-Eintrag, schreibt er für die Steuerberatung nichts. Aufräumen beim Lesen (ein nach einem Neustart hängender Beleg auf „läuft“) lässt `getDocument` dann aus.
 - **API-Routen:** Jede API-Route mit Sitzung prüft den Zugriff und antwortet sonst mit 401 bzw. 403: Routen nur für den Inhaber rufen `requireUser(request, "inhaber")` (`server/rollen.ts`), Routen, die auch die Steuerberatung abruft (Dateien und Exporte), stehen in `lesend` (`server/lese-route.ts`).
 
     `lesend` lässt Handler und Body für die Steuerberatung in `runReadOnly` laufen wie die Middleware; ein Schreibversuch im Handler ergibt 403, einer im gestreamten Body (Jahresarchiv) bricht den Download ab. Damit der Rahmen auch beim Streamen gilt, erzeugt eine Hülle jeden Teil des Bodys darin; der Body der Steuerberatung kommt deshalb immer gestreamt, ohne Content-Length.
 
-    Der Inhaber läuft ohne Rahmen: Der DATEV-Export schreibt neue Personenkonten nur für ihn fest und lehnt für die Steuerberatung ab, bevor er schreibt. Fehlen die Firmendaten, legt `loadCompany` sie beim Lesen an; für die Steuerberatung lehnt der Rahmen das ab (403), bei Server Functions wie bei Routen. Ausnahmen mit eigenem Token statt Sitzung sind das Kalender-Abo, `/api/mcp`, die REST-API unter `/api/v1` und das Adressbuch unter `/api/carddav`; deren Tokens legt nur der Inhaber an.
+    Inhaber und `vertrieb` laufen ohne Rahmen: Der DATEV-Export schreibt neue Personenkonten nur für ihn fest und lehnt für die Steuerberatung ab, bevor er schreibt. Fehlen die Firmendaten, legt `loadCompany` sie beim Lesen an; für die Steuerberatung lehnt der Rahmen das ab (403), bei Server Functions wie bei Routen. Ausnahmen mit eigenem Token statt Sitzung sind das Kalender-Abo, `/api/mcp`, die REST-API unter `/api/v1` und das Adressbuch unter `/api/carddav`; deren Tokens legt nur der Inhaber an.
 
 `rollen.test.ts` liest alle Server Functions und API-Routen aus dem Quelltext und bricht ab, wenn
 
-- eine POST-Funktion nicht `authMiddleware` nimmt,
+- eine POST-Funktion nicht `authMiddleware` nimmt und nicht in der Liste von `vertrieb` steht,
 - eine Funktion mit `readMiddleware` nicht GET ist oder nicht in der geprüften Liste steht,
 - eine Route die Sitzung an der Rollenprüfung vorbei liest,
 - eine Route der Steuerberatung nicht `lesend` nimmt (sondern „lesen“ selbst prüft oder den Rahmen selbst setzt)
 - oder die Liste der Routen für die Steuerberatung sich ändert.
 
-`requireUser` nimmt nur noch „inhaber“, das prüft auch der Typ. Wer der Steuerberatung etwas Neues zeigen will, ergänzt die Liste in `rollen.test.ts` bewusst. `zugang.test.ts` prüft gegen Postgres Einladung, Rollen, Middleware und Routen zum Lesen für beide Rollen, Sperren und Audit; `lese-route.test.ts` den Rahmen beim gestreamten Body.
+`requireUser` nimmt nur „inhaber“ oder „verkauf“, das prüft auch der Typ. Wer der Steuerberatung etwas Neues zeigen will, ergänzt die Liste in `rollen.test.ts` bewusst. `zugang.test.ts` prüft gegen Postgres Einladung, Rollen, Middleware und Routen zum Lesen für beide Rollen, Sperren und Audit; `lese-route.test.ts` den Rahmen beim gestreamten Body.
 
 Dazu kommt ein Schutz vor Anfragen fremder Seiten (CSRF):
 
@@ -171,14 +171,14 @@ Authorization Code Flow mit PKCE S256, browsergebundenem `state` (in der Datenba
 
 - **State:** Der beim Start gesetzte serverseitige OAuth-State nennt den Issuer; ein vor einem Moduswechsel oder für einen anderen Issuer begonnener Vorgang wird verworfen.
 - **UserInfo:** Nach dem geprüften ID-Token fragt `server/oidc.ts` UserInfo ab, wenn der Anbieter diesen Endpunkt nennt; das Subject muss exakt übereinstimmen (OIDC Core 5.3.2). Ein fehlender Gruppenclaim darf aus dem geprüften ID-Token ergänzt werden, ein vorhandener ungültiger Claim niemals.
-- **Rolle:** `server/sso-groups.ts` entscheidet die Rolle: Der Claim aus `OIDC_GROUPS_CLAIM` muss ein Array aus Zeichenketten sein, verglichen wird exakt; genau eine der beiden Haben-Gruppen gibt die Rolle, keine, beide, ein fehlender oder ungültiger Claim verweigern.
+- **Rolle:** `server/sso-groups.ts` entscheidet die Rolle: Der Claim aus `OIDC_GROUPS_CLAIM` muss ein Array aus Zeichenketten sein, verglichen wird exakt; genau eine der Haben-Gruppen gibt die Rolle, keine, mehrere, ein fehlender oder ungültiger Claim verweigern.
 - **Identitäten** sind `[issuer, sub]` in `account.account_id` (partieller eindeutiger Index); Konten werden nie über gleiche E-Mail zusammengeführt (`account_not_linked` → Hinweis auf die Übernahme), Profilclaims ändern weder Namen noch Rechte bestehender Konten.
 
 ### Atomarer Callback
 
 `server/auth-transaction.ts` führt den Schreibteil des Callbacks in einer PostgreSQL-Transaktion aus. Sie beginnt erst nach dem geprüften UserInfo (`beginCallbackWrites`), sodass Code-Tausch und UserInfo keine Datenbankverbindung belegen; das Löschen des States liegt davor und bleibt auch nach einem Rollback bestehen. Ein `AsyncLocalStorage` bindet Drizzle-Adapter und Hooks an die Verbindung, auch Fehler-Redirects rollen zurück.
 
-In der Transaktion entstehen Einrichtung (`sso_issuers`, beim ersten Callback eines Inhabers je Issuer), Konto (ohne lokale Rolle), Identität, bestätigte Rolle (`sso_roles`) und Sitzung gemeinsam oder gar nicht (`server/sso-callback.ts`). Vor der Einrichtung lehnt Haben die Steuerberatung ab. Ändert sich die Rolle, löscht dieselbe Transaktion alle bisherigen Sitzungen des Kontos.
+In der Transaktion entstehen Einrichtung (`sso_issuers`, beim ersten Callback eines Inhabers je Issuer), Konto (ohne lokale Rolle), Identität, bestätigte Rolle (`sso_roles`) und Sitzung gemeinsam oder gar nicht (`server/sso-callback.ts`). Vor der Einrichtung lehnt Haben alle außer Inhabern ab. Ändert sich die Rolle, löscht dieselbe Transaktion alle bisherigen Sitzungen des Kontos.
 
 Wird eine **bekannte** Identität nach vollständig geprüftem ID-Token und UserInfo wegen ihrer Gruppen abgewiesen, widerruft eine eigene Transaktion **nach** dem Rollback ihre SSO-Sitzungen und setzt die Rolle in `sso_roles` auf leer; der Fehler-Redirect nimmt das nicht zurück. Ungeprüfte Antworten (Signatur, Nonce, State, Subject) ändern nichts.
 

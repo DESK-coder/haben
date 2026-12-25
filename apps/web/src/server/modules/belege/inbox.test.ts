@@ -150,6 +150,8 @@ describe.skipIf(!testDatabaseUrl)("Belege per E-Mail (Postgres)", () => {
     const result = await inbox.fetchInbox(actor);
     expect(result).toEqual({ messages: 2, documents: 1, duplicates: 1, skipped: 1, rejected: 0, withoutReceipt: 1 });
     expect(lastPassword).toBe("geheim");
+    const [zugang] = await sql`select ciphertext from inbox_settings`;
+    expect(Buffer.from(zugang!.ciphertext).toString("utf8")).not.toContain("geheim");
     // Der Newsletter ohne Anhang bleibt ungelesen
     expect([...box.values()].map((m) => m.seen)).toEqual([true, false, true]);
 

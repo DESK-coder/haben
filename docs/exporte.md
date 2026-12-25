@@ -15,11 +15,11 @@ Unter **Einstellungen › Export › DATEV-Export** lädst du die Buchungen eine
 
 - **Format:** EXTF, Formatkategorie 21, Version 13, Windows-1252, Dateiname `EXTF_Buchungsstapel_<Jahr>.csv` (für ein Quartal `…-Q1.csv`, für einen Monat `…-03.csv`).
 - **Kopfdaten:** Berater- und Mandantennummer (von der Kanzlei), WJ-Beginn ist der erste Tag des Wirtschaftsjahres aus den Firmendaten, Sachkontenlänge 4, Kontenrahmen SKR03 bzw. SKR04 wie in Haben. Die Konten stehen wie im Journal, mit dem Konto ihres Buchungsjahres ([Neue Ausgabe des Kontenrahmens](buchhaltung.md#neue-ausgabe-des-kontenrahmens)).
-- **Buchungssätze:** Jede Buchung aus dem Journal wird in Buchungssätze „Konto an Gegenkonto“ zerlegt. Die Summe je Konto ist genau die aus der [Saldenliste](buchhaltung.md#die-seite-konten), außer bei der Bruttozeile unter „Umsatzsteuer“. Beim Verrechnungskonto einer [Umlage](#umlage-des-sammelpostens) und bei einer nach KOST1 geteilten Steuer mit gegenläufigen Teilen stimmt nur der Saldo überein.
+- **Buchungssätze:** Jede Buchung aus dem Journal wird in Buchungssätze „Konto an Gegenkonto“ zerlegt. Die Summe je Konto ist genau die aus der [Saldenliste](buchhaltung.md#die-seite-konten), außer bei der Bruttozeile unter „Umsatzsteuer“. Beim Verrechnungskonto (SKR03 1590, SKR04 1370), über das eine [Umlage](#umlage-des-sammelpostens) und [wegen der Kostenstelle geteilte Sätze](#kostenstelle-nur-auf-einer-seite) laufen, und bei einer nach KOST1 geteilten Steuer mit gegenläufigen Teilen stimmt nur der Saldo überein.
 - **Umsatzsteuer:** Haben bucht die Steuer als eigene Zeile, bei Ist-Versteuerung zuerst auf „Umsatzsteuer nicht fällig“. Damit DATEV sie nicht ein zweites Mal aus den Erlösen herausrechnet, tragen Buchungen auf Automatikkonten den BU-Schlüssel 40 (Aufhebung der Automatik), siehe unten. Ausnahme: Direkt gebuchte [sonstige betriebliche Erträge](bank.md#auf-eine-kategorie-buchen) gehen als eine Bruttozeile mit Steuerschlüssel in den Stapel, und DATEV bucht daraus Ertrag und Steuer selbst. Errechnet DATEV daraus nicht centgenau die Steuer des Journals, bleiben es getrennte Zeilen.
 - **Belegfeld 1:** die Rechnungs- bzw. Belegnummer, bei Zahlungen die der bezahlten Rechnung bzw. des Belegs; darüber gleicht DATEV offene Posten aus. DATEV erlaubt dort nur Ziffern, Buchstaben und `$ & % * + - /`, höchstens 36 Zeichen ([ASCII-Import: Feldbeschreibungen](https://apps.datev.de/help-center/documents/1003221), Dok.-Nr. 1003221, Feld 11). Haben macht aus dem Punkt `-` (`RE.2026.001` wird `RE-2026-001`), lässt andere Zeichen weg und kürzt; ergeben zwei Nummern dasselbe Belegfeld, nennt die Seite beide.
 - **Buchungstext:** wie im Journal, auf 60 Zeichen gekürzt. Hat eine Direktbuchung eine [Notiz](bank.md#direkt-buchen), folgt sie nach „ · “; reicht der Platz nicht, weicht zuerst das Ende des Journaltexts, bis noch 30 Zeichen davon stehen, dann das Ende der Notiz. **Festschreibung:** gesetzt, wie in Haben.
-- **Kostenstellen:** `KOST1` und `KOST2` aus dem Journal ([Kostenstellen](buchhaltung.md#kostenstellen)), nicht an Zeilen auf Umsatz- und Vorsteuerkonten; eine nach KOST1 geteilte Steuer geht als eine Zeile hinaus. Eine [Umlage des Sammelpostens](#umlage-des-sammelpostens) läuft über das Verrechnungskonto.
+- **Kostenstellen:** `KOST1` und `KOST2` aus dem Journal ([Kostenstellen](buchhaltung.md#kostenstellen)), nicht an Zeilen auf Umsatz- und Vorsteuerkonten; eine nach KOST1 geteilte Steuer geht als eine Zeile hinaus. Trägt nur eine Seite eines Satzes eine Kostenstelle, teilt der Export ihn bei Bedarf ([Kostenstelle nur auf einer Seite](#kostenstelle-nur-auf-einer-seite)).
 - **GbR:** Einlagen und Entnahmen stehen auf den Sammelkonten Privateinlagen und Privatentnahmen; die Beteiligtennummer steht nur im Journal des Jahresarchivs und in der [Feststellung](gbr-kapitalkonten.md#feststellung-für-die-gbr).
 
 Konten und BU-Schlüssel (DATEV-Kontenrahmen SKR03 und SKR04, gültig für 2026):
@@ -51,6 +51,25 @@ Beispiel im SKR03: 200 € vom Sammelposten `9`, davon 70 % auf Kostenstelle `1`
 | 4900 | 1590 | 60 € | 3 |
 
 Das Verrechnungskonto ist danach wieder ausgeglichen, und der Aufwand auf 4900 bleibt insgesamt gleich. Stimm diese Abbildung vor der ersten Übergabe mit deiner Steuerberatung ab.
+
+### Kostenstelle nur auf einer Seite
+
+KOST1 und KOST2 eines Satzes gelten für Konto und Gegenkonto ([Buchungsstapel](https://developer.datev.de/de/file-formats/details/datev-format/format-description/booking-batch), Felder 37 und 38). Gegen Forderung, Verbindlichkeit, Bank oder Steuer stört das nicht, denn je Kostenstelle zählen nur Aufwand und Ertrag. Träfe aber ein Aufwands- oder Ertragskonto mit Kostenstelle auf eines ohne, stünde auch dessen Betrag bei ihr. Der Stapel macht daraus zwei Sätze gegen das Verrechnungskonto. Die Kategorie **Hardware** zählt dabei als Aufwand. Das kommt vor bei
+
+- einer Korrektur, die Erlös von einer Kostenstelle auf keine umhängt oder eine nachträgt,
+- einer Rechnung oder einem Beleg mit einer Minusposition,
+- einer Schlussrechnung, deren Anzahlung einen anderen Steuersatz hat.
+
+Beispiel im SKR03 bei Soll-Versteuerung: Eine Korrektur nimmt 1.000 € zu 19 % bei `PV` zurück und stellt 900 € ohne Kostenstelle ein:
+
+| Soll | Haben | Betrag | KOST1 |
+| --- | --- | --- | --- |
+| 8400 | 1590 | 900 € | PV |
+| 1590 | 8400 | 900 € | |
+| 8400 | 1400 | 100 € | PV |
+| 1776 | 1400 | 19 € | |
+
+Stimm auch diese Abbildung vor der ersten Übergabe mit deiner Steuerberatung ab.
 
 ### Personenkonten
 

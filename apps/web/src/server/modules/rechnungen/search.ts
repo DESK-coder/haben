@@ -69,28 +69,31 @@ function invoicesPart(query: Lookup, { includeDrafts }: { includeDrafts: boolean
       const { hits, more } = firstHits(await withListStatus(rows, today()), limit);
       const dunnings = await dunningsFor(hits.map((hit) => hit.id));
       return {
-        hits: hits.map(({ id, number, customer, gross, issueDate, status, kind, listStatus, dueDate, paid, open, settledOn, cancelledBy, correctsNumber }) => {
-          const dunning = dunnings.find((entry) => entry.invoiceId === id);
-          return {
-            id,
-            number,
-            customer,
-            gross,
-            issueDate,
-            status,
-            kind,
-            listStatus,
-            dueDate,
-            paid,
-            open,
-            settledOn,
-            cancelledBy,
-            correctsNumber,
-            dunning: dunning ? { level: dunning.level, dueDate: dunning.dueDate } : null,
-            /** Wo der Treffer passt, wenn nur über Position oder Text, etwa „Position: Wartung Objekt Nord“ */
-            fundstelle: fundstellen.get(id) ?? null,
-          };
-        }),
+        hits: hits.map(
+          ({ id, number, customer, gross, issueDate, status, kind, documentType, listStatus, dueDate, paid, open, settledOn, cancelledBy, correctsNumber }) => {
+            const dunning = dunnings.find((entry) => entry.invoiceId === id);
+            return {
+              id,
+              number,
+              customer,
+              gross,
+              issueDate,
+              status,
+              kind,
+              documentType,
+              listStatus,
+              dueDate,
+              paid,
+              open,
+              settledOn,
+              cancelledBy,
+              correctsNumber,
+              dunning: dunning ? { level: dunning.level, dueDate: dunning.dueDate } : null,
+              /** Wo der Treffer passt, wenn nur über Position oder Text, etwa „Position: Wartung Objekt Nord“ */
+              fundstelle: fundstellen.get(id) ?? null,
+            };
+          },
+        ),
         more,
       };
     },

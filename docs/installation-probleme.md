@@ -31,9 +31,9 @@ docker compose run --rm --no-deps -T --entrypoint bun app apps/web/src/server/db
 docker compose start app
 ```
 
-Die Datei enthält nur das neue Passwort mit mindestens 12 Zeichen. Quadlet wie unter [Zurück zum Standardmodus](installation-sso.md#zurück-zum-standardmodus). Für die Steuerberatung lässt der Inhaber das Passwort unter **Zugänge** wieder zu oder schickt ihr einen [Link für ein neues](steuerberatung.md#neues-passwort).
+Die Datei enthält nur das neue Passwort mit mindestens 12 Zeichen. Quadlet wie unter [Zurück zum Standardmodus](installation-sso.md#zurück-zum-standardmodus). Für eingeladene Zugänge lässt der Inhaber das Passwort unter **Zugänge** wieder zu oder schickt einen [Link für ein neues](steuerberatung.md#neues-passwort).
 
-**„Haben ist bereits eingerichtet.“** Im Standardmodus hat Haben genau einen Inhaber. Ein zweites Konto entsteht nur über einen Einladungslink für die [Steuerberatung](steuerberatung.md), weder mit dem Einrichtungscode noch über die API.
+**„Haben ist bereits eingerichtet.“** Im Standardmodus hat Haben genau einen Inhaber. Ein zweites Konto entsteht nur über einen Einladungslink für [Steuerberatung oder Angebote und Rechnungen](steuerberatung.md), weder mit dem Einrichtungscode noch über die API.
 
 ## ERiC und ELSTER
 

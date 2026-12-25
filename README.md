@@ -228,8 +228,8 @@ Wir prüfen automatisiert, und du kannst es auch: Der Code ist offen. Ein unabh�
 
 - **Automatisiert geprüft:** mit Cloudflares [Security Audit Skill](https://github.com/cloudflare/security-audit-skill) und
   `/security-review` von Claude Code. Lass deinen Agenten gern selbst über dieses Repository laufen.
-- **Abgesichert:** Zugangsdaten verschlüsselt in der Datenbank, ERiC getrennt vom App-Prozess, Rollen für Inhaber und
-  Steuerberatung, Festschreibung per Datenbank-Trigger, Änderungsprotokoll als Hashkette.
+- **Abgesichert:** Zugangsdaten verschlüsselt in der Datenbank, ERiC getrennt vom App-Prozess, Rollen für Inhaber,
+  Steuerberatung und Verkauf, Festschreibung per Datenbank-Trigger, Änderungsprotokoll als Hashkette.
 - **Wenige Abhängigkeiten:** Was mit wenigen Zeilen eigenem Code geht, holt Haben nicht als Paket dazu: Jedes Paket
   weniger ist eine mögliche Lücke und ein Update weniger. Die App kommt mit gut zwanzig direkten Paketen zur Laufzeit
   aus, ohne Komponentenbibliothek, mit schlichtem CSS.

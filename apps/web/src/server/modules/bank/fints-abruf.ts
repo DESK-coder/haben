@@ -91,6 +91,7 @@ async function abschliessen(a: Abruf, fehler: string | null, status: "aktiv" | "
     meldung: fehler ?? `${a.einleitung ?? a.bankName}, ${neu} neue Umsätze.`,
     hinweise: a.hinweise,
     neu,
+    verbindungId: a.id,
   };
 }
 

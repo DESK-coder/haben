@@ -3,7 +3,7 @@
 // (timesheetPdfData in src/stundennachweis.ts); hier wird nichts berechnet.
 
 #let d = json(bytes(sys.inputs.data))
-#import "footer-format.typ": footer-wrap, footer-layout-col, umbrechbar
+#import "footer-format.typ": fussspalten, umbrechbar
 #import "entwurf.typ": entwurf-vermerk
 #import "barrierefreiheit.typ": logo-bild, titel-h1
 // Pflichtangaben einer GmbH oder UG (§ 35a GmbHG) unter den Spalten des Fußes, mit look.legalPosition „spalte“ als eigene
@@ -35,15 +35,11 @@
   body
 }
 #let legal-spalte = legal != none and look.at("legalPosition", default: "layout") == "spalte"
-#let fuss-spalten-zahl = d.footer.len() + if legal-spalte { 1 } else { 0 }
-#let foot-breite = (165mm - 6mm * calc.max(fuss-spalten-zahl - 1, 0)) / calc.max(fuss-spalten-zahl, 1)
 #let fuss-text(body) = {
   set text(size: 7pt, fill: muted)
   set par(leading: 0.45em)
   body
 }
-#let footer-col(lines) = fuss-text(context lines.map(zeile => umbrechbar(zeile, foot-breite)).join(linebreak()))
-#let footer-col-formatted(lines) = fuss-text(context lines.map(runs => footer-wrap(runs, foot-breite, run-style)).join(linebreak()))
 #let legal-foot = if legal == none or legal-spalte { none } else {
   set block(spacing: 0pt)
   v(2.4mm)
@@ -56,13 +52,7 @@
   set block(spacing: 0pt)
   line(length: 100%, stroke: 0.4pt + rule)
   v(3mm)
-  grid(
-    columns: range(fuss-spalten-zahl).map(_ => 1fr),
-    column-gutter: 6mm,
-    align: if look.at("footerAlign", default: "oben") == "unten" { bottom } else { top },
-    ..if d.at("footerRows", default: none) != none { d.footerRows.map(zeilen => fuss-text(footer-layout-col(zeilen, foot-breite, run-style))) } else if d.at("footerFormatted", default: none) != none { d.footerFormatted.map(footer-col-formatted) } else { d.footer.map(footer-col) },
-    ..if legal-spalte { (footer-col(legal.split(" · ")),) },
-  )
+  fussspalten(d, 165mm, muted, run-style, register: if legal-spalte { legal.split(" · ") } else { () })
   if legal-foot != none { legal-foot }
 }
 

@@ -1,23 +1,30 @@
 import {
+  ALLE_KUNDEN,
   HORIZONT_KEYS,
   HORIZONTE,
   LIQUIDITAET_QUELLEN,
   SICHERHEITEN,
   STANDARD_HORIZONT,
+  SZENARIO_TAGE_MAX,
+  SZENARIO_TAGE_STANDARD,
   quellePfad,
   unterschreitungText,
   type Horizont,
   type LiquiditaetsPosten,
   type Stand,
+  type Szenario,
+  type Unterschreitung,
+  type Vorschau,
 } from "@haben/core";
 import { z } from "zod";
-import { ALTER_KONTOSTAND_TAGE, berichtUnterschreitung, liquiditaetsvorschau, type Kontostand } from "../liquiditaet/index.ts";
+import { ALTER_KONTOSTAND_TAGE, berichtUnterschreitung, liquiditaetsvorschau, type Kontostand, type LiquiditaetsBericht } from "../liquiditaet/index.ts";
 import { limitSchema, offsetSchema, seite } from "./seite.ts";
 import { euro } from "./werkzeug.ts";
 
 /*
  * Werkzeug liquiditaet (#1381): die Liquiditätsvorschau der Seite Auswertungen › Liquidität mit denselben Schaltern, dazu
- * die Warnung vor dem Mindestbestand im gewählten Horizont wie der Hinweis der Seite. Je Konto nur Name, Stand und Tag des
+ * die Warnung vor dem Mindestbestand im gewählten Horizont wie der Hinweis der Seite. Ein Szenario (#2539) steht als eigener
+ * Block daneben, alle übrigen Angaben bleiben ohne Szenario. Je Konto nur Name, Stand und Tag des
  * Stands, keine IBAN; Lohn steht ohne Namen als Summe je Zahltag (core/liquiditaet-lohn.ts). Jeder Posten verlinkt seine
  * Quelle wie die Seite (`quellePfad`).
  */
@@ -32,6 +39,21 @@ export const liquiditaetInput = {
     .boolean()
     .default(false)
     .describe("Verbindlichkeiten zum Skonto-Termin, um das Skonto gekürzt (Standard false), wie der Schalter der Seite; Skonto nur aus E-Rechnungen"),
+  szenario: z
+    .union([z.literal(ALLE_KUNDEN), z.uuid()])
+    .optional()
+    .describe(
+      `Szenario „Kunde zahlt später“: ID des Kontakts (steht im Link von „kontakte“) oder „${ALLE_KUNDEN}“ für alle Kunden. Das Ergebnis steht unter „szenario“, alle übrigen Angaben bleiben ohne Szenario`,
+    ),
+  tage: z
+    .number()
+    .int()
+    .min(1)
+    .max(SZENARIO_TAGE_MAX)
+    .default(SZENARIO_TAGE_STANDARD)
+    .describe(
+      `Um wie viele Tage der Kunde im Szenario später zahlt (1 bis ${SZENARIO_TAGE_MAX}, Standard ${SZENARIO_TAGE_STANDARD}); ohne „szenario“ ohne Wirkung`,
+    ),
   limit: limitSchema,
   offset: offsetSchema,
 };
@@ -83,24 +105,69 @@ function konto(k: Kontostand) {
   };
 }
 
+interface Ansicht {
+  horizont: Horizont;
+  ueberfaellige: boolean;
+  skonto: boolean;
+  szenario?: Szenario | undefined;
+}
+
 /** Pfad der Seite mit denselben Schaltern; Standardwerte bleiben aus der Adresse wie auf der Seite */
-function pfad(horizont: Horizont, ueberfaellige: boolean, skonto: boolean): string {
+function pfad({ horizont, ueberfaellige, skonto, szenario }: Ansicht): string {
   const suche = new URLSearchParams();
   if (horizont !== STANDARD_HORIZONT) suche.set("horizont", horizont);
   if (!ueberfaellige) suche.set("ueberfaellige", "false");
   if (skonto) suche.set("skonto", "true");
+  if (szenario) {
+    suche.set("szenario", szenario.kunde);
+    suche.set("tage", String(szenario.tage));
+  }
   const query = suche.toString();
   return `/auswertungen/liquiditaet${query ? `?${query}` : ""}`;
 }
 
+const summen = (v: Vorschau) => ({ ende: euro(v.ende), tiefpunkt: stand(v.tiefpunkt), eingaenge: euro(v.eingaenge), ausgaenge: euro(v.ausgaenge) });
+
+const zeitraeume = (v: Vorschau) =>
+  v.zeitraeume.map((z) => ({
+    von: z.von,
+    bis: z.bis,
+    anfang: euro(z.anfang),
+    eingaenge: euro(z.eingaenge),
+    ausgaenge: euro(z.ausgaenge),
+    ende: euro(z.ende),
+    tiefpunkt: stand(z.tiefpunkt),
+    anzahlPosten: z.posten.length,
+  }));
+
+/** Erster Tag unter dem Mindestbestand; null, wenn der Stand darüber bleibt */
+function unterschritten(w: Unterschreitung | null) {
+  return w && { datum: w.datum, stand: euro(w.stand), fehlt: euro(w.fehlt), text: `${Object.values(unterschreitungText(w)).join(". ")}.` };
+}
+
+/** Das Szenario neben der Vorschau, mit denselben Kennzahlen wie auf der Seite */
+function szenarioAusgabe(bericht: LiquiditaetsBericht, { kunde, tage }: Szenario) {
+  const { szenario, kunden } = bericht;
+  if (!szenario) return null;
+  return {
+    kunde: kunde === ALLE_KUNDEN ? "Alle Kunden" : (kunden.find((k) => k.id === kunde)?.name ?? null),
+    tage,
+    ...summen(szenario.vorschau),
+    unterMindestbestand: unterschritten(berichtUnterschreitung({ ...bericht, vorschau: szenario.vorschau })),
+    nachDemEnde: { anzahl: szenario.nachDemEnde.anzahl, betrag: euro(szenario.nachDemEnde.betrag) },
+    zeitraeume: zeitraeume(szenario.vorschau),
+  };
+}
+
 export async function liquiditaet(
-  { horizont, ueberfaellige, skonto, limit, offset }: { horizont: Horizont; ueberfaellige: boolean; skonto: boolean; limit: number; offset: number },
+  { szenario: kunde, tage, limit, offset, ...schalter }: z.infer<z.ZodObject<typeof liquiditaetInput>>,
   today: string,
   link: (path: string) => string,
 ) {
-  const bericht = await liquiditaetsvorschau(today, horizont, { ueberfaellige, skonto });
+  const { horizont, ueberfaellige, skonto } = schalter;
+  const szenario = kunde ? { kunde, tage } : undefined;
+  const bericht = await liquiditaetsvorschau(today, horizont, { ueberfaellige, skonto, szenario });
   const { vorschau, konten, mindestbestand } = bericht;
-  const w = berichtUnterschreitung(bericht);
   const { eintraege, ...blatt } = seite(
     vorschau.zeitraeume.flatMap((z) => z.posten),
     limit,
@@ -112,37 +179,14 @@ export async function liquiditaet(
     horizont,
     ueberfaelligeForderungen: ueberfaellige,
     skonto,
-    zusammenfassung: {
-      start: euro(vorschau.start),
-      ende: euro(vorschau.ende),
-      tiefpunkt: stand(vorschau.tiefpunkt),
-      eingaenge: euro(vorschau.eingaenge),
-      ausgaenge: euro(vorschau.ausgaenge),
-      ruecklage: euro(konten.ruecklage),
-    },
-    mindestbestand:
-      mindestbestand === null
-        ? null
-        : {
-            betrag: euro(mindestbestand),
-            unterschritten: w
-              ? { datum: w.datum, stand: euro(w.stand), fehlt: euro(w.fehlt), text: `${Object.values(unterschreitungText(w)).join(". ")}.` }
-              : null,
-          },
+    zusammenfassung: { start: euro(vorschau.start), ...summen(vorschau), ruecklage: euro(konten.ruecklage) },
+    mindestbestand: mindestbestand === null ? null : { betrag: euro(mindestbestand), unterschritten: unterschritten(berichtUnterschreitung(bericht)) },
+    ...(szenario ? { szenario: szenarioAusgabe(bericht, szenario) } : {}),
     hinweise: [...(konten.bekannt ? [] : [OHNE_KONTOSTAND]), ...bericht.hinweise],
     konten: konten.konten.map(konto),
-    zeitraeume: vorschau.zeitraeume.map((z) => ({
-      von: z.von,
-      bis: z.bis,
-      anfang: euro(z.anfang),
-      eingaenge: euro(z.eingaenge),
-      ausgaenge: euro(z.ausgaenge),
-      ende: euro(z.ende),
-      tiefpunkt: stand(z.tiefpunkt),
-      anzahlPosten: z.posten.length,
-    })),
+    zeitraeume: zeitraeume(vorschau),
     ...blatt,
     posten: eintraege.map((p) => postenAusgabe(p, link)),
-    link: link(pfad(horizont, ueberfaellige, skonto)),
+    link: link(pfad({ ...schalter, szenario })),
   };
 }

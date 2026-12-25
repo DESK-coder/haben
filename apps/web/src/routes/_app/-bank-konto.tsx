@@ -158,7 +158,7 @@ export function KontoVerbindenKopf({
   setDialog,
 }: {
   data: KopfDaten;
-  fintsZustand: Pick<FintsZustand, "offen" | "busy">;
+  fintsZustand: Pick<FintsZustand, "offen" | "busy" | "alleLaeuft">;
   onBankWeg: (weg: Exclude<BankWeg, "datei">) => void;
   onCreated: (id: string) => void;
   onMessage: (messages: ImportMessage[]) => void;

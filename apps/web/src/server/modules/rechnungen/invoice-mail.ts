@@ -182,7 +182,8 @@ export async function dunningMailDraft(dunningId: string, senderName = "") {
   const versand = await belegVersand(invoice);
   const { company, settings } = versand;
   const values = dunningValues(dunning, invoice);
-  const templates = mailChoices(versand, `mahnung-${dunning.level as DunningLevel}` satisfies MailTemplateKind, "de", values, senderName);
+  const kind: MailTemplateKind = `mahnung-${dunning.level as DunningLevel}`;
+  const templates = mailChoices(versand, kind, "de", values, senderName, invoice.documentType);
   const empfaenger = await empfaengerMitQuelle(invoice, "mahnung");
   return {
     to: empfaenger.to,

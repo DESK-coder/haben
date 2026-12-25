@@ -28,16 +28,22 @@ const senden = (client: EricProcessClient, kz83: string, test = false) => client
 
 describe("Ausgang einer Echtübermittlung ohne Antwort von ERiC (#3825)", () => {
   const workerPath = fileURLToPath(new URL("../test-fixtures/worker-gesendet.mjs", import.meta.url));
-  const client = new EricProcessClient({ ericHome: "/opt/eric", workerPath, timeoutMs: 500 });
+  const client = new EricProcessClient({ ericHome: "/opt/eric", workerPath });
+  // Nur für den hängenden Worker läuft die Zeitgrenze ab. Sie muss seinen Start unter Last abdecken: Läuft sie vor der
+  // Markierung ab, ist nichts „unklar“. Die übrigen Fälle enden von selbst und behalten die voreingestellte Grenze
+  const haengend = new EricProcessClient({ ericHome: "/opt/eric", workerPath, timeoutMs: 5000 });
 
   it.each([
     ["HAENGT", /Zeitüberschreitung/],
     ["ABSTURZ", /Signal SIGSEGV/],
     ["ENDE", /Exit-Code 3/],
     ["FEHLER", /kaputt/],
-  ])("%s: nach der Übergabe an ERiC unklar, vorher und beim Testen ein Fehler", async (ende, meldung) => {
-    expect(await senden(client, ende)).toMatchObject({ ok: false, unklar: true, message: expect.stringMatching(meldung) });
-    for (const sicher of [await senden(client, `VORHER ${ende}`), await senden(client, ende, true)]) {
+  ])("%s: nach der Übergabe an ERiC unklar, vorher und beim Testen ein Fehler", { timeout: 30_000 }, async (ende, meldung) => {
+    const prozess = ende === "HAENGT" ? haengend : client;
+    // Gleichzeitig, damit die Zeitgrenze des hängenden Workers nur einmal abläuft
+    const [unklar, ...sichere] = await Promise.all([senden(prozess, ende), senden(prozess, `VORHER ${ende}`), senden(prozess, ende, true)]);
+    expect(unklar).toMatchObject({ ok: false, unklar: true, message: expect.stringMatching(meldung) });
+    for (const sicher of sichere) {
       expect(sicher).toMatchObject({ ok: false, message: expect.stringMatching(meldung) });
       expect(sicher).not.toHaveProperty("unklar");
     }

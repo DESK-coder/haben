@@ -7,6 +7,7 @@ import { ariaKuerzel } from "../lib/tastatur.ts";
 import {
   NAV_GROUPS,
   STEUERBERATUNG_NAV,
+  VERTRIEB_NAV,
   sichtbareNavGruppen,
   navRechtsform,
   aktiverNavLink,
@@ -171,7 +172,9 @@ function NavUser({ flyout = false }: { flyout?: boolean }) {
         <span className="nav-user-meta">
           {user.role === "inhaber"
             ? `Geschäftsjahr ${jahrText(laufendesJahr(wirtschaftsjahrBeginn), wirtschaftsjahr)}`
-            : `${ROLLEN_LABEL[user.role]} · nur lesen`}
+            : user.role === "steuerberatung"
+              ? `${ROLLEN_LABEL[user.role]} · nur lesen`
+              : ROLLEN_LABEL[user.role]}
         </span>
       </span>
     </div>
@@ -214,10 +217,12 @@ function NavRailBody({ collapsed, onToggleCollapse, sichtbareGruppen, openFlyout
         )
       )}
       <EigeneSeiten seiten={eigeneSeiten} position="before" leiste={{ pathname, ...flyout("eigene-seiten-davor") }} />
-      <Link to={inhaber ? "/" : STEUERBERATUNG_START} className="nav-link nav-rail-link nav-tip-anker" aria-label="Übersicht" activeOptions={{ exact: true }}>
-        <Icon name="overview" />
-        <NavTip>Übersicht</NavTip>
-      </Link>
+      {user.role !== "vertrieb" && (
+        <Link to={inhaber ? "/" : STEUERBERATUNG_START} className="nav-link nav-rail-link nav-tip-anker" aria-label="Übersicht" activeOptions={{ exact: true }}>
+          <Icon name="overview" />
+          <NavTip>Übersicht</NavTip>
+        </Link>
+      )}
       {sichtbareGruppen.map((group) => (
         <NavFlyout
           key={group.label}
@@ -260,10 +265,12 @@ function NavExpandedBody({ collapsed, onToggleCollapse, sichtbareGruppen, onSign
       {/* Firma wechseln (#504), mit HABEN_FIRMENPORTAL_URL stattdessen der Link „Zum Firmenportal“; sonst nur mit anderen Firmen. Als Erstes im rollenden Menü */}
       {firmenportal ? <ZumFirmenportal url={firmenportal} /> : firmen.length > 0 && <FirmaWechsler andere={firmen} />}
       <EigeneSeiten seiten={eigeneSeiten} position="before" />
-      <Link to={inhaber ? "/" : STEUERBERATUNG_START} className="nav-link" activeOptions={{ exact: true }}>
-        <Icon name="overview" />
-        <span className="nav-collapse-label">Übersicht</span>
-      </Link>
+      {user.role !== "vertrieb" && (
+        <Link to={inhaber ? "/" : STEUERBERATUNG_START} className="nav-link" activeOptions={{ exact: true }}>
+          <Icon name="overview" />
+          <span className="nav-collapse-label">Übersicht</span>
+        </Link>
+      )}
       {sichtbareGruppen.map((group) => (
         <div key={group.label} className="nav-group" role="group" aria-label={group.label}>
           <div className="nav-group-label" aria-hidden="true">
@@ -315,7 +322,7 @@ export function symbolWechseln(event: KeyboardEvent<HTMLElement>) {
 export function NavVarianten(props: NavRailProps) {
   const kontext = useRouteContext({ from: "/_app" });
   const inhaber = kontext.user.role === "inhaber";
-  const sichtbareGruppen = sichtbareNavGruppen(inhaber ? NAV_GROUPS : STEUERBERATUNG_NAV, {
+  const sichtbareGruppen = sichtbareNavGruppen(inhaber ? NAV_GROUPS : kontext.user.role === "vertrieb" ? VERTRIEB_NAV : STEUERBERATUNG_NAV, {
     ...navRechtsform(kontext, currentYear()),
     hatMitarbeiter: kontext.hatMitarbeiter,
     ausgeblendet: inhaber ? kontext.ausgeblendet : [],

@@ -4,7 +4,7 @@ import type { getInvoiceDetail } from "../../../server/functions/invoices.ts";
 
 export type Detail = Awaited<ReturnType<typeof getInvoiceDetail>>;
 
-export const titleOf = (invoice: Detail["invoice"]) => invoiceTitle(invoice.kind, invoice.variant);
+export const titleOf = (invoice: Detail["invoice"]) => invoiceTitle(invoice.kind, invoice.variant, invoice.documentType);
 
 /** Ob die Rechnung schon einmal erfolgreich per E-Mail ging; dann heißt der Knopf „Erneut senden“ */
 export const versendet = (mails: Detail["mails"]) => mails.some((m) => m.kind === "rechnung" && m.ok);

@@ -122,7 +122,9 @@ describe("Angaben aus der REST-API zum Vorschlag", () => {
   });
 
   it("ein erkanntes Storno nimmt keine Angaben an", () => {
-    const storno = aus({ cancels: { invoiceId: "x", number: "2026-034", issueDate: "2026-10-02", gross: 1, contactName: null, problem: null } });
+    const storno = aus({
+      cancels: { invoiceId: "x", documentType: null, number: "2026-034", issueDate: "2026-10-02", gross: 1, contactName: null, problem: null },
+    });
     expect(mitAngaben(storno, angaben)).toBe(storno);
   });
 
@@ -170,6 +172,10 @@ describe("Angaben aus der REST-API zum Vorschlag", () => {
       "Die REST-API nennt Rechnungsdatum 25.09.2026, die E-Rechnung 30.09.2026; vorgeschlagen ist der Wert aus der E-Rechnung.",
     ]);
     expect(result.issueDate).toBe("2026-09-30");
+    // Bei einer E-Rechnung vom Typ 389 heißt es wie im Formular (#3744)
+    expect(mitAngaben({ ...xml, art: "gutschrift" }, { issueDate: "2026-09-25" }).warnings).toEqual([
+      "Die REST-API nennt Gutschriftdatum 25.09.2026, die E-Rechnung 30.09.2026; vorgeschlagen ist der Wert aus der E-Rechnung.",
+    ]);
   });
 });
 

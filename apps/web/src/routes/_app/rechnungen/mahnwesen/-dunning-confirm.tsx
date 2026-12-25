@@ -1,4 +1,4 @@
-import { DUNNING_LEVELS, formatEuro } from "@haben/core";
+import { belegartWorte, DUNNING_LEVELS, formatEuro } from "@haben/core";
 import { ConfirmDialog } from "../../../../components/ConfirmDialog.tsx";
 import { formatDate } from "../../../../lib/format.ts";
 import type { DunningDraft, DunningForm } from "./-dunning-form.ts";
@@ -21,7 +21,7 @@ export function CreateDunningDialog({ draft, form, changed, onConfirm, onClose }
       title={`${label} erstellen?`}
       confirmLabel={`${label} erstellen`}
       facts={[
-        { label: "Rechnung", value: draft.invoice.number },
+        { label: belegartWorte(draft.invoice.documentType).wort, value: draft.invoice.number },
         { label: "Kunde", value: draft.invoice.customer },
         { label: "Neue Zahlungsfrist", value: formatDate(form.dueDate) },
         { label: "Zu zahlen", value: formatEuro(form.amounts.total), strong: true },

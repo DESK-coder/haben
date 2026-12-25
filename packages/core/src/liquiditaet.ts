@@ -93,7 +93,16 @@ export interface LiquiditaetsPosten {
    * auslöst, mit dem Tag, an dem sie entsteht (Ist: Zahlungseingang, Soll: Ende der Leistung; Vorsteuer: Belegdatum). Daraus
    * schätzt `umsatzsteuerPosten` die Zahllast.
    */
-  steuer?: { betrag: Cents; datum: string };
+  steuer?: {
+    betrag: Cents;
+    datum: string;
+    /** Sie entsteht mit der Zahlung und wandert im Szenario „zahlt später“ mit (#2539) */
+    mitZahlung?: true;
+    /** Bei Soll entsteht sie auch ohne Zahlung spätestens am Ende der Leistung (§ 13 Abs. 1 Nr. 1 Buchst. a UStG) */
+    spaetestens?: string;
+  };
+  /** Kunde eines Eingangs, den ein Szenario verschieben kann (#2539); nicht bei Lastschrift, die zieht man selbst ein */
+  kunde?: { id: string; name: string };
   /** Der Termin kommt aus dem Zahlungsverhalten des Kunden (#2759): die Fälligkeit und die Tage, die er im Schnitt später zahlt */
   zahlungsverhalten?: { faellig: string; tage: number };
   /** Verbindlichkeit zum Skonto-Termin (Schalter `skonto`): die Fälligkeit, der Satz und der Abzug, um den `betrag` gekürzt ist */

@@ -4,6 +4,7 @@ import { ActionBarPreviewButton } from "./PreviewButton.tsx";
 import { FINALIZE_HINT, FINALIZE_HINT_ID } from "./InvoiceEditorHinweise.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "./MoreActionsMenu.tsx";
 import type { InvoiceEditorModel } from "./use-invoice-editor.ts";
+import { useVertrieb } from "../lib/use-rolle.tsx";
 
 // Leiste unten im Editor: Weitere Aktionen, Vorschau, Speichern und Festschreiben
 
@@ -40,7 +41,8 @@ export function entwurfMenue(editor: InvoiceEditorModel, onCopy: (() => void) | 
 }
 
 export function InvoiceEditorActions({ editor, preview, onCopy }: { editor: InvoiceEditorModel; preview: DocumentPreview; onCopy: (() => void) | null }) {
-  const { busy, dirty, onFinalize } = editor;
+  const { busy, dirty, onFinalize, quote } = editor;
+  const darfFestschreiben = !useVertrieb() || quote;
   return (
     <ActionBar>
       <MoreActionsMenu items={entwurfMenue(editor, onCopy)} />
@@ -48,9 +50,11 @@ export function InvoiceEditorActions({ editor, preview, onCopy }: { editor: Invo
       <button type="submit" form="invoice-form" className="btn" disabled={busy || !dirty}>
         Speichern
       </button>
-      <button type="button" className="btn btn-primary" title={FINALIZE_HINT} aria-describedby={FINALIZE_HINT_ID} disabled={busy} onClick={onFinalize}>
-        Festschreiben
-      </button>
+      {darfFestschreiben && (
+        <button type="button" className="btn btn-primary" title={FINALIZE_HINT} aria-describedby={FINALIZE_HINT_ID} disabled={busy} onClick={onFinalize}>
+          Festschreiben
+        </button>
+      )}
     </ActionBar>
   );
 }

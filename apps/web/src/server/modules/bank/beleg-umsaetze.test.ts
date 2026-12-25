@@ -111,13 +111,27 @@ describe.skipIf(!testDatabaseUrl)("Bankumsätze am ungebuchten Beleg (Postgres, 
       belegdatum: "2026-12-03",
       treffer: [
         {
-          umsatz: { id: zahlung, bookingDate: "2026-12-05", amount: -8560, counterpartyName: "Kartenzahlung Marktplatz", kontoId: giro, konto: "Girokonto" },
+          umsatz: {
+            id: zahlung,
+            bookingDate: "2026-12-05",
+            amount: -8560,
+            counterpartyName: "Kartenzahlung Marktplatz",
+            kontoId: giro,
+            konto: "Girokonto",
+            privat: false,
+          },
           gruende: ["Betrag stimmt exakt"],
           nurBetrag: true,
           tage: 1098,
         },
       ],
     });
+  });
+
+  it("kennzeichnet den Umsatz eines privaten Kontos: Dort fehlt „Buchen und zuordnen“ in der GbR", async () => {
+    const id = await beleg();
+    await umsatz({ auf: await konto("Privatkonto", "DE44500105175407324931", "privat") });
+    expect((await frage(id)).treffer.map((t) => [t.umsatz.konto, t.umsatz.privat])).toEqual([["Privatkonto", true]]);
   });
 
   it("folgt den Eingaben, nicht dem gespeicherten Beleg: Betrag, Kontakt und Bezahlung", async () => {

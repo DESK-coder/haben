@@ -13,6 +13,7 @@ import {
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
 import { datevKostenstellenProblem, openBooks, post, type Posting } from "../buchhaltung/index.ts";
+import { abgrenzungenEinzeln } from "./abgrenzung-ruecknahme.ts";
 import { loadAdvanceVatPlan, ausAltenBuechern, refundOnly, type ManagedAdvancePlan } from "./advance-vat-plan.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { rechnungKost1Gewichte } from "./rechnung-kost1.ts";
@@ -117,7 +118,7 @@ export async function lockInvoice(tx: Tx, id: string) {
 export async function steuerUmbuchungen(
   tx: Tx,
   originalId: string,
-  before: Pick<ManagedAdvancePlan, "postingChanges" | "balanceChanges">,
+  before: Pick<ManagedAdvancePlan, "postingChanges" | "balanceChanges" | "mitLeistung">,
   after: ManagedAdvancePlan,
   gewichte: ReadonlyMap<BasisPoints, readonly Kost1Betrag[]>,
 ): Promise<{ books: Awaited<ReturnType<typeof openBooks>>; postings: Posting[] } | null> {
@@ -152,17 +153,21 @@ export async function steuerUmbuchungen(
   const { kind, variant, advanceType, number } = after.original;
   const balanceDescription =
     kind === "rechnung" && variant === null && advanceType === null ? `Erlösabgrenzung Rechnung ${number}` : `Bilanzierung Anzahlung ${number}`;
-  for (const { date, lines } of balanceChanges) {
-    const problem = datevKostenstellenProblem(books, { date, lines, description: balanceDescription });
-    if (problem) throw new InvoiceError(problem);
-    postings.push({ date, description: balanceDescription, sourceType: "invoice", sourceId: originalId, lines });
+  // Nur das Storno vor der Leistung nimmt mehrere Belege auf einmal zurück; sonst ist jede Änderung ein Beleg
+  const leistungEntfaellt = before.mitLeistung && !after.mitLeistung;
+  for (const change of balanceChanges) {
+    for (const buchung of leistungEntfaellt ? await abgrenzungenEinzeln(tx, originalId, change, balanceDescription) : [change]) {
+      const problem = datevKostenstellenProblem(books, { ...buchung, description: balanceDescription });
+      if (problem) throw new InvoiceError(problem);
+      postings.push({ ...buchung, description: balanceDescription, sourceType: "invoice", sourceId: originalId });
+    }
   }
   return { books, postings };
 }
 
 /**
  * Persistenz von Zahlung, Ausbuchung und Festschreibung: dieselbe Nebenbuchrechnung vor und nach der Änderung.
- * Keine Rückrechnung aus Kontenrollen und keine zweite Formel. Die Rechnungssperre hält beide Stände zusammen;
+ * Keine Rückrechnung aus Kontenrollen (Ausnahme: kettenErloese) und keine zweite Formel. Die Rechnungssperre hält beide Stände zusammen;
  * bei einem Fehler rollen Quelldatensatz, normale Buchung und Steuerumbuchung gemeinsam zurück.
  */
 export async function withAdvanceVatChange<T>(

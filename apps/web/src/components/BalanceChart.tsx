@@ -5,6 +5,7 @@ import { formatDate } from "../lib/format.ts";
 
 const H = 200;
 const M = { top: 12, right: 12, bottom: 24, left: 72 };
+const PLOT_H = H - M.top - M.bottom;
 const MONTHS_SHORT = MONTHS.map((m) => m.slice(0, 3));
 
 export interface BalancePoint {
@@ -32,6 +33,32 @@ export function monthTicks(from: string, to: string): { iso: string; label: stri
   return ticks;
 }
 
+interface Ecke {
+  x: number;
+  y: number;
+}
+interface Flaeche {
+  /** Breite des Diagramms */
+  W: number;
+  x: (iso: string) => number;
+  y: (wert: number) => number;
+}
+
+/** Ecken der Stufenlinie: Zwischen zwei Buchungen bleibt der Saldo gleich, bis zum rechten Rand */
+function treppe(start: number, points: readonly BalancePoint[], { W, x, y }: Flaeche): Ecke[] {
+  const stufen = points.flatMap((p, i) => [
+    { x: x(p.date), y: y(points[i - 1]?.value ?? start) },
+    { x: x(p.date), y: y(p.value) },
+  ]);
+  return [{ x: M.left, y: y(start) }, ...stufen, { x: W - M.right, y: y(points.at(-1)?.value ?? start) }];
+}
+
+const pfad = (ecken: readonly Ecke[]) => `M${ecken.map((e) => `${e.x},${e.y}`).join("L")}`;
+
+/** Saldo für Markierung und Tooltip: der ersten Buchung an diesem Tag, ohne Buchung der letzte davor */
+export const standAm = (start: number, points: readonly BalancePoint[], date: string) =>
+  (points.find((p) => p.date === date) ?? points.findLast((p) => p.date < date))?.value ?? start;
+
 /** Beschriftung der Grenze in .tick (12 px): grob 7 px je Zeichen, 4 px Abstand zur Linie, das Band ist so hoch wie der Text samt Abstand */
 const LABEL_ZEICHEN = 7;
 const LABEL_ABSTAND = 4;
@@ -39,24 +66,34 @@ const LABEL_BAND = 14;
 
 /**
  * Wohin die Beschriftung der Grenze kommt (#1381): über die Linie, außer die Kurve verläuft im x-Bereich der Beschriftung
- * (von bis bis) im Band direkt darüber und lässt das Band darunter frei; belegt sie beide, bleibt sie oben. stufen sind die
- * Ecken der Kurve (nur waagrechte und senkrechte Strecken), linie die y-Koordinate der Grenze; y wächst nach unten. Es zählen
+ * (von bis bis) im Band direkt darüber und lässt das Band darunter frei; belegt sie beide, bleibt sie oben. kurven sind die
+ * Ecken je Kurve (nur waagrechte und senkrechte Strecken), linie die y-Koordinate der Grenze; y wächst nach unten. Es zählen
  * die waagrechten Strecken: Eine senkrechte Stufe kreuzt den Text nur auf zwei Pixeln und bleibt neben ihm sichtbar.
  */
-export function grenzeLabelSeite(stufen: readonly { x: number; y: number }[], von: number, bis: number, linie: number): "oben" | "unten" {
-  const stand = stufen
-    .slice(1)
-    .filter((p, i) => p.y === stufen[i]!.y && Math.max(p.x, stufen[i]!.x) >= von && Math.min(p.x, stufen[i]!.x) <= bis)
-    .map((p) => p.y);
+export function grenzeLabelSeite(kurven: readonly (readonly Ecke[])[], von: number, bis: number, linie: number): "oben" | "unten" {
+  const stand = kurven.flatMap((stufen) =>
+    stufen
+      .slice(1)
+      .filter((p, i) => p.y === stufen[i]!.y && Math.max(p.x, stufen[i]!.x) >= von && Math.min(p.x, stufen[i]!.x) <= bis)
+      .map((p) => p.y),
+  );
   const oben = stand.some((y) => y < linie && y >= linie - LABEL_BAND);
   const unten = stand.some((y) => y > linie && y <= linie + LABEL_BAND);
   return oben && !unten ? "unten" : "oben";
 }
 
+/** Zweite Kurve mit demselben Start, etwa das Szenario der Liquiditätsvorschau (#2539); `name` und `basis` benennen beide in Legende und Tooltip */
+export interface Vergleichskurve {
+  points: BalancePoint[];
+  name: string;
+  basis: string;
+}
+
 /**
  * Saldoverlauf eines Kontos als Stufenlinie: zwischen zwei Buchungen bleibt der Saldo gleich.
- * Eine Reihe, daher keine Legende; Titel und Tabelle darunter benennen sie. `grenze` zeichnet einen Wert als gestrichelte
- * Linie mit Beschriftung, etwa den Mindestbestand der Liquiditätsvorschau (#1381).
+ * Eine Reihe braucht keine Legende; Titel und Tabelle darunter benennen sie. `grenze` zeichnet einen Wert als gestrichelte
+ * Linie mit Beschriftung, etwa den Mindestbestand der Liquiditätsvorschau (#1381). `vergleich` zeichnet eine zweite Kurve,
+ * breiter und unter der ersten: Wo beide gleich verlaufen, bleiben beide zu sehen, auch ohne Farbe.
  */
 export function BalanceChart({
   from,
@@ -65,6 +102,7 @@ export function BalanceChart({
   points,
   title,
   grenze,
+  vergleich,
 }: {
   from: string;
   to: string;
@@ -72,116 +110,149 @@ export function BalanceChart({
   points: BalancePoint[];
   title: string;
   grenze?: { value: number; label: string };
+  vergleich?: Vergleichskurve | undefined;
 }) {
-  const [active, setActive] = useState<number | null>(null);
+  const [active, setActive] = useState<string | null>(null);
   const [chartRef, W] = useChartWidth();
   const first = day(from);
   const last = Math.max(day(to) - 1, first + 1);
-  const values = [start, ...points.map((p) => p.value), ...(grenze ? [grenze.value] : [])];
+  const alle = [...points, ...(vergleich?.points ?? [])];
+  const values = [start, ...alle.map((p) => p.value), ...(grenze ? [grenze.value] : [])];
   const ticks = niceTicks(Math.min(0, ...values), Math.max(0, ...values));
   const lo = ticks[0]!;
   const hi = ticks[ticks.length - 1]!;
-  const plotW = W - M.left - M.right;
-  const plotH = H - M.top - M.bottom;
-  const x = (iso: string) => M.left + ((day(iso) - first) / (last - first)) * plotW;
-  const y = (v: number) => M.top + plotH - ((v - lo) / (hi - lo)) * plotH;
-
-  let d = `M${M.left},${y(start)}`;
-  let current = start;
-  const stufen = [{ x: M.left, y: y(start) }];
-  for (const p of points) {
-    d += `H${x(p.date)}V${y(p.value)}`;
-    stufen.push({ x: x(p.date), y: y(current) }, { x: x(p.date), y: y(p.value) });
-    current = p.value;
-  }
-  d += `H${W - M.right}`;
-  stufen.push({ x: W - M.right, y: y(current) });
-  const linie = grenze ? y(grenze.value) : 0;
-  // Unter der Linie nur mit Platz im Diagramm: Ganz unten (0 € auf der Nulllinie) stünde sie auf der Achse der Monate
-  const labelUnten =
-    grenze !== undefined &&
-    linie + LABEL_BAND <= M.top + plotH &&
-    grenzeLabelSeite(stufen, W - M.right - grenze.label.length * LABEL_ZEICHEN, W - M.right, linie) === "unten";
-
-  const months = monthTicks(from, to);
+  const flaeche: Flaeche = {
+    W,
+    x: (iso) => M.left + ((day(iso) - first) / (last - first)) * (W - M.left - M.right),
+    y: (v) => M.top + PLOT_H - ((v - lo) / (hi - lo)) * PLOT_H,
+  };
+  const { x, y } = flaeche;
+  const kurve = treppe(start, points, flaeche);
+  const zweite = vergleich ? treppe(start, vergleich.points, flaeche) : null;
+  const ende = (p: readonly BalancePoint[]) => formatEuro(p.at(-1)?.value ?? start);
 
   function onMove(event: PointerEvent<SVGSVGElement>) {
-    if (points.length === 0) return;
+    if (alle.length === 0) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const px = ((event.clientX - rect.left) / rect.width) * W;
-    let best = 0;
-    points.forEach((p, i) => {
-      if (Math.abs(x(p.date) - px) < Math.abs(x(points[best]!.date) - px)) best = i;
-    });
-    setActive(best);
+    const abstand = (p: BalancePoint) => Math.abs(x(p.date) - px);
+    setActive(alle.reduce((best, p) => (abstand(p) < abstand(best) ? p : best)).date);
   }
 
-  const point = active !== null ? points[active] : null;
   return (
     <div className="chart" ref={chartRef} onPointerLeave={() => setActive(null)}>
+      {vergleich && (
+        <ul className="chart-legend saldo-legende" aria-label="Legende">
+          <li>
+            <span className="tt-key tt-in" aria-hidden="true" /> {vergleich.basis}
+          </li>
+          <li>
+            <span className="tt-key tt-vergleich" aria-hidden="true" /> {vergleich.name}
+          </li>
+        </ul>
+      )}
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"
-        aria-label={`${title}: Saldo von ${formatEuro(start)} auf ${formatEuro(current)}${grenze ? `, ${grenze.label} ${formatEuro(grenze.value)}` : ""}`}
+        aria-label={`${title}: Saldo von ${formatEuro(start)} auf ${ende(points)}${vergleich ? `, ${vergleich.name} auf ${ende(vergleich.points)}` : ""}${grenze ? `, ${grenze.label} ${formatEuro(grenze.value)}` : ""}`}
         onPointerMove={onMove}
       >
-        <g aria-hidden="true">
-          {ticks.map((t) => (
-            <g key={t}>
-              <line x1={M.left} x2={W - M.right} y1={y(t)} y2={y(t)} className={t === 0 ? "axis-base" : "grid"} />
-              <text x={M.left - 8} y={y(t)} dy="0.32em" style={{ textAnchor: "end" }} className="tick">
-                {euroAxis.format(t / 100)} €
-              </text>
-            </g>
-          ))}
-          {months.length <= 12 &&
-            months.map((m, i) =>
-              // Schmale Diagramme: nur jeden zweiten Monat beschriften
-              i % (W < 520 ? 2 : 1) === 0 ? (
-                <text key={m.iso} x={x(m.iso)} y={H - 6} style={{ textAnchor: x(m.iso) > W - M.right - 24 ? "end" : "start" }} className="tick">
-                  {m.label}
-                </text>
-              ) : null,
-            )}
-        </g>
+        <Achsen ticks={ticks} months={monthTicks(from, to)} flaeche={flaeche} />
         {/* Die Linie liegt unter der Kurve, die Beschriftung darüber ohne Rand: Überlappen sich Text und Kurve, bleiben beide sichtbar */}
-        {grenze && <line x1={M.left} x2={W - M.right} y1={linie} y2={linie} className="grenze" aria-hidden="true" />}
-        <path d={d} className="line-series" />
-        {grenze && (
-          <text
-            x={W - M.right}
-            y={labelUnten ? linie + LABEL_BAND - 1 : linie - LABEL_ABSTAND}
-            style={{ textAnchor: "end" }}
-            className="tick grenze-label"
-            aria-hidden="true"
-          >
-            {grenze.label}
-          </text>
-        )}
-        {point && (
+        {grenze && <line x1={M.left} x2={W - M.right} y1={y(grenze.value)} y2={y(grenze.value)} className="grenze" aria-hidden="true" />}
+        {zweite && <path d={pfad(zweite)} className="line-vergleich" />}
+        <path d={pfad(kurve)} className="line-series" />
+        {grenze && <GrenzeLabel label={grenze.label} linie={y(grenze.value)} rechts={W - M.right} kurven={zweite ? [kurve, zweite] : [kurve]} />}
+        {active && (
           <g aria-hidden="true">
-            <line x1={x(point.date)} x2={x(point.date)} y1={M.top} y2={M.top + plotH} className="crosshair" />
-            <circle cx={x(point.date)} cy={y(point.value)} r={5} className="marker" />
+            <line x1={x(active)} x2={x(active)} y1={M.top} y2={M.top + PLOT_H} className="crosshair" />
+            {vergleich && <circle cx={x(active)} cy={y(standAm(start, vergleich.points, active))} r={6} className="marker marker-vergleich" />}
+            <circle cx={x(active)} cy={y(standAm(start, points, active))} r={5} className="marker" />
           </g>
         )}
       </svg>
-      {point && (
-        <div
-          className="chart-tooltip"
-          role="presentation"
-          style={{
-            left: `${(x(point.date) / W) * 100}%`,
-            transform: x(point.date) < W * 0.2 ? "translateX(-10%)" : x(point.date) > W * 0.8 ? "translateX(-90%)" : "translateX(-50%)",
-          }}
-        >
-          <div className="tt-title">{formatDate(point.date)}</div>
-          <div className="tt-row">
-            <strong>{formatEuro(point.value)}</strong>
-            <span className="muted">Saldo</span>
-          </div>
-          <div className="small muted" style={{ maxWidth: 260, whiteSpace: "normal" }}>
-            {point.label}
-          </div>
+      {active && <SaldoTooltip date={active} start={start} points={points} vergleich={vergleich} flaeche={flaeche} />}
+    </div>
+  );
+}
+
+/** Waagrechte Linien mit Beträgen und die Monate darunter */
+function Achsen({ ticks, months, flaeche: { W, x, y } }: { ticks: number[]; months: ReturnType<typeof monthTicks>; flaeche: Flaeche }) {
+  return (
+    <g aria-hidden="true">
+      {ticks.map((t) => (
+        <g key={t}>
+          <line x1={M.left} x2={W - M.right} y1={y(t)} y2={y(t)} className={t === 0 ? "axis-base" : "grid"} />
+          <text x={M.left - 8} y={y(t)} dy="0.32em" style={{ textAnchor: "end" }} className="tick">
+            {euroAxis.format(t / 100)} €
+          </text>
+        </g>
+      ))}
+      {months.length <= 12 &&
+        months.map((m, i) =>
+          // Schmale Diagramme: nur jeden zweiten Monat beschriften
+          i % (W < 520 ? 2 : 1) === 0 ? (
+            <text key={m.iso} x={x(m.iso)} y={H - 6} style={{ textAnchor: x(m.iso) > W - M.right - 24 ? "end" : "start" }} className="tick">
+              {m.label}
+            </text>
+          ) : null,
+        )}
+    </g>
+  );
+}
+
+function GrenzeLabel({ label, linie, rechts, kurven }: { label: string; linie: number; rechts: number; kurven: Ecke[][] }) {
+  // Unter der Linie nur mit Platz im Diagramm: Ganz unten (0 € auf der Nulllinie) stünde sie auf der Achse der Monate
+  const unten = linie + LABEL_BAND <= M.top + PLOT_H && grenzeLabelSeite(kurven, rechts - label.length * LABEL_ZEICHEN, rechts, linie) === "unten";
+  return (
+    <text x={rechts} y={unten ? linie + LABEL_BAND - 1 : linie - LABEL_ABSTAND} style={{ textAnchor: "end" }} className="tick grenze-label" aria-hidden="true">
+      {label}
+    </text>
+  );
+}
+
+function SaldoTooltip({
+  date,
+  start,
+  points,
+  vergleich,
+  flaeche: { W, x },
+}: {
+  date: string;
+  start: number;
+  points: BalancePoint[];
+  vergleich: Vergleichskurve | undefined;
+  flaeche: Flaeche;
+}) {
+  const textAm = (p: BalancePoint[] = []) => p.find((e) => e.date === date)?.label;
+  const text = textAm(points);
+  const andererText = textAm(vergleich?.points);
+  return (
+    <div
+      className="chart-tooltip"
+      role="presentation"
+      style={{
+        left: `${(x(date) / W) * 100}%`,
+        transform: x(date) < W * 0.2 ? "translateX(-10%)" : x(date) > W * 0.8 ? "translateX(-90%)" : "translateX(-50%)",
+      }}
+    >
+      <div className="tt-title">{formatDate(date)}</div>
+      <div className="tt-row">
+        {vergleich && <span className="tt-key tt-in" />}
+        <strong>{formatEuro(standAm(start, points, date))}</strong>
+        <span className="muted">{vergleich?.basis ?? "Saldo"}</span>
+      </div>
+      {vergleich && (
+        <div className="tt-row">
+          <span className="tt-key tt-vergleich" />
+          <strong>{formatEuro(standAm(start, vergleich.points, date))}</strong>
+          <span className="muted">{vergleich.name}</span>
+        </div>
+      )}
+      {text !== undefined && <div className="small muted tt-text">{text}</div>}
+      {vergleich && andererText !== undefined && andererText !== text && (
+        <div className="small muted tt-text">
+          {vergleich.name}: {andererText}
         </div>
       )}
     </div>

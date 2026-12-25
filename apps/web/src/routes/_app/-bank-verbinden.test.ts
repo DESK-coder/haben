@@ -11,7 +11,7 @@ type Daten = Parameters<typeof bankWege>[0];
 const fints = { id: "a", bankName: "Testbank", status: "aktiv", accounts: [{ iban: "DE02120300000000202051", name: "Girokonto" }] };
 const daten = (sync: boolean, fintsEingerichtet: boolean) =>
   ({ sync: { configured: sync }, fints: { configured: fintsEingerichtet, connections: [fints] } }) as unknown as Daten;
-const ruhig = { offen: null, busy: null };
+const ruhig = { offen: null, busy: null, alleLaeuft: false };
 const gesperrt = (wege: ReturnType<typeof bankWege>) => Object.fromEntries(wege.map((w) => [w.wert, w.gesperrt !== null]));
 
 describe("„Wie verbinden?“ (#1951)", () => {
@@ -21,10 +21,16 @@ describe("„Wie verbinden?“ (#1951)", () => {
   });
 
   it("FinTS wartet wie bisher auf einen offenen Schritt oder Abruf an einer Zeile, mit dem bisherigen Satz (#1647, #1660)", () => {
-    const schritt = bankWege(daten(true, true), { offen: { fuer: "a", schritt: {} as never }, busy: null }).find((w) => w.wert === "fints");
+    const schritt = bankWege(daten(true, true), { ...ruhig, offen: { fuer: "a", schritt: {} as never } }).find((w) => w.wert === "fints");
     expect(schritt?.gesperrt).toBe("„Über FinTS verbinden“ geht wieder, sobald die Freigabe für Testbank gesendet oder abgebrochen ist.");
-    const abruf = bankWege(daten(true, true), { offen: null, busy: "a" }).find((w) => w.wert === "fints");
+    const abruf = bankWege(daten(true, true), { ...ruhig, busy: "a" }).find((w) => w.wert === "fints");
     expect(abruf?.gesperrt).toBe("„Über FinTS verbinden“ geht wieder, sobald der Abruf für Testbank fertig ist.");
+  });
+
+  it("FinTS wartet, solange „Alle abrufen“ läuft (#3863)", () => {
+    const wege = bankWege(daten(true, true), { ...ruhig, alleLaeuft: true });
+    expect(gesperrt(wege)).toEqual({ enablebanking: false, fints: true, datei: false, vivid: false });
+    expect(wege.find((w) => w.wert === "fints")?.gesperrt).toBe("„Über FinTS verbinden“ geht wieder, sobald „Alle abrufen“ fertig ist.");
   });
 });
 

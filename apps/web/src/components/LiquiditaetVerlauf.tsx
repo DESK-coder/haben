@@ -6,6 +6,7 @@ import {
   formatEuro,
   formatPercent,
   quellePfad,
+  unterschreitung,
   wirkung,
   type LiquiditaetsPosten,
   type Vorschau,
@@ -21,8 +22,9 @@ import { Status, Trait } from "./Status.tsx";
 
 /*
  * Tabelle der Liquiditätsvorschau (#1381): je Woche bzw. Monat Anfang, Eingänge, Ausgänge, Ende und tiefster Stand; der
- * Zeitraum mit dem Tiefpunkt ist hervorgehoben. Ein Zeitraum klappt seine Posten auf, mit Sicherheit und Link zur Quelle.
- * Die Tabelle trägt alles, was die Kurve zeigt, damit die Seite ohne Diagramm bedienbar ist.
+ * Zeitraum mit dem Tiefpunkt ist hervorgehoben, der erste unter dem Mindestbestand trägt einen Status. Ein Zeitraum klappt
+ * seine Posten auf, mit Sicherheit und Link zur Quelle. Die Tabelle trägt alles, was die Kurve zeigt, damit die Seite ohne
+ * Diagramm bedienbar ist. Am Handy stehen die Beträge unter ihrem Namen (data-label) statt in Spalten (liquiditaet.css).
  */
 
 const kurz = (datum: string) => formatDate(datum).slice(0, 6);
@@ -146,7 +148,7 @@ function PostenListe({ zeitraum, raster, rolle }: { zeitraum: ZeitraumStand; ras
                 </>
               )}
             </td>
-            <td className="num">
+            <td className="num liq-betrag">
               <Betrag cent={wirkung(p)} />
             </td>
           </tr>
@@ -156,10 +158,27 @@ function PostenListe({ zeitraum, raster, rolle }: { zeitraum: ZeitraumStand; ras
   );
 }
 
-function ZeitraumZeile({ z, raster, offen, tiefpunkt }: { z: ZeitraumStand; raster: "woche" | "monat"; offen: boolean; tiefpunkt: boolean }) {
+/** Stand ohne Szenario unter dem mit Szenario (#2539), nur wo beide sich unterscheiden */
+function OhneSzenario({ cent, mit }: { cent: number | undefined; mit: number }) {
+  if (cent === undefined || cent === mit) return null;
+  return <div className="small muted">ohne Szenario {formatEuro(cent)}</div>;
+}
+
+interface ZeitraumProps {
+  z: ZeitraumStand;
+  /** Stand am Ende des Zeitraums ohne Szenario; undefined ohne Szenario */
+  endeOhne: number | undefined;
+  raster: "woche" | "monat";
+  offen: boolean;
+  tiefpunkt: boolean;
+  /** Tag, an dem der Stand zum ersten Mal unter dem Mindestbestand liegt; undefined in allen anderen Zeiträumen */
+  unterMindestbestand: string | undefined;
+}
+
+function ZeitraumZeile({ z, endeOhne, raster, offen, tiefpunkt, unterMindestbestand }: ZeitraumProps) {
   const text = zeitraumText(z, raster);
   return (
-    <tr className={tiefpunkt ? "liq-tief" : undefined}>
+    <tr className={[tiefpunkt && "liq-tief", z.posten.length === 0 && "liq-ohne-posten"].filter(Boolean).join(" ") || undefined}>
       <th scope="row">
         {z.posten.length > 0 ? (
           <Link
@@ -176,16 +195,28 @@ function ZeitraumZeile({ z, raster, offen, tiefpunkt }: { z: ZeitraumStand; rast
         ) : (
           <span className="liq-ohne">{text}</span>
         )}
+        {unterMindestbestand && (
+          <div className="liq-unter">
+            <Status tone="warn" emphasis="notice" inline detail={`erstmals am ${kurz(unterMindestbestand)}`}>
+              Unter Mindestbestand
+            </Status>
+          </div>
+        )}
       </th>
-      <td className="num">
+      <td className="num" data-label="Anfang">
         <Betrag cent={z.anfang} />
       </td>
-      <td className="num">{z.eingaenge === 0 ? "–" : formatEuro(z.eingaenge)}</td>
-      <td className="num">{z.ausgaenge === 0 ? "–" : formatEuro(-z.ausgaenge)}</td>
-      <td className="num">
-        <Betrag cent={z.ende} />
+      <td className="num" data-label="Eingänge">
+        {z.eingaenge === 0 ? "–" : formatEuro(z.eingaenge)}
       </td>
-      <td className="num">
+      <td className="num" data-label="Ausgänge">
+        {z.ausgaenge === 0 ? "–" : formatEuro(-z.ausgaenge)}
+      </td>
+      <td className="num" data-label="Ende">
+        <Betrag cent={z.ende} />
+        <OhneSzenario cent={endeOhne} mit={z.ende} />
+      </td>
+      <td className="num" data-label="Tiefster Stand">
         {tiefpunkt && <Trait>Tiefpunkt</Trait>} <Betrag cent={z.tiefpunkt.stand} />
         <div className="small muted">am {kurz(z.tiefpunkt.datum)}</div>
       </td>
@@ -193,10 +224,24 @@ function ZeitraumZeile({ z, raster, offen, tiefpunkt }: { z: ZeitraumStand; rast
   );
 }
 
-/** Verlauf je Woche bzw. Monat; `offen` ist der Beginn des aufgeklappten Zeitraums */
-export function LiquiditaetVerlauf({ vorschau, offen, rolle }: { vorschau: Vorschau; offen: string | undefined; rolle: string }) {
+/** Verlauf je Woche bzw. Monat; `offen` ist der Beginn des aufgeklappten Zeitraums, `ohneSzenario` die Vorschau zum Vergleich */
+export function LiquiditaetVerlauf({
+  vorschau,
+  ohneSzenario,
+  offen,
+  rolle,
+  mindestbestand = null,
+}: {
+  vorschau: Vorschau;
+  ohneSzenario?: Vorschau | undefined;
+  offen: string | undefined;
+  rolle: string;
+  /** null: nichts markieren */
+  mindestbestand?: number | null | undefined;
+}) {
   const raster = HORIZONTE[vorschau.horizont].raster;
   const tief = vorschau.zeitraeume.find((z) => z.von <= vorschau.tiefpunkt.datum && vorschau.tiefpunkt.datum <= z.bis);
+  const darunter = mindestbestand === null ? undefined : unterschreitung(vorschau, mindestbestand)?.datum;
   return (
     <ScrollTable className="report-table liq-table">
       <caption className="visually-hidden">Liquiditätsvorschau {HORIZONTE[vorschau.horizont].label}</caption>
@@ -221,22 +266,36 @@ export function LiquiditaetVerlauf({ vorschau, offen, rolle }: { vorschau: Vorsc
         </tr>
       </thead>
       <tbody>
-        {vorschau.zeitraeume.map((z) => (
-          <ZeitraumBlock key={z.von} z={z} raster={raster} offen={offen === z.von} tiefpunkt={z === tief} rolle={rolle} />
+        {vorschau.zeitraeume.map((z, i) => (
+          <ZeitraumBlock
+            key={z.von}
+            z={z}
+            endeOhne={ohneSzenario?.zeitraeume[i]?.ende}
+            raster={raster}
+            offen={offen === z.von}
+            tiefpunkt={z === tief}
+            unterMindestbestand={darunter && z.von <= darunter && darunter <= z.bis ? darunter : undefined}
+            rolle={rolle}
+          />
         ))}
       </tbody>
       <tfoot>
         <tr>
           <th scope="row">Gesamt</th>
-          <td className="num">
+          <td className="num" data-label="Anfang">
             <Betrag cent={vorschau.start} />
           </td>
-          <td className="num">{formatEuro(vorschau.eingaenge)}</td>
-          <td className="num">{formatEuro(-vorschau.ausgaenge)}</td>
-          <td className="num">
-            <Betrag cent={vorschau.ende} />
+          <td className="num" data-label="Eingänge">
+            {formatEuro(vorschau.eingaenge)}
           </td>
-          <td className="num">
+          <td className="num" data-label="Ausgänge">
+            {formatEuro(-vorschau.ausgaenge)}
+          </td>
+          <td className="num" data-label="Ende">
+            <Betrag cent={vorschau.ende} />
+            <OhneSzenario cent={ohneSzenario?.ende} mit={vorschau.ende} />
+          </td>
+          <td className="num" data-label="Tiefster Stand">
             <Betrag cent={vorschau.tiefpunkt.stand} />
           </td>
         </tr>
@@ -245,22 +304,11 @@ export function LiquiditaetVerlauf({ vorschau, offen, rolle }: { vorschau: Vorsc
   );
 }
 
-function ZeitraumBlock({
-  z,
-  raster,
-  offen,
-  tiefpunkt,
-  rolle,
-}: {
-  z: ZeitraumStand;
-  raster: "woche" | "monat";
-  offen: boolean;
-  tiefpunkt: boolean;
-  rolle: string;
-}) {
+function ZeitraumBlock({ rolle, ...zeile }: ZeitraumProps & { rolle: string }) {
+  const { z, raster, offen } = zeile;
   return (
     <>
-      <ZeitraumZeile z={z} raster={raster} offen={offen} tiefpunkt={tiefpunkt} />
+      <ZeitraumZeile {...zeile} />
       {offen && (
         <tr className="liq-aufgeklappt">
           <td colSpan={6} id={`posten-${z.von}`}>

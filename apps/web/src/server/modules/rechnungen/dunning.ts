@@ -2,12 +2,14 @@ import { invoicePaymentList } from "./invoice-payment-history.ts";
 import { UserError } from "../../errors.ts";
 import {
   addDays,
+  belegartWorte,
   type Cents,
   DEFAULT_INTEREST_MARKUP,
   DUNNING_LEVELS,
-  DUNNING_TEXTS,
   dunningAmounts,
   type DunningLevel,
+  dunningTexts,
+  type InvoiceDocumentType,
   letterheadDesignInputSchema,
   MAX_DUNNING_FEE,
   mahnText,
@@ -82,13 +84,17 @@ export const nextLevel = (last: Pick<Dunning, "level"> | undefined, imported?: I
  * Warum eine Stufe vor der nächsten nicht mehr geht; null, solange noch nicht gemahnt ist. Derselbe Satz am gesperrten
  * Eintrag der Auswahl und als Fehler beim Erstellen (DESIGN.md, Felder)
  */
-function earlierLevelReason(last: Pick<Dunning, "level"> | undefined, imported: ImportedDunning | undefined): string | null {
+function earlierLevelReason(
+  last: Pick<Dunning, "level"> | undefined,
+  imported: ImportedDunning | undefined,
+  documentType: InvoiceDocumentType | null,
+): string | null {
   const previous = previousLevel(last, imported);
   if (previous === 0) return null;
   const source = last || !imported ? "" : ` (in ${imported.source === "sevdesk" ? "sevDesk" : imported.source})`;
   // Nach der letzten Stufe folgt keine höhere, nur sie selbst noch einmal
   const next = previous === 3 ? "Möglich ist nur noch eine weitere" : "Als Nächstes folgt";
-  return `Die Rechnung ist schon mit „${DUNNING_LEVELS[previous as DunningLevel].label}“ gemahnt${source}. ${next} „${DUNNING_LEVELS[nextLevel(last, imported)].label}“.`;
+  return `Die ${belegartWorte(documentType).wort} ist schon mit „${DUNNING_LEVELS[previous as DunningLevel].label}“ gemahnt${source}. ${next} „${DUNNING_LEVELS[nextLevel(last, imported)].label}“.`;
 }
 
 /**
@@ -136,9 +142,9 @@ export async function finalInvoice(invoiceId: string, today: string, q: Db | Tx 
   return invoice?.status === "final" ? invoice : undefined;
 }
 
-function assertOpen<T extends { kind: string; open: number; abgetreten: boolean }>(invoice: T): T {
+function assertOpen<T extends { kind: string; open: number; abgetreten: boolean; documentType: InvoiceDocumentType | null }>(invoice: T): T {
   if (invoice.abgetreten) throw new DunningError(FACTORING_DUNNING_PROBLEM);
-  if (invoice.kind !== "rechnung" || invoice.open <= 0) throw new DunningError("Für diese Rechnung ist nichts offen.");
+  if (invoice.kind !== "rechnung" || invoice.open <= 0) throw new DunningError(`Für diese ${belegartWorte(invoice.documentType).wort} ist nichts offen.`);
   return invoice;
 }
 
@@ -170,6 +176,7 @@ export async function dunningDraft(invoiceId: string, today: string) {
     invoice: {
       id: invoice.id,
       number: invoice.number!,
+      documentType: invoice.documentType,
       issueDate: invoice.issueDate,
       dueDate: invoice.dueDate,
       // Der Empfänger wie auf dem Blatt: der Kontakt von heute, nicht der auf der Rechnung
@@ -178,12 +185,12 @@ export async function dunningDraft(invoiceId: string, today: string) {
       open: invoice.open,
     },
     level,
-    earlierLevelReason: earlierLevelReason(last, imported.get(invoiceId)),
+    earlierLevelReason: earlierLevelReason(last, imported.get(invoiceId), invoice.documentType),
     date: today,
     dueDate: addDays(today, dunning.deadlineDays),
     fee: dunning.fees[String(level) as "1" | "2" | "3"] ?? 0,
     baseRate: dunning.baseRate,
-    texts: await mahnTexte(profil),
+    texts: await mahnTexte(profil, invoice.documentType),
     /** Für Vorschau und Gestaltung, wie im Rechnungseditor: die des Markenprofils der Rechnung (#245) */
     design,
     logo: logo?.sha256 ?? null,
@@ -221,7 +228,7 @@ export type DunningPreviewInput = z.input<typeof dunningPreviewSchema>;
 /** Prüfungen vor jeder Mahnung, auch vor dem Entwurf: offen, fällig, Frist in der Zukunft, Basiszins für Zinsen; die Vorschau lässt die Frist offen */
 export async function checkedInput(input: DunningInput, today: string, preview = false) {
   const listed = await openInvoice(input.invoiceId, today);
-  if (listed.dueDate >= today) throw new DunningError("Die Rechnung ist noch nicht fällig.");
+  if (listed.dueDate >= today) throw new DunningError(`Die ${belegartWorte(listed.documentType).wort} ist noch nicht fällig.`);
   if (!preview && input.dueDate <= today) throw new DunningError("Die neue Zahlungsfrist muss in der Zukunft liegen.");
   const company = await loadCompany();
   if (input.interest && company.dunning.baseRate === null) {
@@ -264,7 +271,7 @@ async function dunningDocument(
     .limit(1);
   const imported = (await importedDunnings([invoice.id], q)).get(invoice.id);
   // Unter der nächsten Stufe liegt nur etwas, wenn schon gemahnt ist: Dann gibt es den Grund
-  if (input.level < nextLevel(last, imported)) throw new DunningError(earlierLevelReason(last, imported)!);
+  if (input.level < nextLevel(last, imported)) throw new DunningError(earlierLevelReason(last, imported, invoice.documentType)!);
   const name = invoice.buyer.ansprechpartner?.name ?? "";
   const intro = mahnText(input.intro, name);
   if (!preview && !intro.trim()) throw new DunningError("Trag eine Einleitung ein.");
@@ -276,7 +283,14 @@ async function dunningDocument(
     seller: withCurrentSeller(invoice.seller, company),
     buyer: await withCurrentBuyer(q, invoice.buyer, invoice.contactId),
     // Gemahnt wird erst nach der Fälligkeit, also nach jeder Skontofrist: dann gilt der volle Betrag
-    invoice: { number: invoice.number, issueDate: invoice.issueDate, dueDate: invoice.dueDate, skontoExpired: invoice.skonto.length > 0, gross: invoice.gross },
+    invoice: {
+      number: invoice.number,
+      issueDate: invoice.issueDate,
+      dueDate: invoice.dueDate,
+      skontoExpired: invoice.skonto.length > 0,
+      gross: invoice.gross,
+      documentType: invoice.documentType,
+    },
     payments: await invoicePaymentList(invoice.id, q),
     amounts: dunningAmounts({
       open,
@@ -371,11 +385,15 @@ export async function loadDunningPdf(id: string) {
   };
 }
 
-/** Texte je Stufe: Kopftext des Standards der Stufe als Einleitung, sein Fußtext als Schluss (#1678), sonst die Vorgabe der Stufe; `profil` ist das Markenprofil der Rechnung (#245) */
-export async function mahnTexte(profil: string | null | undefined): Promise<typeof DUNNING_TEXTS> {
+/**
+ * Texte je Stufe: Kopftext des Standards der Stufe als Einleitung, sein Fußtext als Schluss (#1678), sonst die Vorgabe der
+ * Stufe; `profil` ist das Markenprofil der Rechnung (#245). Die Vorgabe nennt eine erhaltene Gutschrift so (#3744).
+ */
+export async function mahnTexte(profil: string | null | undefined, documentType?: InvoiceDocumentType | null): Promise<ReturnType<typeof dunningTexts>> {
+  const vorgabe = dunningTexts(documentType);
   const stufe = async (level: DunningLevel) => {
     const standard = await standardTexte(mahnstufeStandard(level), profil);
-    return { intro: standard.kopf || DUNNING_TEXTS[level].intro, closing: standard.fuss || DUNNING_TEXTS[level].closing };
+    return { intro: standard.kopf || vorgabe[level].intro, closing: standard.fuss || vorgabe[level].closing };
   };
   const [eins, zwei, drei] = await Promise.all([stufe(1), stufe(2), stufe(3)]);
   return { 1: eins, 2: zwei, 3: drei };

@@ -218,6 +218,10 @@ Die generierten Startbefehle laden `compose.yml` aus dem Entwicklungsbranch `mai
               <label for="cg-oidc-group-steuer">OIDC_GROUP_STEUERBERATUNG</label>
               <input id="cg-oidc-group-steuer" class="cg-input cg-input--mono" type="text" value="haben-steuerberatung">
             </div>
+            <div class="cg-field">
+              <label for="cg-oidc-group-vertrieb">OIDC_GROUP_VERTRIEB (optional)</label>
+              <input id="cg-oidc-group-vertrieb" class="cg-input cg-input--mono" type="text" value="" placeholder="haben-vertrieb">
+            </div>
           </div>
         </div>
       </details>

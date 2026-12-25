@@ -1,4 +1,4 @@
-import { formatEuro } from "@haben/core";
+import { belegartWorte, formatEuro } from "@haben/core";
 import type { DunningDocument } from "./dunning.ts";
 import { accountHolder, formatDate, formatIban } from "./format.ts";
 
@@ -11,7 +11,7 @@ export function dunningLayoutData({ seller, invoice, amounts, date, dueDate, pay
     paymentDetails: {
       amount: formatEuro(amounts.total),
       dueDate: formatDate(dueDate),
-      reference: `Rechnung ${invoice.number}`,
+      reference: `${belegartWorte(invoice.documentType).wort} ${invoice.number}`,
       accountHolder: accountHolder(seller),
       bank: seller.bank ?? "",
       iban: seller.iban ? formatIban(seller.iban) : "",

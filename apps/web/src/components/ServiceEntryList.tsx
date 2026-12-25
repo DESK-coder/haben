@@ -8,6 +8,7 @@ import { FilterLeiste, FilterSuche, useTextInAdresse, zaehlerText } from "./List
 import { ZeitraumPicker } from "./ZeitraumPicker.tsx";
 import { Field } from "./Field.tsx";
 import type { ServiceEntryRow } from "./ServiceEntryForm.tsx";
+import { useVertrieb } from "../lib/use-rolle.tsx";
 
 type Customers = Awaited<ReturnType<typeof getServiceEntries>>["customers"];
 
@@ -171,6 +172,8 @@ export function LeistungsZeile({
   loeschen: () => void;
   wahl?: { gewaehlt: boolean; onChange: () => void };
 }) {
+  // Einträge anlegen und ändern darf „vertrieb“ nicht, nur abrechnen (#607)
+  const vertrieb = useVertrieb();
   return (
     <div className={wahl ? "table-row service-cols service-pick" : "table-row service-cols"}>
       {wahl && (
@@ -216,7 +219,7 @@ export function LeistungsZeile({
       <div className="num">{e.hourlyRateCents === null ? <span className="muted">fehlt</span> : formatEuro(e.hourlyRateCents)}</div>
       <div className="num">{e.hourlyRateCents === null || e.nonBillable ? "" : formatEuro(billableAmount(e))}</div>
       <div className="actions" style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}>
-        {e.invoiceId === null && (
+        {e.invoiceId === null && !vertrieb && (
           <>
             <button type="button" className="btn btn-sm" aria-label={`Eintrag vom ${serviceEntryDay(e)} bearbeiten`} onClick={bearbeiten}>
               Bearbeiten

@@ -101,7 +101,7 @@ So setzt du einen ein:
 
 | Platzhalter | Wert | gilt in |
 | --- | --- | --- |
-| `{art}` | Rechnung, Abschlagsrechnung, Schlussrechnung, Stornorechnung, Rechnungskorrektur bzw. Angebot | Textbaustein, E-Mail |
+| `{art}` | Rechnung, Abschlagsrechnung, Schlussrechnung, Stornorechnung, Rechnungskorrektur, Gutschrift (eine [erhaltene](rechnungen.md#erhaltene-gutschrift)) bzw. Angebot | Textbaustein, E-Mail |
 | `{nummer}` | Nummer des Belegs; im Entwurf die voraussichtliche bzw. „ENTWURF“ | Textbaustein, E-Mail |
 | `{datum}` | Rechnungs- bzw. Angebotsdatum | Textbaustein, E-Mail |
 | `{betrag}` | Gesamtbetrag brutto; bei der Schlussrechnung nach Abzug der Abschläge, bei Mahnungen der offene Betrag mit Gebühren und Zinsen | Textbaustein, E-Mail |

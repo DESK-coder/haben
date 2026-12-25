@@ -4,6 +4,7 @@ import { kleinunternehmerStand } from "../modules/auswertungen/index.ts";
 import {
   deleteInboxSettings,
   discardOutgoing,
+  documentTypeOf,
   eindeutigePruefen,
   eindeutigeUebernehmen,
   fetchInbox,
@@ -47,6 +48,7 @@ export const getInboxOutgoing = createServerFn({ method: "GET" })
     return rows.map((r) => ({
       id: r.id,
       filename: r.filename,
+      documentType: documentTypeOf(r),
       herkunft: r.herkunft,
       sender: r.sender,
       subject: r.subject,

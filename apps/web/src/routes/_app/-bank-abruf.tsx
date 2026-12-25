@@ -74,6 +74,9 @@ export function useKontoAbruf(
     return (v.eb && eb.laeuft(v.eb) === "abruf") || (v.fints && fints.laeuft(v.fints) === "abruf") || (v.psp && psp.laeuft(v.psp) === "abruf") || false;
   }
 
+  /** „Zugang ändern“ bei FinTS wartet überall wie „Jetzt abrufen“ (#3863); den Grund nennt abrufbar */
+  const zugangGesperrt = (z: Zugang) => z.art === "fints" && (fints.gesperrt || fints.verbinden);
+
   /** Zugang ändern: FinTS im Formular, Zahlungsdienstleister im Dialog, Enable Banking mit neuer Anmeldung bei der Bank */
   function zugangAendern(z: Zugang) {
     const v = finde(z);
@@ -97,13 +100,21 @@ export function useKontoAbruf(
 
   /**
    * Alle Verbindungen nacheinander abrufen, FinTS zuletzt. Verlangt eine FinTS-Bank einen Schritt, endet der Durchgang:
-   * Der Schritt bleibt offen und die übrigen warten auf „Jetzt abrufen“ an ihrer Zeile
+   * Der Schritt bleibt offen und die übrigen warten auf „Jetzt abrufen“ an ihrer Zeile. Bis dahin startet keine Aktion für
+   * FinTS, sonst ersetzte der Schritt ihren (#3863)
    */
   async function alleAbrufen() {
-    for (const c of data.sync.connections.filter((c) => c.status === "aktiv")) await eb.abrufen(c);
-    for (const v of data.zahlungsdienstleister.verbindungen) await psp.abrufen(v);
-    for (const c of data.fints.connections) if (await fints.abrufen(c)) break;
+    fintsZustand.setAlleLaeuft(true);
+    try {
+      for (const c of data.sync.connections.filter((c) => c.status === "aktiv")) await eb.abrufen(c);
+      for (const v of data.zahlungsdienstleister.verbindungen) await psp.abrufen(v);
+      await fints.alleAbrufen();
+    } finally {
+      fintsZustand.setAlleLaeuft(false);
+    }
   }
+  /** Eine Anfrage läuft irgendwo, oder ein Schritt der Bank ist offen */
+  const beschaeftigt = eb.gesperrt || fints.gesperrt || psp.gesperrt;
 
   return {
     eb,
@@ -113,13 +124,22 @@ export function useKontoAbruf(
     abrufbar,
     abrufen,
     laeuft,
+    zugangGesperrt,
     zugangAendern,
     kontenWaehlen,
     trennen,
     alleAbrufen,
-    /** Eine Anfrage läuft irgendwo: „Alle abrufen“ wartet */
-    beschaeftigt: eb.gesperrt || fints.gesperrt || psp.gesperrt,
+    beschaeftigt,
+    /** „Alle abrufen“ wartet auch auf das offene Formular „Über FinTS verbinden“ (#3863) */
+    alleGesperrt: beschaeftigt || fints.verbinden,
+    alleGrund: fints.alleGrund,
     sichtbar: eb.sichtbar || fints.sichtbar || psp.sichtbar,
+    /** Sagt an, welche Banken noch fehlen; steht immer auf der Seite, sonst läse ein Screenreader den Hinweis nicht vor (#3863) */
+    ansage: (
+      <span className="visually-hidden" role="status">
+        {fints.fehlen}
+      </span>
+    ),
     bereich: (
       <>
         {eb.bereich}
@@ -175,22 +195,9 @@ export function LoesungKnopf({
     else if (loesung.art === "waehlen") abruf.kontenWaehlen(z);
     else abruf.zugangAendern(z);
   };
-  // „Zugang ändern“ bei FinTS wartet wie „Jetzt abrufen“, solange an einer Zeile ein Schritt der Bank offen ist
-  const fints = z?.art === "fints" ? abruf.finde(z).fints : undefined;
-  const grund =
-    z && loesung.art === "abrufen"
-      ? abruf.abrufbar(z)
-      : fints
-        ? { geht: !abruf.fints.gesperrt && !abruf.fints.verbinden, grund: abruf.fints.grund(fints) }
-        : null;
+  const gesperrt = z !== null && (loesung.art === "abrufen" ? !abruf.abrufbar(z).geht : abruf.zugangGesperrt(z));
   return (
-    <button
-      type="button"
-      className={klasse}
-      onClick={onClick}
-      disabled={grund ? !grund.geht : false}
-      aria-describedby={grund?.grund ? beschreibung : undefined}
-    >
+    <button type="button" className={klasse} onClick={onClick} disabled={gesperrt} aria-describedby={gesperrt ? beschreibung : undefined}>
       {z && loesung.art === "abrufen" && abruf.laeuft(z) ? "Rufe ab …" : loesung.label}
     </button>
   );
@@ -228,12 +235,14 @@ export function KontoHinweis({
     );
   }
   if (!karte?.status) return null;
+  // Der Grund steht im Seitenkopf neben den Aktionen des Kontos
+  const grund = karte.zugang && abruf.abrufbar(karte.zugang).grund;
   return (
     <div className={`banner banner-${karte.status.tone === "danger" ? "danger" : "warn"} banner-aktion konto-hinweis`} role="status">
       <span>
         <strong>{karte.name}:</strong> {hinweisText(karte)}
       </span>
-      <LoesungKnopf karte={karte} data={data} abruf={abruf} dateiFuer={dateiFuer} klein />
+      <LoesungKnopf karte={karte} data={data} abruf={abruf} dateiFuer={dateiFuer} klein beschreibung={grund?.id} />
     </div>
   );
 }

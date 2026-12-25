@@ -38,7 +38,8 @@ Die Vorsteuer zählt im Monat des Belegdatums, soweit die Leistung bis dahin aus
 
 Steht die Zahlung schon auf dem Konto, zeigt Haben sie am ungebuchten Beleg unter **Bezahlung**: höchstens drei ganz offene Umsätze mit genau dem Betrag, mit Datum, Gegenüber, Konto, Abstand zum Belegdatum und Link zum Umsatz. Dabei stehen die Gründe aus dem [Bankabgleich](bank.md#vorschläge). Passt nur der Betrag, steht auch das da, denn bei kleinen Beträgen ist es oft Zufall.
 
-- Der Hinweis folgt den Eingaben, auch vor dem Speichern. Zugeordnet wird nichts; das machst du nach dem Buchen im Bankabgleich.
+- Der Hinweis folgt den Eingaben, auch vor dem Speichern. Von selbst bucht und ordnet Haben nichts zu.
+- **Buchen und zuordnen** am Umsatz bucht den Beleg nach derselben Rückfrage wie **Buchen** und ordnet ihm den Umsatz zu, wie du es sonst danach im Bankabgleich machst. Ist der Umsatz inzwischen zugeordnet oder der Beleg geändert, ist nichts gebucht. In der GbR fehlt der Knopf bei Umsätzen auf einem privaten Konto; dort fragt der [Bankabgleich](bank.md) nach dem Gesellschafter.
 - **Falsches Jahr:** Passt genau ein Umsatz, aber erst mit einem anderen Jahr im Belegdatum (Zahlung vom selben Tag bis 60 Tage danach), fragt Haben danach. **übernehmen** ändert das Belegdatum im Formular.
 - **Privat oder bar bezahlt:** Der Hinweis erscheint nur, wenn außer Betrag und Datum noch Name, IBAN oder Rechnungsnummer passt, und nicht für Umsätze auf einem privaten Konto.
 - Es fehlen Umsätze, die im Bankabgleich mindestens so gut zu einem gebuchten Beleg, einer Rechnung oder einer Voranmeldung passen oder einen gebuchten Beleg nennen und nicht diesen, dazu Dubletten, Geldtransit und Überweisungen auf dein Privatkonto. Teilzahlungen, Skonto, Sammelzahlungen und Belege in Fremdwährung zeigt erst der Bankabgleich.

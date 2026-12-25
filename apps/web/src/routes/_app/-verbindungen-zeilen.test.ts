@@ -95,3 +95,61 @@ describe("Verbindungen ohne Kontostand und Dateiimport", () => {
     expect(html).not.toContain("importieren");
   });
 });
+
+describe("Zeile einer FinTS-Bank, solange „Alle abrufen“ läuft (#3863)", () => {
+  const verbindung = { id: "f-1", bankName: "Testbank" };
+  const html = (kontoId: string | null, gesperrt: boolean, laeuft = false) =>
+    renderToStaticMarkup(
+      createElement(VerbindungsGruppe, {
+        titel: "Banken",
+        hinzufuegen: null,
+        leer: "",
+        data: seite("aktiv"),
+        zeilen: [
+          {
+            key: "zeile",
+            name: "Testbank Girokonto",
+            kontoId,
+            kennung: "FinTS",
+            abruf: "",
+            offen: 0,
+            status: { text: "Fehlgeschlagen", tone: "danger", emphasis: "urgent", detail: null },
+            zugang: { art: "fints", verbindungId: "f-1" },
+            fehler: null,
+          },
+        ],
+        abruf: {
+          abrufbar: () => ({ geht: !gesperrt, grund: null }),
+          laeuft: () => laeuft,
+          zugangGesperrt: () => gesperrt,
+          finde: () => ({ fints: verbindung }),
+          fints: { grund: () => (gesperrt ? { id: "grund", text: "Erst „Alle abrufen“." } : null) },
+        } as unknown as Parameters<typeof VerbindungsGruppe>[0]["abruf"],
+        menue: () => [],
+        onName: () => {},
+      }),
+    );
+  /** Öffnender Tag des Knopfs mit diesem Text */
+  const knopf = (seitenHtml: string, text: string) => new RegExp(`<button[^>]*>(?=${text}</button>)`).exec(seitenHtml)?.[0];
+
+  it("Das Symbol zum Abrufen behält seinen Namen und sagt Screenreadern, dass der Abruf läuft", () => {
+    const symbol = (laeuft: boolean) => /<button[^>]*aria-label="Testbank Girokonto jetzt abrufen"[^>]*>/.exec(html(null, false, laeuft))?.[0];
+    expect(symbol(true)).toContain('aria-description="Rufe ab …"');
+    expect(symbol(false)).toBeDefined();
+    expect(symbol(false)).not.toContain("aria-description");
+  });
+
+  it.each([
+    ["Testbank Girokonto", null],
+    ["Testbank Girokonto", "konto"],
+    ["Zugang ändern", null],
+  ])("„%s“ ist gesperrt und zeigt auf den Grund (Konto %s)", (text, kontoId) => {
+    const gesperrt = html(kontoId, true);
+    expect(gesperrt).toContain('<span id="grund-zeile" class="verbindung-grund">Erst „Alle abrufen“.</span>');
+    expect(knopf(gesperrt, text)).toMatch(/disabled="".*aria-describedby="grund-zeile"|aria-describedby="grund-zeile".*disabled=""/);
+    const frei = knopf(html(kontoId, false), text);
+    expect(frei).toBeDefined();
+    expect(frei).not.toContain("disabled");
+    expect(frei).not.toContain("aria-describedby");
+  });
+});

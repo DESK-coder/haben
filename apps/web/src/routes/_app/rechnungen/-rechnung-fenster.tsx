@@ -1,4 +1,4 @@
-import { formatEuro } from "@haben/core";
+import { belegartWorte, formatEuro } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { DokumentFenster, useVorschauDaten, type useVorschauFenster } from "../../../components/DokumentVorschau.tsx";
 import { InvoiceStatus } from "../../../components/InvoiceStatus.tsx";
@@ -41,9 +41,10 @@ export function RechnungFenster({ rechnungen, fenster, rolle }: { rechnungen: Re
 
 function RechnungAngaben({ invoice, rolle }: { invoice: Rechnung; rolle: string }) {
   const { daten, fehler } = useVorschauDaten(invoice.id, ladeRechnung, JSON.stringify(invoice));
+  const { wort } = belegartWorte(invoice.documentType);
   return (
     <>
-      <section className="card" aria-label="Rechnungsdaten">
+      <section className="card" aria-label={invoice.documentType ? `Daten der ${wort}` : "Rechnungsdaten"}>
         <dl className="dokument-angaben">
           <dt>Nummer</dt>
           <dd>{invoice.number ?? "–"}</dd>
@@ -56,7 +57,7 @@ function RechnungAngaben({ invoice, rolle }: { invoice: Rechnung; rolle: string 
         </dl>
         <InvoiceStatus invoice={invoice} />
         <Link to="/rechnungen/$id" params={{ id: invoice.id }} className="btn">
-          Zur Rechnung
+          Zur {wort}
         </Link>
       </section>
       {fehler && <p className="muted">Die Angaben ließen sich nicht laden.</p>}

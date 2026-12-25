@@ -5,18 +5,27 @@ import { VorgangLink } from "../../../components/Ledger.tsx";
 import { formatDate } from "../../../lib/format.ts";
 import { getBelegUmsaetze } from "../../../server/functions/beleg-umsaetze.ts";
 import type { Detail } from "./-beleg-vorschau.tsx";
+import { type Umsaetze, type UmsatzAmBeleg, umsatzText } from "./-beleg-umsatz.ts";
 import type { DocumentFormState } from "./-beleg-zustand.ts";
 
 /*
  * Passende Bankumsätze unter „Bezahlung“, bevor der Beleg gebucht ist (#3876): Wurde vom Geschäftskonto bezahlt, und stimmt
- * das Datum? Nur ein Hinweis; zugeordnet wird nach dem Buchen im Bankabgleich.
+ * das Datum? Über das Geschäftskonto bezahlt, geht „Buchen und zuordnen“ in einem Schritt; sonst ist es nur ein Hinweis.
  */
 
-export type Umsaetze = Awaited<ReturnType<typeof getBelegUmsaetze>>;
 type Treffer = Umsaetze["treffer"][number];
 type Eingaben = Parameters<typeof getBelegUmsaetze>[0]["data"];
 
-export function BelegUmsaetze({ f, data }: { f: DocumentFormState; data: Detail }) {
+export function BelegUmsaetze({
+  f,
+  data,
+  onZuordnen,
+}: {
+  f: DocumentFormState;
+  data: Detail;
+  /** Öffnet die Rückfrage zum Buchen mit diesem Umsatz */
+  onZuordnen?: ((umsatz: UmsatzAmBeleg) => void) | undefined;
+}) {
   const { stand, veraltet } = useUmsaetze(umsatzEingaben(f, data));
   // Am ungebuchten Beleg sind die Felder nur für die Steuerberatung schreibgeschützt; die Bank sieht sie nicht
   const rolle = f.readOnly ? "steuerberatung" : "inhaber";
@@ -36,6 +45,9 @@ export function BelegUmsaetze({ f, data }: { f: DocumentFormState; data: Detail 
           rolle={rolle}
           gesperrt={veraltet}
           onUebernehmen={f.fieldsDisabled ? undefined : uebernehmen}
+          // Beim Buchen bleibt der Knopf stehen (das fieldset sperrt ihn), damit nach einem Fehler der Fokus zu ihm zurückfindet
+          onZuordnen={f.readOnly || f.running ? undefined : onZuordnen}
+          gbr={data.gbrPartners !== null}
         />
       )}
     </div>
@@ -105,6 +117,8 @@ export function UmsatzHinweis({
   rolle,
   gesperrt = false,
   onUebernehmen,
+  onZuordnen,
+  gbr = false,
 }: {
   umsaetze: Umsaetze;
   payment: DocumentFormState["payment"];
@@ -113,6 +127,8 @@ export function UmsatzHinweis({
   /** Solange neu gesucht wird, gilt die Frage nach dem Jahr womöglich nicht mehr */
   gesperrt?: boolean;
   onUebernehmen?: ((datum: string) => void) | undefined;
+  onZuordnen?: ((umsatz: UmsatzAmBeleg) => void) | undefined;
+  gbr?: boolean;
 }) {
   const einer = treffer.length === 1;
   return (
@@ -135,6 +151,18 @@ export function UmsatzHinweis({
             <span className="field-hint">
               {t.umsatz.konto} · {abstandText(t.tage)} · {gruendeText(t)}
             </span>
+            {/* Vom privaten Konto braucht die Zuordnung in der GbR einen eigenen Gesellschafter; den fragt der Bankabgleich */}
+            {onZuordnen && payment === "bank" && !(gbr && t.umsatz.privat) && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={gesperrt}
+                aria-label={`Buchen und zuordnen: ${umsatzText(t.umsatz)}`}
+                onClick={() => onZuordnen(t.umsatz)}
+              >
+                Buchen und zuordnen
+              </button>
+            )}
           </li>
         ))}
       </ul>

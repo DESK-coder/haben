@@ -13,7 +13,7 @@ const { abstandText, UmsatzHinweis, umsatzEingaben } = await import("./-beleg-um
 // Bankumsätze am ungebuchten Beleg (#3876). Daten erfunden.
 describe("Hinweis auf passende Bankumsätze", () => {
   const treffer = (id: string, gruende = ["Betrag stimmt exakt"]) => ({
-    umsatz: { id, bookingDate: "2026-12-05", amount: -8560, counterpartyName: "Kartenzahlung Marktplatz", kontoId: "k", konto: "Girokonto" },
+    umsatz: { id, bookingDate: "2026-12-05", amount: -8560, counterpartyName: "Kartenzahlung Marktplatz", kontoId: "k", konto: "Girokonto", privat: false },
     gruende,
     nurBetrag: gruende.length === 1,
     tage: 2,
@@ -40,6 +40,23 @@ describe("Hinweis auf passende Bankumsätze", () => {
     expect(text({ umsaetze: { treffer: [treffer("u1", ["Betrag stimmt exakt", "Name passt"])], belegdatum: null } })).toContain(
       "Betrag stimmt exakt, Name passt",
     );
+  });
+
+  it("„Buchen und zuordnen“ nur über das Geschäftskonto, für wen buchen darf, und nicht vom privaten Konto einer GbR", () => {
+    const onZuordnen = () => {};
+    expect(text({ onZuordnen })).toContain('aria-label="Buchen und zuordnen: 05.12.2026, Kartenzahlung Marktplatz, Girokonto"');
+    expect(text({ onZuordnen, gesperrt: true })).toMatch(/<button[^>]*disabled[^>]*>Buchen und zuordnen/);
+    const privat = { treffer: [{ ...treffer("u1"), umsatz: { ...treffer("u1").umsatz, privat: true } }], belegdatum: null };
+    expect(text({ onZuordnen, umsaetze: privat })).toContain("Buchen und zuordnen</button>");
+    expect(text({ onZuordnen, gbr: true })).toContain("Buchen und zuordnen</button>");
+    for (const ohne of [
+      {},
+      { onZuordnen, payment: "privat" as const },
+      { onZuordnen, payment: "kasse" as const },
+      { onZuordnen, gbr: true, umsaetze: privat },
+    ]) {
+      expect(text(ohne)).not.toContain("Buchen und zuordnen");
+    }
   });
 
   it("fragt nach dem Jahr; übernehmen kann nur, wer das Formular ändern darf", () => {

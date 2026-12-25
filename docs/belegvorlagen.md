@@ -374,6 +374,9 @@ Feldvertrag Version 1. Ein Feld mit „Immer da: nein“ kann fehlen; in Typst m
 | `invoices[].date` | `string` | ja |  | Rechnungsdatum |
 | `invoices[].due` | `string` | ja |  | Fällig seit |
 | `invoices[].open` | `string` | ja |  | Offener Betrag |
+| `invoiceLabels` | `object` | nein |  | Tabellenkopf über invoices[].number und invoices[].date; bei einer erhaltenen Gutschrift nennt er diese |
+| `invoiceLabels.number` | `string` | ja |  | Rechnung oder Gutschrift |
+| `invoiceLabels.date` | `string` | ja |  | Rechnungsdatum oder Gutschriftdatum |
 | `rows` | `object[]` | ja | ja | Forderung: offener Betrag, Gebühren, Pauschale, Zinsen |
 | `rows[].label` | `string` | ja |  | Bezeichnung, links |
 | `rows[].value` | `string` | ja |  | Wert, rechts |

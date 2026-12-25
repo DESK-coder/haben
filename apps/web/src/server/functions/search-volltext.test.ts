@@ -255,6 +255,7 @@ describe.skipIf(!testDatabaseUrl)("Suche in Positionen und Texten (Postgres)", (
     const offen = await entwurf("2026-11-03", [{ description: "Wartung Objekt Nord" }]);
     expect((await invoices.invoiceIdsByText("Objekt Nord", { includeDrafts: true })).sort()).toEqual([fest.id, offen.id].sort());
     expect(await invoices.invoiceIdsByText("Objekt Nord", { includeDrafts: false })).toEqual([fest.id]);
+    expect(await invoices.invoiceIdsByText("Objekt Nord", { includeDrafts: true, onlyDrafts: true })).toEqual([offen.id]);
     expect(await invoices.invoiceIdsByText("No", { includeDrafts: true })).toEqual([]);
   });
 

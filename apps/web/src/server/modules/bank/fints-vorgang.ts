@@ -21,7 +21,8 @@ export interface FintsEingabe {
 }
 
 export type FintsSchritt =
-  | { art: "fertig"; ok: boolean; meldung: string; hinweise: string[]; neu: number }
+  /** verbindungId: die abgerufene Verbindung, auch nach dem Verbinden; fehlt, wenn es zu keinem Abruf kam */
+  | { art: "fertig"; ok: boolean; meldung: string; hinweise: string[]; neu: number; verbindungId?: string }
   | { art: "verfahren"; vorgang: string; verfahren: { id: number; name: string; medien: string[] }[] }
   | { art: "konten"; vorgang: string; konten: { iban: string; name: string; gewaehlt: boolean }[] }
   | { art: "tan"; vorgang: string; text: string; entkoppelt: boolean; bild: string | null; hinweis: string | null };

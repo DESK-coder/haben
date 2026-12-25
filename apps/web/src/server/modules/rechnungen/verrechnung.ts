@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { formatEuro, invoiceVerrechnungPosting, type Kontenrahmen, type PostingLine, inCents } from "@haben/core";
+import { belegartWorte, formatEuro, invoiceVerrechnungPosting, type Kontenrahmen, type PostingLine, inCents } from "@haben/core";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
@@ -69,6 +69,7 @@ async function rechnung(tx: Tx, id: string, sperren = false) {
       currency: schema.invoices.currency,
       correctsId: schema.invoices.correctsId,
       contactId: schema.invoices.contactId,
+      documentType: schema.invoices.documentType,
     })
     .from(schema.invoices)
     .where(eq(schema.invoices.id, id));
@@ -120,15 +121,16 @@ export async function settleInvoices(actor: string, input: InvoiceSettlementInpu
       .from(schema.invoices)
       .where(and(eq(schema.invoices.kind, "storno"), eq(schema.invoices.status, "final"), inArray(schema.invoices.correctsId, [ziel.id, korrektur.id])));
     if (storni.length > 0) throw new InvoiceSettlementError("Eine der beiden Rechnungen ist storniert; sie lässt sich nicht verrechnen.");
+    const { wort, betrag: belegbetrag } = belegartWorte(ziel.documentType);
     const restZiel = await offenerRest(ziel.id, tx);
     const restKorrektur = await offenerRest(korrektur.id, tx);
-    if (restZiel <= 0) throw new InvoiceSettlementError("Die Rechnung ist bereits ausgeglichen.");
+    if (restZiel <= 0) throw new InvoiceSettlementError(`Die ${wort} ist bereits ausgeglichen.`);
     if (restKorrektur >= 0) throw new InvoiceSettlementError("Die Korrektur ist bereits erledigt.");
     // Aufhebung des ganzen Belegs ist ein Storno, keine Verrechnung (Entscheidung in #877). Eine Korrektur, die über den
     // Rechnungsbetrag hinausgeht, bleibt dagegen eine Verrechnung: Der Überschuss ist das Guthaben des Kunden.
     if (restZiel === ziel.gross && Math.abs(korrektur.gross) === ziel.gross) {
       throw new InvoiceSettlementError(
-        "Eine Korrektur über den vollen, noch unbezahlten Rechnungsbetrag ist ein Storno; storniere die Rechnung, statt sie zu verrechnen.",
+        `Eine Korrektur über den vollen, noch unbezahlten ${belegbetrag} ist ein Storno; storniere die ${wort}, statt sie zu verrechnen.`,
       );
     }
     const moeglich = Math.min(restZiel, -restKorrektur);

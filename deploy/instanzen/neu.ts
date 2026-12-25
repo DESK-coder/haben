@@ -16,12 +16,12 @@ function zufall(bytes: number): Uint8Array {
   return crypto.getRandomValues(new Uint8Array(bytes));
 }
 
-const hex = (bytes: number) => Buffer.from(zufall(bytes)).toString("hex");
-const base64 = (bytes: number) => Buffer.from(zufall(bytes)).toString("base64");
+export const hex = (bytes: number) => Buffer.from(zufall(bytes)).toString("hex");
+export const base64 = (bytes: number) => Buffer.from(zufall(bytes)).toString("base64");
 
 /** Rolle des laufenden Servers; Eigentümer und Migrationen bleiben bei haben (docs/installation-konfiguration.md) */
-const APP_ROLLE = "haben_app";
-const CREATEUSER = ["createuser", "-U", "haben", "--login", "--no-superuser", "--no-createdb", "--no-createrole", "--pwprompt", APP_ROLLE];
+export const APP_ROLLE = "haben_app";
+export const CREATEUSER = ["createuser", "-U", "haben", "--login", "--no-superuser", "--no-createdb", "--no-createrole", "--pwprompt", APP_ROLLE];
 
 /** Die .env aus compose.env.example mit eigenen Zufallswerten und Namen dieser Instanz */
 export function envFuer(vorlage: string, a: NeuAngaben): string {
@@ -57,6 +57,7 @@ export function envFuer(vorlage: string, a: NeuAngaben): string {
       // Inhaber-Gruppe Inhaber in allen Firmen
       ["OIDC_GROUP_INHABER", `${projekt}-inhaber`],
       ["OIDC_GROUP_STEUERBERATUNG", `${projekt}-steuerberatung`],
+      ["OIDC_GROUP_VERTRIEB", `${projekt}-vertrieb`],
     );
   }
   return werte.reduce((text, [key, wert, woertlich]) => envSetzen(text, key, wert, woertlich), vorlage);
@@ -183,8 +184,14 @@ async function starten(k: Kontext, a: NeuAngaben, dir: string, version: string):
  * Die Liste für „Firma wechseln“ gleicht nur firmen ab: neu schriebe sie sonst in alle Instanzen und startete jede
  * laufende App neu (#909)
  */
-function zuFirmen(k: Kontext): void {
+export function zuFirmen(k: Kontext): void {
   k.aus("Für „Firma wechseln“ zwischen den Instanzen danach: bun deploy/instanzen/haben-instanzen.ts firmen [<name> …]");
+}
+
+/** Der zuletzt gemeldete Einrichtungscode aus dem Log der App */
+export function einrichtungscode(log: string): string | null {
+  const zeile = log.split("\n").findLast((z) => z.includes("Einrichtungscode"));
+  return zeile?.match(/Einrichtungscode für .*?\/setup: ([A-Za-z0-9-]+)\s*$/)?.[1] ?? null;
 }
 
 export async function neu(k: Kontext, a: NeuAngaben): Promise<void> {
@@ -240,5 +247,5 @@ export async function neu(k: Kontext, a: NeuAngaben): Promise<void> {
   if (code && !k.json) k.aus(code.replace(/^[^|]*\| /, ""));
   k.aus(`Fertig. Einrichten: https://${a.domain}/setup mit dem Einrichtungscode.`);
   // Den Code nur an den Aufrufer geben, nie ins Log der Steuerzentrale (stderr).
-  fertig(code?.match(/Einrichtungscode für .*?\/setup: ([A-Za-z0-9-]+)\s*$/)?.[1] ?? null);
+  fertig(einrichtungscode(logs.stdout));
 }

@@ -57,7 +57,7 @@ describe.skipIf(!testDatabaseUrl)("Abrufverlauf über mehrere Tage, #306 (Postgr
       if (url.pathname === "/sessions" && method === "POST")
         return json({
           session_id: "sess-1",
-          access: { valid_until: "2027-12-31T00:00:00Z" },
+          access: { valid_until: new Date(Date.now() + 365 * 86_400_000).toISOString() },
           accounts: [{ uid: "uid-x", account_id: { iban: IBAN }, identification_hash: "hash-x", name: "Geschäftskonto", currency: "EUR" }],
         });
       if (url.pathname.endsWith("/balances")) return json({ balances: [] });

@@ -18,8 +18,8 @@ export function eintrag(i: Instanz) {
 }
 
 /** liste: Name, Domain und Verzeichnis */
-export async function liste(k: Kontext): Promise<void> {
-  const liste = (await instanzen(k.basis)).map(eintrag);
+export async function liste(k: Kontext, alle?: Instanz[]): Promise<void> {
+  const liste = (alle ?? (await instanzen(k.basis))).map(eintrag);
   if (k.json) return k.json({ instanzen: liste });
   for (const i of liste) k.aus(spalten([i.name, i.domain, i.verzeichnis], [20, 32]));
 }

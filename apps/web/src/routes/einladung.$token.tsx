@@ -5,11 +5,12 @@ import { AuthKarte, ZurAnmeldung } from "../components/AuthKarte.tsx";
 import { addSuggestedPasskey, KontoFelder, kontoFehler, LEERES_KONTO, PasskeyAngebot } from "../components/KontoFelder.tsx";
 import { authClient } from "../lib/auth-client.ts";
 import { errorMessage, formatDateTime } from "../lib/format.ts";
+import { ROLLEN_LABEL, STEUERBERATUNG_START, VERTRIEB_START } from "../lib/rollen.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { getAuthState } from "../server/functions/setup.ts";
 import { checkInvitation } from "../server/functions/zugang.ts";
 
-/** Einladung der Steuerberatung einlösen: Konto mit Passwort anlegen, danach Passkey hinzufügen */
+/** Einladung einlösen: Konto mit Passwort anlegen, danach Passkey hinzufügen */
 export const Route = createFileRoute("/einladung/$token")({
   beforeLoad: async ({ params }) => {
     const [state, invitation] = await Promise.all([getAuthState(), checkInvitation({ data: params.token })]);
@@ -26,6 +27,8 @@ function InvitationPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [accepted, setAccepted] = useState(false);
+  // Beim ersten Anzeigen festgehalten: Nach dem Einlösen gibt es die Einladung nicht mehr
+  const [ziel] = useState(() => (invitation.valid && invitation.role === "vertrieb" ? VERTRIEB_START : STEUERBERATUNG_START));
   const [konto, setKonto] = useState(LEERES_KONTO);
   const { form, error: fieldError, check } = useSubmitCheck(kontoFehler(konto));
 
@@ -55,7 +58,7 @@ function InvitationPage() {
     setError(null);
     try {
       await addSuggestedPasskey();
-      await router.navigate({ to: "/steuerberatung" });
+      await router.navigate({ to: ziel });
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -94,7 +97,7 @@ function InvitationPage() {
     </AuthKarte>
   );
 
-  if (accepted) return karte("Passkey einrichten", <PasskeyAngebot spaeter="/steuerberatung" onAdd={addPasskey} busy={busy} />);
+  if (accepted) return karte("Passkey einrichten", <PasskeyAngebot spaeter={ziel} onAdd={addPasskey} busy={busy} />);
   if (state.user) {
     return karte(
       "Einladung",
@@ -130,10 +133,13 @@ function InvitationPage() {
     );
   }
   return karte(
-    "Zugang für die Steuerberatung",
+    invitation.role === "vertrieb" ? `Zugang „${ROLLEN_LABEL.vertrieb}“` : "Zugang für die Steuerberatung",
     <form ref={form} className="stack" onSubmit={createAccount} noValidate>
       <p className="muted">
-        Einladung „{invitation.label}“, gültig bis {formatDateTime(invitation.expiresAt)}. Der Zugang kann alles ansehen und herunterladen, aber nichts ändern.
+        Einladung „{invitation.label}“, gültig bis {formatDateTime(invitation.expiresAt)}.{" "}
+        {invitation.role === "vertrieb"
+          ? "Der Zugang schreibt Angebote und bereitet Rechnungen als Entwurf vor."
+          : "Der Zugang kann alles ansehen und herunterladen, aber nichts ändern."}
       </p>
       <KontoFelder konto={konto} onChange={setKonto} error={fieldError} />
       <button type="submit" className="btn btn-primary" disabled={busy}>

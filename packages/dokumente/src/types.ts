@@ -2,6 +2,7 @@ import type {
   BasisPoints,
   Cents,
   Discount,
+  InvoiceDocumentType,
   InvoiceTotals,
   LegalInfo,
   LetterheadOptions,
@@ -232,8 +233,8 @@ export interface InvoiceDocument extends Letterhead {
    * Steuerwährung EUR (BT-6) mit der Steuer in Euro (BT-111).
    */
   euroTax?: { tax: Cents; taxes: { rate: number; tax: Cents }[]; rate: string };
-  /** Bei Storno und Korrektur: die ursprüngliche Rechnung */
-  corrects?: { number: string; issueDate: string };
+  /** Bei Storno und Korrektur: die ursprüngliche Rechnung; mit Belegart, wenn sie eine erhaltene Gutschrift ist (#3744) */
+  corrects?: { number: string; issueDate: string; documentType?: InvoiceDocumentType | null };
   /** Einleitung über den Positionen (Kopftext) */
   intro?: string;
   /** Hinweis unter den Summen (Fußtext) */

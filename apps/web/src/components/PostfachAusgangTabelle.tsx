@@ -1,6 +1,7 @@
+import { belegartWorte } from "@haben/core";
 import { formatDate } from "../lib/format.ts";
 import { MoreActionsMenu } from "./MoreActionsMenu.tsx";
-import { nummerOf, quelleOf } from "./postfach-ausgang-helfer.ts";
+import { nameOf, nummerOf, quelleOf } from "./postfach-ausgang-helfer.ts";
 import type { Eintrag } from "./use-postfach-ausgang.ts";
 
 type Props = {
@@ -30,15 +31,15 @@ export function PostfachAusgangTabelle({ liste, gewaehlt, busy, onAlle, onUmscha
       </div>
       {liste.map((eintrag) => (
         <div key={eintrag.id} className="table-row postfach-zeile">
-          <input
-            type="checkbox"
-            aria-label={`${nummerOf(eintrag.filename)} auswählen`}
-            checked={gewaehlt.has(eintrag.id)}
-            onChange={() => onUmschalten(eintrag.id)}
-          />
+          <input type="checkbox" aria-label={`${nameOf(eintrag)} auswählen`} checked={gewaehlt.has(eintrag.id)} onChange={() => onUmschalten(eintrag.id)} />
           <div className="postfach-info">
-            <div className="mono small postfach-kurz" title={eintrag.subject || eintrag.filename}>
-              {nummerOf(eintrag.filename)}
+            <div className="postfach-kurz" title={eintrag.subject || eintrag.filename}>
+              <span className="mono small">{nummerOf(eintrag.filename)}</span>
+              {eintrag.documentType && (
+                <span className="small muted" style={{ display: "block" }}>
+                  {belegartWorte(eintrag.documentType).wort}
+                </span>
+              )}
             </div>
             <div className="small muted postfach-kurz" title={eintrag.sender}>
               {quelleOf(eintrag)}
@@ -49,14 +50,14 @@ export function PostfachAusgangTabelle({ liste, gewaehlt, busy, onAlle, onUmscha
             <button
               type="button"
               className="btn btn-primary"
-              aria-label={`Übernehmen ${nummerOf(eintrag.filename)}`}
+              aria-label={`Übernehmen ${nameOf(eintrag)}`}
               disabled={busy}
               onClick={() => onUebernehmen(eintrag.id)}
             >
               Übernehmen
             </button>
             <MoreActionsMenu
-              label={`Weitere Aktionen zu ${nummerOf(eintrag.filename)}`}
+              label={`Weitere Aktionen zu ${nameOf(eintrag)}`}
               items={[
                 { key: "pdf", label: "PDF ansehen", onSelect: () => onAnsehen(eintrag.id) },
                 { key: "verwerfen", label: "Verwerfen", disabled: busy, onSelect: () => onVerwerfen(eintrag.id) },

@@ -8,6 +8,7 @@ import { kontenAbrufen } from "./fints-abruf.ts";
 import { fintsGeheimnisVerschluesseln } from "./fints-geheim.ts";
 import { fintsProduktOderFehler } from "./fints-produkt.ts";
 import { type FintsSchritt, mitTan, vorgangMerken } from "./fints-vorgang.ts";
+import { kontenOhneAbruf } from "./konto-stilllegen.ts";
 import { accountFetchFrom, fremdwaehrung, kontenUebernehmen, neuAngelegt, nichtMehrAbgerufen } from "./konto-uebernahme.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
@@ -281,9 +282,15 @@ export async function listFintsConnections() {
     .from(schema.bankAccounts);
   const names = new Map(known.map((a) => [a.id, a.name]));
   const excluded = new Set(known.filter((a) => a.excludedAt).map((a) => a.id));
+  const ohneAbruf = await kontenOhneAbruf();
   return rows.map((r) => ({
     ...r,
-    accounts: r.accounts.map((a) => ({ ...a, name: names.get(a.bankAccountId) ?? a.name, excluded: excluded.has(a.bankAccountId) })),
+    accounts: r.accounts.map((a) => ({
+      ...a,
+      name: names.get(a.bankAccountId) ?? a.name,
+      excluded: excluded.has(a.bankAccountId),
+      ohneAbruf: ohneAbruf.has(a.bankAccountId),
+    })),
     lastSyncAt: r.lastSyncAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
   }));

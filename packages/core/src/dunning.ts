@@ -1,4 +1,5 @@
 import { BASE_RATE_LIMITS } from "./base-rate.ts";
+import { type Belegart, belegartWorte } from "./belegart.ts";
 import { amountError, type BasisPoints, type Cents, formatEuro, parseEuro } from "./money.ts";
 import { formatPercent, parsePercent } from "./skonto.ts";
 
@@ -41,11 +42,13 @@ export function splitDunningSalutation(intro: string): { salutation: string; int
   return first?.trimEnd() === DUNNING_SALUTATION && /^\S/.test(rest) ? { salutation: DUNNING_SALUTATION, intro: rest } : { salutation: "", intro };
 }
 
-/** Vorschläge für Einleitung und Schluss je Stufe; im Formular änderbar */
-export const DUNNING_TEXTS: Record<DunningLevel, { intro: string; closing: string }> = {
+type DunningTexts = Record<DunningLevel, { intro: string; closing: string }>;
+
+/** Vorschläge für Einleitung und Schluss je Stufe; im Formular änderbar. Zu einer erhaltenen Gutschrift nennen sie diese (#3744) */
+export const dunningTexts = (art: Belegart): DunningTexts => ({
   1: {
     intro: withDunningSalutation(
-      "sicher ist es Ihrer Aufmerksamkeit entgangen: Für die folgende Rechnung konnten wir noch keinen Zahlungseingang feststellen. Wir bitten Sie, den offenen Betrag bis zum genannten Datum zu überweisen.",
+      `sicher ist es Ihrer Aufmerksamkeit entgangen: Für die folgende ${belegartWorte(art).wort} konnten wir noch keinen Zahlungseingang feststellen. Wir bitten Sie, den offenen Betrag bis zum genannten Datum zu überweisen.`,
     ),
     closing: "Sollten Sie die Zahlung inzwischen veranlasst haben, betrachten Sie dieses Schreiben bitte als gegenstandslos.",
   },
@@ -57,12 +60,14 @@ export const DUNNING_TEXTS: Record<DunningLevel, { intro: string; closing: strin
   },
   3: {
     intro: withDunningSalutation(
-      "trotz Zahlungserinnerung und Mahnung ist die folgende Rechnung weiterhin offen. Wir fordern Sie letztmalig auf, den Gesamtbetrag bis zum genannten Datum zu überweisen.",
+      `trotz Zahlungserinnerung und Mahnung ist die folgende ${belegartWorte(art).wort} weiterhin offen. Wir fordern Sie letztmalig auf, den Gesamtbetrag bis zum genannten Datum zu überweisen.`,
     ),
     closing:
       "Geht die Zahlung nicht fristgerecht ein, werden wir ohne weitere Ankündigung gerichtliche Schritte einleiten. Die dadurch entstehenden Kosten gehen zu Ihren Lasten.",
   },
-};
+});
+
+export const DUNNING_TEXTS = dunningTexts("rechnung");
 
 /** Zinssatz über dem Basiszinssatz (§ 288 BGB) in Basispunkten: Geschäftskunden 9, Verbraucher 5 Prozentpunkte */
 export const DEFAULT_INTEREST_MARKUP = { geschaeftskunde: 900, verbraucher: 500 } as const;

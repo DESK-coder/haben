@@ -71,9 +71,11 @@ describe.skipIf(!testDatabaseUrl)("eBay-Abruf und OAuth (Postgres)", () => {
     await expect(psp.beendeOAuth(actor, state, "code")).rejects.toThrow("anderen Zugang");
     expect(exchanges).toBe(1);
     expect(JSON.stringify(await psp.oauthStand(actor, ticket))).not.toContain("privater");
-    const [row] = await sql`select ciphertext::text as c from psp_oauth where id=${ticket}`;
-    expect(row!.c).not.toContain("privates-secret");
+    const [row] = await sql`select ciphertext from psp_oauth where id=${ticket}`;
+    expect(Buffer.from(row!.ciphertext).toString("utf8")).not.toContain("privates-secret");
     const audit = JSON.stringify(await sql`select new_value from audit_log where table_name='psp_oauth'`);
+    // Binärdaten stünden dort hexadezimal; deshalb darf schon die Spalte nicht vorkommen
+    expect(audit).not.toContain("ciphertext");
     expect(audit).not.toContain("privates-secret");
     expect(audit).not.toContain("privater-token");
   });
@@ -85,8 +87,8 @@ describe.skipIf(!testDatabaseUrl)("eBay-Abruf und OAuth (Postgres)", () => {
     expect(result.accountId).toBe("verkaeufer1");
     const heute = new Date().toISOString().slice(0, 10);
     id = (await psp.speichereVerbindung(actor, { provider: "ebay", name: "eBay Test", config, eingabe, fetchFrom: heute })).id;
-    const [row] = await sql`select ciphertext::text as c, zugang_gueltig_bis from psp_connections where id=${id}`;
-    expect(row!.c).not.toContain("privater-token");
+    const [row] = await sql`select ciphertext, zugang_gueltig_bis from psp_connections where id=${id}`;
+    expect(Buffer.from(row!.ciphertext).toString("utf8")).not.toContain("privater-token");
     expect(row!.zugang_gueltig_bis).not.toBeNull();
   });
   it("übernimmt Brutto, Gebühr und Auszahlung und erkennt wiederholte Abrufe", async () => {
@@ -113,6 +115,8 @@ describe.skipIf(!testDatabaseUrl)("eBay-Abruf und OAuth (Postgres)", () => {
     expect(row!.last_error).toContain("vorübergehend");
     const gespeichert = await psp.ladeVerbindung(id);
     expect(gespeichert!.zugang).toMatchObject({ accessToken: "erneuerter-token" });
+    const [erneuert] = await sql`select ciphertext from psp_connections where id=${id}`;
+    expect(Buffer.from(erneuert!.ciphertext).toString("utf8")).not.toContain("erneuerter-token");
   });
 
   it("zeigt die ablaufende Anbieterfreigabe rechtzeitig in der Übersicht", async () => {

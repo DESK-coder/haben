@@ -1,4 +1,4 @@
-import { describeExchangeRate, formatEuro, gruppierteIban, TAX_TREATMENTS } from "@haben/core";
+import { belegartWorte, describeExchangeRate, formatEuro, gruppierteIban, TAX_TREATMENTS } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { LockedAndArchived } from "../../../components/ArchiveStatus.tsx";
 import { BuchungLinks } from "../../../components/Ledger.tsx";
@@ -20,7 +20,7 @@ export function RechnungAngaben({ data, cancelled }: { data: Detail; cancelled: 
       <dl className="facts">
         <dt>Kunde</dt>
         <dd>{buyer?.name ?? "–"}</dd>
-        <dt>Rechnungsdatum</dt>
+        <dt>{belegartWorte(invoice.documentType).datum}</dt>
         <dd>{formatDate(invoice.issueDate)}</dd>
         {invoice.kind === "rechnung" &&
           (invoice.paymentMethod === "bereits_bezahlt" && invoice.paidOn ? (
@@ -158,7 +158,7 @@ export function RechnungAngaben({ data, cancelled }: { data: Detail; cancelled: 
             <dt>Bezieht sich auf</dt>
             <dd>
               <Link to="/rechnungen/$id" params={{ id: corrects.id }}>
-                Rechnung {corrects.number}
+                {belegartWorte(corrects.documentType).wort} {corrects.number}
               </Link>
             </dd>
           </>

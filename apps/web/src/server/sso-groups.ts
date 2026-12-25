@@ -11,28 +11,26 @@ export interface GroupConfig {
   claim: string;
   inhaber: string;
   steuerberatung: string;
+  vertrieb?: string;
 }
 
-/** fehlt: kein Claim; ungueltig: kein Array aus Zeichenketten; keine: keine passende Gruppe; beide: beide Haben-Gruppen */
+/** fehlt: kein Claim; ungueltig: kein Array aus Zeichenketten; keine: keine passende Gruppe; beide: mehr als eine Haben-Gruppe */
 export type GroupRejection = "fehlt" | "ungueltig" | "keine" | "beide";
 
 export type GroupDecision = { ok: true; role: Rolle } | { ok: false; reason: GroupRejection };
 
 /**
  * Rolle aus den Gruppen der UserInfo-Antwort: exakt und groß-/kleinschreibungssensitiv, fremde Gruppen zählen nicht.
- * Genau eine der beiden Haben-Gruppen gibt Zugang, alles andere verweigert ihn.
+ * Genau eine der Haben-Gruppen gibt Zugang, alles andere verweigert ihn.
  */
 export function decideRole(profile: Record<string, unknown>, config: GroupConfig): GroupDecision {
   // Dieselbe Auswertung des Claims wie im Firmenportal (apps/firmenportal)
   const ergebnis = gruppenAus(profile, config.claim);
   if ("fehler" in ergebnis) return { ok: false, reason: ergebnis.fehler };
   const groups = ergebnis.gruppen;
-  const inhaber = groups.includes(config.inhaber);
-  const steuerberatung = groups.includes(config.steuerberatung);
-  if (inhaber && steuerberatung) return { ok: false, reason: "beide" };
-  if (inhaber) return { ok: true, role: "inhaber" };
-  if (steuerberatung) return { ok: true, role: "steuerberatung" };
-  return { ok: false, reason: "keine" };
+  const rollen = (["inhaber", "steuerberatung", "vertrieb"] as const).filter((rolle) => config[rolle] && groups.includes(config[rolle]));
+  if (rollen.length > 1) return { ok: false, reason: "beide" };
+  return rollen[0] ? { ok: true, role: rollen[0] } : { ok: false, reason: "keine" };
 }
 
 /** Höchstens 15 Minuten gilt eine Haben-Berechtigung, ohne Verlängerung durch Aktivität */

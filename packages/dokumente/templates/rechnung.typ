@@ -3,7 +3,7 @@
 
 #let d = json(bytes(sys.inputs.data))
 #import "entwurf.typ": entwurf-vermerk, girocode-feld
-#import "footer-format.typ": footer-wrap, footer-layout-col, umbrechbar, zellentext, nummernfeld
+#import "footer-format.typ": footer-wrap, fussspalten, umbrechbar, zellentext, nummernfeld
 #import "text-bloecke.typ": zellenbloecke
 #import "angebot-zeile.typ": angebots-zeile
 #import "barrierefreiheit.typ": logo-bild, titel-h1
@@ -34,26 +34,10 @@
   if run.underline { body = underline(body) }
   body
 }
-// Spaltenbreite im Fuß; Umbruchstellen für zu breite Wörter: footer-format.typ
 #let legal-spalte = legal != none and d.at("look", default: (:)).at("legalPosition", default: "layout") == "spalte"
-#let fuss-spalten-zahl = d.footer.len() + if legal-spalte { 1 } else { 0 }
-#let foot-breite = (165mm - 6mm * calc.max(fuss-spalten-zahl - 1, 0)) / calc.max(fuss-spalten-zahl, 1)
 #set document(title: d.docTitle, author: d.author)
 #set text(font: font.regular, size: 9.5pt, fill: ink, lang: "de", region: "de", number-type: "lining", number-width: "tabular")
 #set par(leading: 0.55em, spacing: 0.9em)
-
-#let footer-col(lines, breite: foot-breite) = {
-  set text(size: 7pt, fill: muted)
-  set par(leading: 0.45em)
-  context lines.map(zeile => umbrechbar(zeile, breite)).join(linebreak())
-}
-
-// Eigene Spalten: je Zeile die ausgezeichneten Abschnitte
-#let footer-col-formatted(lines) = {
-  set text(size: 7pt, fill: muted)
-  set par(leading: 0.45em)
-  context lines.map(runs => footer-wrap(runs, foot-breite, run-style)).join(linebreak())
-}
 
 // Pflichtangaben als eine Zeile: Jede Angabe, die in die Breite passt, hält zusammen; umbrochen wird dann nur an einem
 // Trenner, und der bleibt am Ende der Zeile
@@ -78,18 +62,7 @@
   set block(spacing: 0pt)
   line(length: 100%, stroke: 0.4pt + rule)
   v(3mm)
-  grid(
-    columns: range(fuss-spalten-zahl).map(_ => 1fr),
-    column-gutter: 6mm,
-    // look.footerAlign kam nach Version 1 in den Vertrag (#2046); „unten“ stellt die letzten Zeilen auf eine Linie
-    align: if look.at("footerAlign", default: "oben") == "unten" { bottom } else { top },
-    ..if d.at("footerRows", default: none) != none { d.footerRows.map(zeilen => {
-      set text(size: 7pt, fill: muted)
-      set par(leading: 0.45em)
-      footer-layout-col(zeilen, foot-breite, run-style)
-    }) } else if d.at("footerFormatted", default: none) != none { d.footerFormatted.map(footer-col-formatted) } else { d.footer.map(footer-col) },
-    ..if legal-spalte { (footer-col(legal.split(" · ")),) },
-  )
+  fussspalten(d, 165mm, muted, run-style, register: if legal-spalte { legal.split(" · ") } else { () })
   if legal-foot != none { legal-foot }
 }
 

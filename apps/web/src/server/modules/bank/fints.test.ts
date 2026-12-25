@@ -151,7 +151,7 @@ describe.skipIf(!testDatabaseUrl)("Kontoabruf über FinTS (Postgres)", () => {
 
   it("behält beim erneuten Verbinden desselben Zugangs die Verbindung und macht beim Abrufstand weiter", async () => {
     const { id } = await verbindung();
-    expect(await neuVerbinden("2026-10-21")).toMatchObject({ art: "fertig", ok: true, neu: 0 });
+    expect(await neuVerbinden("2026-10-21")).toMatchObject({ art: "fertig", ok: true, neu: 0, verbindungId: id });
     const rows = await sql`select id, tan_method from fints_connections`;
     expect(rows.map((r) => [r.id, r.tan_method])).toEqual([[id, 921]]);
     // Folgeabruf: sieben Tage vor dem letzten Abruf, nicht wieder ab Jahresbeginn
@@ -286,6 +286,16 @@ describe.skipIf(!testDatabaseUrl)("Kontoabruf über FinTS (Postgres)", () => {
     await sql`update bank_accounts set closed_on = null where iban = ${IBAN_B}`;
   });
 
+  it("die Verbindungen für die Bankseite nennen je Konto, ob der Abruf es auslässt (#3863)", async () => {
+    const ohneAbruf = async () => (await fints.listFintsConnections()).flatMap((c) => c.accounts).flatMap((a) => (a.ohneAbruf ? [a.iban] : []));
+    expect(await ohneAbruf()).toEqual([]);
+    await sql`update bank_accounts set closed_on = '2026-10-29' where iban = ${IBAN_B}`;
+    expect(await ohneAbruf()).toEqual([IBAN_B]);
+    await sql`update bank_accounts set closed_on = null, excluded_at = now() where iban = ${IBAN_B}`;
+    expect(await ohneAbruf()).toEqual([IBAN_B]);
+    await sql`update bank_accounts set excluded_at = null where iban = ${IBAN_B}`;
+  });
+
   it("meldet Umsätze, die lib-fints nicht lesen kann, und lässt den Abrufstand stehen, damit kein Tag verloren geht", async () => {
     umsaetze[IBAN_A]!.push({ tag: "2026-10-30", betrag: "80,00", name: "Kunde AG", zweck: "RE-2026-0051", ref: "A4" });
     const { id, accounts: vorher } = await verbindung();
@@ -324,7 +334,7 @@ describe.skipIf(!testDatabaseUrl)("Kontoabruf über FinTS (Postgres)", () => {
 
     const fertig = await abruf.fintsAbrufen(ACTOR, (await verbindung()).id, "2026-11-06");
     // Kein Kontostandsabgleich mit Lücke oder Abweichung: ohne Auszüge gibt es keinen Saldo, an dem sich eine Lücke zeigen könnte
-    expect(fertig).toEqual({ art: "fertig", ok: true, neu: 0, meldung: "Testbank, 0 neue Umsätze.", hinweise: [] });
+    expect(fertig).toEqual({ art: "fertig", ok: true, neu: 0, meldung: "Testbank, 0 neue Umsätze.", hinweise: [], verbindungId: (await verbindung()).id });
     expect(bank.zustand.anfragen.slice(vorher).filter((a) => a.segmente.includes("HKCAZ"))).toHaveLength(2);
     expect(bank.zustand.anfragen.slice(vorher).some((a) => a.segmente.includes("HKKAZ"))).toBe(false);
     expect(await verbindung()).toMatchObject({ status: "aktiv", last_error: null });

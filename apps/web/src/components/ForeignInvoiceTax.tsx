@@ -1,4 +1,14 @@
-import { fixedRate, formatDecimal, kleinunternehmerRegelnGelten, type OutgoingTaxDetails, parseEuro, TAX_TREATMENTS, type TaxTreatment } from "@haben/core";
+import {
+  type Belegart,
+  belegartWorte,
+  fixedRate,
+  formatDecimal,
+  kleinunternehmerRegelnGelten,
+  type OutgoingTaxDetails,
+  parseEuro,
+  TAX_TREATMENTS,
+  type TaxTreatment,
+} from "@haben/core";
 import { Field } from "./Field.tsx";
 import { ForeignTaxFields } from "./ForeignTaxFields.tsx";
 import { AssetDisposalField, EMPTY_DETAILS } from "./OutgoingTaxFields.tsx";
@@ -60,6 +70,7 @@ export function startZeilen(taxes: { rate: number; net: number; tax: number }[],
 const nurNettoFeld = (treatment: TaxTreatment, rows: TaxRow[]) => fixedRate(treatment) === 0 && rows.length === 1 && rows[0]!.rate === "0";
 
 export function TaxSection({
+  art,
   treatment,
   onTreatment,
   kleinunternehmer,
@@ -73,6 +84,8 @@ export function TaxSection({
   rows,
   onRows,
 }: {
+  /** Wie der Beleg in den Hinweisen heißt */
+  art?: Belegart;
   treatment: TaxTreatment;
   kleinunternehmer: boolean;
   /** Nach einem Wechsel: Fällt die Leistung unter § 19 (#2014, #2938)? Ohne Datum undefined */
@@ -87,6 +100,7 @@ export function TaxSection({
   rows: TaxRow[];
   onRows: (rows: TaxRow[]) => void;
 }) {
+  const { wort, mehrzahl, betrag } = belegartWorte(art);
   return (
     <section className="form-section" aria-labelledby="fremdrechnung-steuer">
       <h3 id="fremdrechnung-steuer">Steuer</h3>
@@ -94,8 +108,8 @@ export function TaxSection({
         label="Steuerbehandlung"
         hint={
           kleinunternehmerRegelnGelten(kleinunternehmer, kleinunternehmerAmLeistungstag) && treatment === "kleinunternehmer"
-            ? "Als Kleinunternehmer übernimmt Haben hier Rechnungen nach § 19 UStG und Auslandsleistungen mit geklärtem Leistungsort."
-            : treatmentHint(treatment, kleinunternehmer, kleinunternehmerAmLeistungstag)
+            ? `Als Kleinunternehmer übernimmt Haben hier ${mehrzahl} nach § 19 UStG und Auslandsleistungen mit geklärtem Leistungsort.`
+            : treatmentHint(treatment, kleinunternehmer, kleinunternehmerAmLeistungstag, art)
         }
         announceHint
       >
@@ -110,7 +124,7 @@ export function TaxSection({
         )}
       </Field>
       {(treatment === "steuerfrei" || treatment === "steuerfrei_vorsteuer" || treatment === "kleinunternehmer") && (
-        <Field label="Befreiungsvorschrift" hint="Wie auf der Rechnung, etwa „Steuerfrei nach § 4 Nr. 14 UStG“">
+        <Field label="Befreiungsvorschrift" hint={`Wie auf der ${wort}, etwa „Steuerfrei nach § 4 Nr. 14 UStG“`}>
           {(control) => (
             <input
               {...control}
@@ -141,7 +155,7 @@ export function TaxSection({
           </div>
         </>
       ) : (
-        <Field label="Netto (€)" hint="Ohne deutsche Umsatzsteuer gilt 0 %; trag den Rechnungsbetrag ein.">
+        <Field label="Netto (€)" hint={`Ohne deutsche Umsatzsteuer gilt 0 %; trag den ${betrag} ein.`}>
           {(control) => (
             <input
               {...control}

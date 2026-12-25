@@ -100,6 +100,14 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Momentaufnahmen (Postgr
     expect(await liquiditaet.runDueMomentaufnahme("2026-11-16")).toEqual({ aufgenommen: true, geloescht: 0 });
   });
 
+  it("speichert Beträge über 21 Mio. € und liest sie über Drizzle als Zahl zurück", async () => {
+    await konto("Giro", "geschaeft", 3_000_000_123);
+    await liquiditaet.runDueMomentaufnahme("2026-11-16");
+    const { db, schema } = await import("../../db/index.ts");
+    const [aufnahme] = await db.select().from(schema.liquiditySnapshots);
+    expect(aufnahme).toMatchObject({ startBalance: 3_000_000_123, dailyBalances: Array(91).fill(3_000_000_123) });
+  });
+
   it("ohne bekannten Kontostand keine Aufnahme, sie folgt in derselben Woche, sobald er da ist", async () => {
     await konto("Ohne Saldo", "geschaeft", null);
     expect(await liquiditaet.runDueMomentaufnahme("2026-11-16")).toEqual({ aufgenommen: false, geloescht: 0 });

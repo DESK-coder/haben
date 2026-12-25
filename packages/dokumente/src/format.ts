@@ -1,5 +1,5 @@
 import { parseTextBlocks, parseTextFormatting, skontoFristen, type FormattedTextRun, type SkontoFrist, type TextBlock } from "@haben/core";
-import { TEXTS, type Texts } from "./i18n.ts";
+import { correctedTexts, TEXTS, type Texts } from "./i18n.ts";
 import type { DirectDebit, InvoiceDocument, OrderReferences, Seller } from "./types.ts";
 
 /** "2026-10-02" → "02.10.2026" */
@@ -33,7 +33,7 @@ export function servicePeriod(doc: InvoiceDocument): { from: string; to: string 
 
 type PaymentFields = Pick<
   InvoiceDocument,
-  "kind" | "totals" | "issueDate" | "dueDate" | "skonto" | "directDebit" | "paidPayment" | "paymentText" | "statusPaymentText" | "skontoTexts"
+  "kind" | "totals" | "issueDate" | "dueDate" | "skonto" | "directDebit" | "paidPayment" | "paymentText" | "statusPaymentText" | "skontoTexts" | "corrects"
 >;
 
 export function paidInvoicePayment(doc: Pick<InvoiceDocument, "kind" | "totals" | "paidPayment">): InvoiceDocument["paidPayment"] {
@@ -66,9 +66,9 @@ export function invoiceSkonto(doc: PaymentFields): SkontoFrist[] {
 /** Zahlungssatz unter der Summe, mit Skonto je Stufe; das XML bleibt wie BT-20 und BT-120 deutsch (siehe i18n.ts) */
 export function paymentSentence(doc: PaymentFields, t: Texts = TEXTS.de): string {
   // Auch ein positives Korrekturstorno bestätigt nur die Stornierung (https://github.com/Speicherstadt/haben/pull/821#issuecomment-6849630322).
-  if (doc.kind === "storno") return doc.statusPaymentText ?? t.cancellation;
+  if (doc.kind === "storno") return doc.statusPaymentText ?? correctedTexts(t, doc.corrects).cancellation;
   // Eine Rechnungskorrektur belegt eine Minderung, noch keine Auszahlung (Verrechnung: #274).
-  if (doc.totals.gross < 0 && doc.kind === "korrektur") return doc.statusPaymentText ?? t.correction;
+  if (doc.totals.gross < 0 && doc.kind === "korrektur") return doc.statusPaymentText ?? correctedTexts(t, doc.corrects).correction;
   if (doc.totals.gross < 0) return doc.statusPaymentText ?? t.noPayment;
   if (doc.totals.gross === 0) return doc.statusPaymentText ?? t.noPayment;
   const paid = paidInvoicePayment(doc);

@@ -1,3 +1,4 @@
+import { pruefeGruppen } from "./env-gruppen.ts";
 import { systemSmtpUrl, checkMailEnv, instanceMailEnv } from "./mail-env.ts";
 import { z } from "zod";
 import { parseOrigin } from "@haben/core";
@@ -73,6 +74,7 @@ export const envSchema = z
       .meta({ ebene: "instanz", benoetigt: SSO, description: "Name eines einzelnen Claims aus der UserInfo-Antwort, kein Pfad." }),
     OIDC_GROUP_INHABER: z.string().optional().meta({ ebene: "instanz", benoetigt: SSO, description: "Gruppe mit Inhaberrechten." }),
     OIDC_GROUP_STEUERBERATUNG: z.string().optional().meta({ ebene: "instanz", benoetigt: SSO, description: "Eigene Gruppe für den Lesezugang." }),
+    OIDC_GROUP_VERTRIEB: z.string().optional().meta({ ebene: "instanz", benoetigt: SSO, description: "Optionale Gruppe für Angebote und Rechnungsentwürfe." }),
     BETTER_AUTH_SECRET: z.string(pflicht("BETTER_AUTH_SECRET", "AUTH_SECRET")).min(32).meta({
       ebene: "auto",
       geheim: true,
@@ -282,14 +284,7 @@ export const envSchema = z
       for (const field of SSO_PFLICHT) {
         if (!value[field]?.trim()) ctx.addIssue({ code: "custom", path: [field], message: "fehlt für den SSO-Modus (OIDC_ONLY=true)" });
       }
-      // Gruppen werden exakt verglichen; Leerzeichen am Rand wären ein stiller Konfigurationsfehler
-      for (const field of ["OIDC_GROUP_INHABER", "OIDC_GROUP_STEUERBERATUNG"] as const) {
-        const group = value[field];
-        if (group && group !== group.trim()) ctx.addIssue({ code: "custom", path: [field], message: "ohne Leerzeichen am Anfang oder Ende" });
-      }
-      if (value.OIDC_GROUP_INHABER && value.OIDC_GROUP_INHABER === value.OIDC_GROUP_STEUERBERATUNG) {
-        ctx.addIssue({ code: "custom", path: ["OIDC_GROUP_STEUERBERATUNG"], message: "muss sich von OIDC_GROUP_INHABER unterscheiden" });
-      }
+      pruefeGruppen(value, ctx);
       for (const field of ["OIDC_ISSUER", "BETTER_AUTH_URL"] as const) {
         // Eine ungültige URL hat Zod schon gemeldet; superRefine läuft trotzdem
         if (!value[field] || !URL.canParse(value[field])) continue;

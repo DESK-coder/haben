@@ -1,4 +1,4 @@
-import { HORIZONT_KEYS, inCents, MINDESTBESTAND_MAX } from "@haben/core";
+import { ALLE_KUNDEN, HORIZONT_KEYS, inCents, MINDESTBESTAND_MAX, SZENARIO_TAGE_MAX } from "@haben/core";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { liquiditaetsvorschau, mindestbestandWarnung } from "../modules/liquiditaet/index.ts";
@@ -8,12 +8,19 @@ import { today } from "../today.ts";
 
 /**
  * Liquiditätsvorschau für die Seite „Auswertungen › Liquidität“ (#1381); `ueberfaellige: false` lässt überfällige Forderungen
- * weg, `skonto: true` nimmt Verbindlichkeiten zum Skonto-Termin (#2538)
+ * weg, `skonto: true` nimmt Verbindlichkeiten zum Skonto-Termin (#2538), `szenario` rechnet daneben „Kunde zahlt N Tage später“ (#2539)
  */
 export const getLiquiditaet = createServerFn({ method: "GET" })
   .middleware([readMiddleware])
-  .validator(z.object({ horizont: z.enum(HORIZONT_KEYS), ueberfaellige: z.boolean(), skonto: z.boolean() }))
-  .handler(({ data }) => liquiditaetsvorschau(today(), data.horizont, { ueberfaellige: data.ueberfaellige, skonto: data.skonto }));
+  .validator(
+    z.object({
+      horizont: z.enum(HORIZONT_KEYS),
+      ueberfaellige: z.boolean(),
+      skonto: z.boolean(),
+      szenario: z.object({ kunde: z.union([z.literal(ALLE_KUNDEN), z.uuid()]), tage: z.number().int().min(1).max(SZENARIO_TAGE_MAX) }).optional(),
+    }),
+  )
+  .handler(({ data: { horizont, ...optionen } }) => liquiditaetsvorschau(today(), horizont, optionen));
 
 /**
  * Für „Zu erledigen“ in der Übersicht: erster Tag der nächsten 13 Wochen unter dem Mindestbestand, sonst null. Ein Fehler

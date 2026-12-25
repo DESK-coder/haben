@@ -1,4 +1,4 @@
-import { cancellationProblem, correctionBalance, formatEuro, type TaxBreakdown, type TaxShare } from "@haben/core";
+import { belegartWorte, cancellationProblem, correctionBalance, formatEuro, type TaxBreakdown, type TaxShare } from "@haben/core";
 import { and, eq, gt, inArray, ne } from "drizzle-orm";
 import { formatDate } from "../../../lib/format.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
@@ -46,7 +46,8 @@ export async function originalProblem(original: Invoice, q: Db | Tx = db, of?: I
 export async function reductionProblem(invoice: Invoice, original: Invoice, q: Db | Tx = db, neueZeilen?: InvoiceLine[]): Promise<string | null> {
   if (invoice.kind !== "korrektur") return null;
   const rest = await gesamtstand(invoice, q, neueZeilen);
-  if (rest.netto < 0) return "Die Korrekturen mindern die Rechnung unter 0";
+  const { wort } = belegartWorte(original.documentType);
+  if (rest.netto < 0) return `Die Korrekturen mindern die ${wort} unter 0`;
   if (original.variant === "schluss" && rest.problem) return rest.problem;
   // Heute und an jedem Tag ab dem Datum der Korrektur, an dem sich der Stand ändert, je mit Korrekturen und Ausbuchungen
   // bis zu diesem Tag: Eine später aufgehobene Ausbuchung zählt in dem Zeitraum, für den die Korrektur die Umsatzsteuer
@@ -55,11 +56,11 @@ export async function reductionProblem(invoice: Invoice, original: Invoice, q: D
   // Tag. Seither aufgehoben ist sie nur, wenn heute weniger ausgebucht ist; sonst liegt es an einer späteren Korrektur,
   // etwa einer, die einen Satz erhöht
   const ausgebuchtHeute = await invoiceEntgeltWrittenOff(original.id, q);
-  const heute = ausbuchungProblem(rest, ausgebuchtHeute);
+  const heute = ausbuchungProblem(rest, ausgebuchtHeute, wort);
   if (heute) return heute;
   for (const tag of await stichtage(invoice, original, q)) {
     const ausgebucht = await invoiceEntgeltWrittenOff(original.id, q, tag);
-    const problem = ausbuchungProblem(await gesamtstandAm(invoice, original, rest, tag, q), ausgebucht, {
+    const problem = ausbuchungProblem(await gesamtstandAm(invoice, original, rest, tag, q), ausgebucht, wort, {
       tag,
       aufgehoben: ausgebucht.amount > ausgebuchtHeute.amount,
     });
@@ -78,6 +79,7 @@ export async function reductionProblem(invoice: Invoice, original: Invoice, q: D
 function ausbuchungProblem(
   rest: Gesamtstand,
   ausgebucht: { amount: number; shares: TaxShare[] },
+  wort: string,
   frueher?: { tag: string; aufgehoben: boolean },
 ): string | null {
   if (ausgebucht.amount <= 0) return null;
@@ -90,9 +92,9 @@ function ausbuchungProblem(
   if (!unterAnteil && brutto >= ausgebucht.amount) return null;
   if (frueher) {
     const datum = frueher.aufgehoben ? "auf den Tag der Aufhebung oder später" : "später";
-    return `Am ${formatDate(frueher.tag)} waren ${formatEuro(ausgebucht.amount)} als Skonto oder Forderungsausfall ausgebucht; ab ihrem Datum dürfen die Korrekturen die Rechnung an keinem Tag brutto unter den damals ausgebuchten Teil mindern, insgesamt und je Steuersatz. Datiere die Korrektur sonst ${datum}`;
+    return `Am ${formatDate(frueher.tag)} waren ${formatEuro(ausgebucht.amount)} als Skonto oder Forderungsausfall ausgebucht; ab ihrem Datum dürfen die Korrekturen die ${wort} an keinem Tag brutto unter den damals ausgebuchten Teil mindern, insgesamt und je Steuersatz. Datiere die Korrektur sonst ${datum}`;
   }
-  return `${formatEuro(ausgebucht.amount)} sind als Skonto oder Forderungsausfall ausgebucht; die Korrekturen dürfen die Rechnung brutto höchstens bis auf den ausgebuchten Teil mindern, insgesamt und je Steuersatz. Hebe sonst zuerst die Ausbuchung auf, ein Skonto zu einer Zahlung im Bankabgleich mit deren Zuordnung, zu einer Bareinnahme mit deren Storno im Kassenbuch`;
+  return `${formatEuro(ausgebucht.amount)} sind als Skonto oder Forderungsausfall ausgebucht; die Korrekturen dürfen die ${wort} brutto höchstens bis auf den ausgebuchten Teil mindern, insgesamt und je Steuersatz. Hebe sonst zuerst die Ausbuchung auf, ein Skonto zu einer Zahlung im Bankabgleich mit deren Zuordnung, zu einer Bareinnahme mit deren Storno im Kassenbuch`;
 }
 
 /**
@@ -112,7 +114,8 @@ export async function aufgehobenProblem(original: Invoice, q: Db | Tx): Promise<
   if (original.variant === "schluss" || original.paymentMethod === "bereits_bezahlt") return null;
   const [offen] = await listInvoices(today(), original.id, q);
   if (offen?.open !== original.gross) return null;
-  return "Diese Korrektur hebt die ganze Rechnung auf. Das ist ein Storno: storniere die Rechnung, statt die Korrektur festzuschreiben";
+  const { wort } = belegartWorte(original.documentType);
+  return `Diese Korrektur hebt die ganze ${wort} auf. Das ist ein Storno: storniere die ${wort}, statt die Korrektur festzuschreiben`;
 }
 
 /**

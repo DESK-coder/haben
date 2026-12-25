@@ -46,7 +46,7 @@ export const getZugaenge = createServerFn({ method: "GET" })
 
 const baseUrl = () => env().BETTER_AUTH_URL.replace(/\/$/, "");
 
-/** Neue Einladung für die Steuerberatung; der Link kommt nur in dieser Antwort vor */
+/** Neue Einladung für die Steuerberatung oder „vertrieb“; der Link kommt nur in dieser Antwort vor */
 export const createInvitationFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(invitationInputSchema)
@@ -104,7 +104,7 @@ export const checkInvitation = createServerFn({ method: "GET" })
     if (ssoOnly()) return { valid: false as const, unavailable: true as const };
     const invitation = await openInvitation(data);
     return invitation
-      ? { valid: true as const, label: invitation.label, expiresAt: invitation.expiresAt }
+      ? { valid: true as const, role: invitation.role, label: invitation.label, expiresAt: invitation.expiresAt }
       : { valid: false as const, unavailable: false as const };
   });
 

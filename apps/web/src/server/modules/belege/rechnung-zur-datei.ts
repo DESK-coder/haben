@@ -1,3 +1,4 @@
+import type { InvoiceDocumentType } from "@haben/core";
 import { and, eq, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { cancelledIds } from "../rechnungen/index.ts";
@@ -6,6 +7,7 @@ import { cancelledIds } from "../rechnungen/index.ts";
 export interface RechnungZurDatei {
   rechnungId: string | null;
   rechnungStorniert: boolean;
+  rechnungDocumentType: InvoiceDocumentType | null;
 }
 
 /**
@@ -15,10 +17,10 @@ export interface RechnungZurDatei {
 export async function rechnungZurDatei(sha256: string, q: Db | Tx = db): Promise<RechnungZurDatei> {
   const rechnungStorniert = sql<boolean>`${schema.invoices.id} in (${cancelledIds})`;
   const [rechnung] = await q
-    .select({ rechnungId: schema.invoices.id, rechnungStorniert })
+    .select({ rechnungId: schema.invoices.id, rechnungStorniert, rechnungDocumentType: schema.invoices.documentType })
     .from(schema.invoices)
     .where(and(eq(schema.invoices.pdfSha256, sha256), eq(schema.invoices.status, "final")))
     .orderBy(rechnungStorniert)
     .limit(1);
-  return rechnung ?? { rechnungId: null, rechnungStorniert: false };
+  return rechnung ?? { rechnungId: null, rechnungStorniert: false, rechnungDocumentType: null };
 }

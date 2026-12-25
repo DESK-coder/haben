@@ -1,3 +1,4 @@
+import { DEFAULT_OPTIONS } from "@haben/core";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -145,6 +146,14 @@ describe("Stundennachweis (#417)", () => {
 
   it("ohne Einträge gibt es keinen Nachweis", () => {
     expect(timesheetPdf(doc({ entries: [] }))).toBeNull();
+  });
+
+  it.skipIf(!hasPoppler)("gibt den Fußspalten ihre Breite wie die Rechnung: Die IBAN steht in einer Zeile (#1649)", () => {
+    const options = { ...DEFAULT_OPTIONS, footerCustom: true, footerColumns: ["{telefon}", "Geschäftskonto {bank}, IBAN {iban}", "{steuernummer}"] };
+    const woerter = pdfWords(timesheetPdf(doc({ options }))!.pdf);
+    const konto = woerter.find((wort) => wort.text === "Geschäftskonto")!;
+    const zeile = woerter.filter((wort) => Math.abs(wort.y0 - konto.y0) < 1 && wort.x0 >= konto.x0).map((wort) => wort.text);
+    expect(zeile.join(" ")).toContain("IBAN DE89 3704 0044 0532 0130 00");
   });
 
   // Projekt und Tätigkeit dürfen je 200 Zeichen haben (server/functions/leistungen.ts); das PDF ist ab dem Festschreiben

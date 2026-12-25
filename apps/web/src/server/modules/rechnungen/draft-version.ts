@@ -5,7 +5,8 @@ import { db, schema, type Db, type Tx } from "../../db/index.ts";
  * Stand eines Entwurfs von Rechnung, Angebot und Lieferschein. Speichern und Festschreiben sind im Browser zwei Aufrufe;
  * dazwischen kann ein zweiter Tab oder die REST-API den Entwurf ändern. Das Festschreiben bekommt den Stand, den das
  * Formular zeigt, und bricht unter der Sperre des Entwurfs ab, wenn er nicht mehr gilt. Ebenso das Speichern direkt vor
- * dem Festschreiben, sonst überschriebe es die Änderung des anderen Tabs ungesehen. Ohne Stand (REST-API, MCP,
+ * dem Festschreiben, sonst überschriebe es die Änderung des anderen Tabs ungesehen. Ändern über die
+ * REST-API nennt den Stand, den es gelesen hat, und beginnt sonst von vorn (api/draft-changed.ts). Ohne Stand (MCP,
  * Serienrechnung) bleibt beides wie bisher.
  *
  * Der Stand ist ein Hash aus `xmin` der Zeile, also der Transaktion, die sie zuletzt geschrieben hat (wie bei der
@@ -49,6 +50,9 @@ export async function withDraftVersion<T>(kind: DraftKind, id: string, read: () 
   if (attempt === 3 || (await draftVersion(db, kind, id)) === version) return { version, result };
   return withDraftVersion(kind, id, read, attempt + 1);
 }
+
+/** Hat seit `version` jemand den Entwurf geändert, festgeschrieben oder gelöscht? */
+export const draftChangedSince = async (kind: DraftKind, id: string, version: string) => (await draftVersion(db, kind, id)) !== version;
 
 export const DRAFT_CHANGED =
   "Der Entwurf wurde zwischenzeitlich geändert. Lade die Seite neu und prüfe ihn, bevor du festschreibst; was du hier noch nicht gespeichert hast, geht dabei verloren.";

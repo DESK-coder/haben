@@ -230,7 +230,9 @@ describe.skipIf(!testDatabaseUrl)("Offener Beleg derselben Datei beim Übernehme
     const { id: invoiceId } = await uebernehmen("gutschrift", storniert.postfach, { bytes, number: "PG-815" });
     await rechnungen.cancelInvoice(actor, invoiceId, "2026-09-20");
     await belege.ablegenZuruecknehmen(actor, storniert.id);
-    await expect(belege.einliefernGutschrift(actor, storniert.id)).rejects.toThrow(/ist storniert.*nur mit einer anderen Nummer/);
+    await expect(belege.einliefernGutschrift(actor, storniert.id)).rejects.toThrow(
+      /^Die Gutschrift aus dieser Datei ist storniert.*nur mit einer anderen Nummer/,
+    );
     expect(await stand(storniert.id)).toEqual(OFFEN);
   });
 

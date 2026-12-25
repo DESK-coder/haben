@@ -1,11 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { createUnit, listUnits, setUnitArchived } from "../modules/stammdaten/index.ts";
-import { authMiddleware } from "../middleware.ts";
+import { authMiddleware, verkaufMiddleware } from "../middleware.ts";
 
 /** Eigene Mengeneinheiten (#748), auch archivierte */
 export const getUnits = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
+  .middleware([verkaufMiddleware])
   .handler(() => listUnits());
 
 export const addUnit = createServerFn({ method: "POST" })

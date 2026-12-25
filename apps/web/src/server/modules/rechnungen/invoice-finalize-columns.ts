@@ -18,6 +18,8 @@ export function procedureColumns(invoice: Invoice) {
   };
 }
 
-export function documentReference(invoice: Pick<Invoice, "number" | "issueDate"> | null | undefined) {
-  return invoice?.number ? { number: invoice.number, issueDate: invoice.issueDate } : null;
+export function documentReference(invoice: Pick<Invoice, "number" | "issueDate" | "documentType"> | null | undefined) {
+  if (!invoice?.number) return null;
+  const { number, issueDate, documentType } = invoice;
+  return { number, issueDate, ...(documentType ? { documentType } : {}) };
 }

@@ -3,6 +3,7 @@ import type { z } from "zod";
 import {
   createQuoteDraft,
   deleteQuoteDraft,
+  draftChangedSince,
   findQuoteIdByReference,
   getQuote,
   listQuotes,
@@ -11,9 +12,11 @@ import {
   quoteDraftSchema,
   texteNachKundenwechsel,
   updateQuoteDraft,
+  withDraftVersion,
 } from "../rechnungen/index.ts";
 import { getContact } from "../stammdaten/index.ts";
 import { isUniqueViolation } from "../../errors.ts";
+import { repeatWhenDraftChanged } from "./draft-changed.ts";
 import { fail, issuesOnlyAt, noContent, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { contactProblem } from "./invoices.ts";
 import { kundenSteuer } from "./kontakt-steuer.ts";
@@ -191,11 +194,13 @@ function validatePatched(merged: Record<string, unknown>) {
 }
 
 /** Ändert nur die genannten Felder eines Entwurfs; lines ersetzt alle Positionen, Gesamtrabatt und Zahlungsplan bleiben */
-export async function updateQuoteHandler(request: ApiRequest): Promise<ApiResult> {
+export const updateQuoteHandler = repeatWhenDraftChanged(updateQuote);
+
+async function updateQuote(request: ApiRequest): Promise<ApiResult | null> {
   const shape = validate(quoteDraftPatchSchema, request.body);
   if ("failure" in shape) return shape.failure;
-  const found = await getQuote(request.params.id!);
-  if (!found) return notFound(QUOTE_NOT_FOUND);
+  const { version, result: found } = await withDraftVersion("angebot", request.params.id!, () => getQuote(request.params.id!));
+  if (!found || !version) return notFound(QUOTE_NOT_FOUND);
   const { quote, lines } = found;
   if (quote.status !== "draft") return fail("conflict", LOCKED);
   const body = { ...(request.body as Record<string, unknown>) };
@@ -213,7 +218,12 @@ export async function updateQuoteHandler(request: ApiRequest): Promise<ApiResult
   if ("failure" in input) return input.failure;
   const problem = await contactProblem(input.data.contactId);
   if (problem) return problem;
-  await updateQuoteDraft(request.actor, quote.id, input.data);
+  try {
+    await updateQuoteDraft(request.actor, quote.id, input.data, version);
+  } catch (error) {
+    if (await draftChangedSince("angebot", quote.id, version)) return null;
+    throw error;
+  }
   return respondWith(quote.id, request);
 }
 

@@ -1,3 +1,4 @@
+import { NurFuerAndere } from "../lib/use-rolle.tsx";
 import { advanceUsesPayments, CURRENCY_CODE, TAX_TREATMENTS, vatTerritory } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
@@ -65,7 +66,10 @@ export function InvoiceEditorDetails({ editor }: { editor: InvoiceEditorModel })
       </EditorHeaderGrid>
       {!contacts.length && (
         <p className="small muted" style={{ margin: 0 }}>
-          Noch keine Kontakte. <Link to="/kontakte/neu">Kunden anlegen</Link>
+          Noch keine Kontakte.{" "}
+          <NurFuerAndere>
+            <Link to="/kontakte/neu">Kunden anlegen</Link>
+          </NurFuerAndere>
         </p>
       )}
     </section>

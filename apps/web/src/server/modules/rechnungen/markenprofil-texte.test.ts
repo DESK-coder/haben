@@ -1,4 +1,4 @@
-import { DUNNING_TEXTS } from "@haben/core";
+import { DUNNING_TEXTS, dunningTexts } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -121,6 +121,11 @@ describe.skipIf(!testDatabaseUrl)("Texte je Markenprofil (Postgres, #245)", () =
     const final = await invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
     expect((await dunning.dunningDraft(final.id, "2026-10-15"))?.texts[1]).toEqual({ intro: "Erinnerung vom Studio", closing: DUNNING_TEXTS[1].closing });
     expect((await dunning.mahnTexte(null))[1]).toEqual({ intro: DUNNING_TEXTS[1].intro, closing: DUNNING_TEXTS[1].closing });
+    // Erhaltene Gutschrift (#3744): Der Text der Marke bleibt, die Vorgaben daneben nennen die Gutschrift
+    expect((await dunning.mahnTexte(studio, "gutschrift"))[1].intro).toBe("Erinnerung vom Studio");
+    const ohneMarke = await dunning.mahnTexte(null, "gutschrift");
+    expect(ohneMarke).toEqual(dunningTexts("gutschrift"));
+    expect(ohneMarke[1].intro).toContain("Gutschrift");
   });
 
   it("Auftragsbestätigung zum Angebot der Marke: ihr Standardtext", async () => {

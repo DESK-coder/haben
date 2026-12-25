@@ -10,9 +10,10 @@ import { Field } from "./Field.tsx";
 import { LineAmount } from "./LineCell.tsx";
 import { duplizierenAktionen, lineLayoutActions, PREIS_AUSBLENDEN_HINWEIS } from "./LineLayout.tsx";
 import { LineActions, LineHeader } from "./LineHeader.tsx";
-import { ZeroHint, zeroHintId } from "./LineErrors.tsx";
+import { ConfirmationHint, confirmationHintId, confirmationOverrun, ZeroHint, zeroHintId } from "./LineErrors.tsx";
 import { Select } from "./Select.tsx";
 import type { InvoiceEditorModel } from "./use-invoice-editor.ts";
+import { useVertrieb } from "../lib/use-rolle.tsx";
 
 // Eine Position im Editor von Rechnung und Angebot: Bezeichnung mit Artikelsuche, Beschreibung, Zahlen und Knöpfe
 
@@ -42,6 +43,7 @@ export function EditorLineRow(props: { editor: InvoiceEditorModel; line: LineSta
   const { editor, line, index, nummer, griff } = props;
   const { editable, quote, updateLine } = editor;
   const zelle = zellenFehler(editor, line);
+  const overrun = confirmationOverrun(editor, line);
   return (
     <div className={quote && line.kind ? `line-row with-discount line-${line.kind}` : "line-row with-discount"} data-line-key={line.key}>
       {/* Griff und Nummer (wie die Spalte „Pos.“ auf dem Blatt: 3, im Angebot 1a, gegliedert 2.1, #2259) vorn, ⋯ und Mülleimer
@@ -70,9 +72,11 @@ export function EditorLineRow(props: { editor: InvoiceEditorModel; line: LineSta
         grossPrices={editor.grossPrices}
         fixedRate={editor.fixedRate}
         mitRabatt
+        mengeHinweisId={overrun ? confirmationHintId(line.key) : undefined}
         update={(patch) => updateLine(line.key, patch)}
       />
       {nullPosition(editor.parsed[index]!) && <ZeroHint lineKey={line.key} />}
+      {overrun && <ConfirmationHint lineKey={line.key} {...overrun} />}
     </div>
   );
 }
@@ -90,6 +94,7 @@ export function LineZahlen({
   fixedRate,
   mitRabatt,
   preisHinweisId,
+  mengeHinweisId,
   update,
 }: {
   line: LineState;
@@ -104,6 +109,8 @@ export function LineZahlen({
   mitRabatt: boolean;
   /** Id eines Hinweises zum Einzelpreis unter der Position */
   preisHinweisId?: string | undefined;
+  /** Id eines Hinweises zur Menge unter der Position */
+  mengeHinweisId?: string | undefined;
   update: (patch: Partial<LineState>) => void;
 }) {
   return (
@@ -115,6 +122,7 @@ export function LineZahlen({
         unit={line.unit}
         units={units}
         error={zelle("menge")}
+        describedBy={mengeHinweisId}
         onQuantity={(quantity) => update({ quantity })}
         onUnit={(unit) => update({ unit })}
       />
@@ -238,6 +246,7 @@ function LineTitle({
 function InvoiceLineActions(props: { editor: InvoiceEditorModel; line: LineState; index: number; nummer: string; p: InvoiceEditorModel["parsed"][number] }) {
   const { editor, line, index, nummer, p } = props;
   const { articles, busy, grossPrices, language, lines, pruefePosition, quote, setDirty, setLines, storeAsArticle, updateLine } = editor;
+  const vertrieb = useVertrieb();
   // Verglichen mit den Texten, die der Artikel in der Sprache des Belegs einfügt (#2150)
   const inCatalog = articles.some(
     (a) =>
@@ -263,7 +272,7 @@ function InvoiceLineActions(props: { editor: InvoiceEditorModel; line: LineState
           ueberschrift: line.kind !== "alternative",
         }),
         ...(quote ? kindActions(editor, index, positionNumbers(lines, quote, editor.groupedNumbering)) : []),
-        ...(inCatalog
+        ...(inCatalog || vertrieb
           ? []
           : [{ key: "artikel", label: "Als Artikel speichern", trenner: true, disabled: busy, onSelect: () => pruefePosition(line.key) && storeAsArticle(p) }]),
       ]}

@@ -26,7 +26,7 @@ Haben läuft als vier Container in einem eigenen Netz:
 | --- | --- |
 | Einen eigenen Linux-Server oder VPS | **[Podman Quadlets](#podman-quadlets)** (empfohlen) |
 | Ein NAS oder ein Panel | Die Vorlage für [Synology](synology.md), [TrueNAS SCALE](truenas.md), [Unraid](unraid.md), [Coolify](coolify.md) oder die Anleitung für [Plesk](plesk.md) |
-| Mehrere Instanzen auf einem Server | [Docker Compose](#docker-compose) mit dem [Werkzeug für Instanzen](installation-instanzen.md#mit-dem-werkzeug) |
+| Mehrere Instanzen auf einem Server | Das [Werkzeug für Instanzen](installation-instanzen.md#mit-dem-werkzeug), mit Docker Compose oder [Podman Quadlets](installation-instanzen.md#mit-podman-quadlets) |
 | Einen Kubernetes-Cluster | Das Helm-Chart für [Kubernetes](kubernetes.md) |
 | Docker schon im Einsatz, oder nur zum Ausprobieren | [Docker Compose](#docker-compose) |
 

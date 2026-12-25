@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import type { useAction } from "../lib/use-action.ts";
 import { useBereichAktiv } from "../lib/use-bereich.ts";
+import { useVertrieb } from "../lib/use-rolle.tsx";
 import { copyInvoiceAsDraft, copyInvoiceAsReplacementDraft } from "../server/functions/invoices.ts";
 import { copyQuoteFn } from "../server/functions/quotes.ts";
 
@@ -24,8 +25,11 @@ export function useInvoiceCopy(invoice: CopySource | null, action: ActionState, 
   const copyQuote = useServerFn(copyQuoteFn);
   const navigate = useNavigate();
   const schreiben = useBereichAktiv("rechnungserstellung");
+  const vertrieb = useVertrieb();
   if (!invoice || (invoice.kind === "rechnung" ? invoice.variant !== null : invoice.kind !== "angebot")) return null;
   const quote = invoice.kind === "angebot";
+  // Rechnungen kopiert „vertrieb“ nicht (#607), Angebote schon
+  if (vertrieb && !quote) return null;
   // Ohne „Rechnungen schreiben“ keine Kopie einer Rechnung; die Ersatzrechnung nach einem Storno bleibt, sie berichtigt
   if (!schreiben && !quote && !replacement) return null;
   return () => {

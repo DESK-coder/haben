@@ -1,4 +1,4 @@
-import { formatEuro } from "@haben/core";
+import { belegartWorte, formatEuro } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { formatDate } from "../lib/format.ts";
@@ -33,6 +33,7 @@ export function ForeignCancellationForm({
 }) {
   const { error, busy, adopt } = useStornoUebernahme({ file, proposal, cancels, postfach, onAdopted });
   const [frage, setFrage] = useState(false);
+  const { wort } = belegartWorte(cancels.documentType);
   const gross = proposal.taxes.reduce((sum, t) => sum + t.net + t.tax, 0);
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -46,7 +47,7 @@ export function ForeignCancellationForm({
         <div className="banner banner-info" role="status">
           <Icon name="info" />
           <span>
-            Die Datei storniert die Rechnung {cancels.number} vom {formatDate(cancels.issueDate)} über {formatEuro(cancels.gross)}
+            Die Datei storniert die {wort} {cancels.number} vom {formatDate(cancels.issueDate)} über {formatEuro(cancels.gross)}
             {cancels.contactName ? ` an ${cancels.contactName}` : ""}. Haben bucht das Storno zu seinem Datum; Nummer und PDF bleiben wie im Fremdsystem.
           </span>
         </div>
@@ -67,7 +68,7 @@ export function ForeignCancellationForm({
         confirmLabel="Storno übernehmen"
         facts={[
           { label: "Nummer", value: proposal.number },
-          { label: "Zur Rechnung", value: cancels.number },
+          { label: `Zur ${wort}`, value: cancels.number },
           ...(cancels.contactName ? [{ label: "Kunde", value: cancels.contactName }] : []),
           { label: "Betrag", value: formatEuro(gross), strong: true },
         ]}

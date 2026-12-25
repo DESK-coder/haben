@@ -21,6 +21,7 @@ export const Route = createFileRoute("/api/rechnung/$id/$datei")({
             number: schema.invoices.number,
             kind: schema.invoices.kind,
             variant: schema.invoices.variant,
+            documentType: schema.invoices.documentType,
             language: schema.invoices.language,
             pdf: schema.invoices.pdf,
             sha256: schema.invoices.pdfSha256,

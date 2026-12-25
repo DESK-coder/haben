@@ -2,10 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { UserError } from "../errors.ts";
 import { formDateien } from "../teil-upload.ts";
-import { authMiddleware } from "../middleware.ts";
+import { authMiddleware, verkaufMiddleware } from "../middleware.ts";
 import { draftVersionSchema } from "./schemas.ts";
 import { MAX_DOCUMENT_SIZE } from "../modules/belege/index.ts";
 import {
+  addInvoiceAttachment,
   addQuoteAttachment,
   attachDeliveryNoteToInvoice,
   deliveryNotesForInvoice,
@@ -18,6 +19,7 @@ import {
   removeQuoteAttachment,
   removeQuoteDefaultAttachment,
   uploadInvoiceAttachment,
+  nurEntwurf,
 } from "../modules/rechnungen/index.ts";
 
 /** Zusätzliche Anhänge an Rechnung (#272) oder Angebot (#415), dazu die Standardanhänge für Angebote in den Einstellungen */
@@ -50,12 +52,19 @@ const ACTIONS: Record<AttachmentKind, Actions> = {
   },
 };
 
+/** „vertrieb“ (#607): Anhänge an Angeboten und Rechnungsentwürfen; Standardanhänge sind eine Einstellung */
+async function pruefeAnhang(role: string, kind: AttachmentKind, ownerId: string) {
+  if (role !== "vertrieb") return;
+  if (kind === "standard") throw new UserError("Standardanhänge ändert der Inhaber.");
+  if (kind === "rechnung") await nurEntwurf(ownerId);
+}
+
 /** Ohne Beleg steht hier keine ID; die Aktionen der Standardanhänge lesen sie nicht */
 const NO_OWNER = "";
 
 /** Zusätzliche PDF-Anhänge an einen Entwurf hängen; jede Datei mit eigenem Ergebnis */
 export const uploadInvoiceAttachments = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
+  .middleware([verkaufMiddleware])
   .validator((data: unknown) => {
     if (!(data instanceof FormData)) throw new UserError("FormData erwartet");
     const kind = attachmentKind.safeParse(data.get("kind"));
@@ -72,7 +81,10 @@ export const uploadInvoiceAttachments = createServerFn({ method: "POST" })
     return { kind: kind.data, ownerId: ownerId.data, files, basis: parsedBasis?.data };
   })
   .handler(async ({ data, context }) => {
-    const { add } = ACTIONS[data.kind];
+    await pruefeAnhang(context.user.role, data.kind, data.ownerId);
+    // „vertrieb“ (#607) nur an den gesperrten Entwurf: uploadInvoiceAttachment reichte an einer eben festgeschriebenen nach
+    const nurAnEntwurf = context.user.role === "vertrieb" && data.kind === "rechnung";
+    const add = nurAnEntwurf ? addInvoiceAttachment : ACTIONS[data.kind].add;
     const results: { filename: string; id?: string; duplicate?: boolean; error?: string }[] = [];
     // let: Stand des Entwurfs von Datei zu Datei weiterreichen; einmal null, bleibt er es
     let version: string | null | undefined = data.basis;
@@ -96,13 +108,14 @@ export const uploadInvoiceAttachments = createServerFn({ method: "POST" })
   });
 
 export const removeInvoiceAttachmentFn = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
+  .middleware([verkaufMiddleware])
   .validator(
     z
       .object({ kind: attachmentKind, ownerId: z.uuid().optional(), id: z.uuid(), basis: draftVersionSchema.optional() })
       .refine((d) => !ACTIONS[d.kind].owned || d.ownerId, { message: "Beleg fehlt." }),
   )
   .handler(async ({ data, context }) => {
+    await pruefeAnhang(context.user.role, data.kind, data.ownerId ?? NO_OWNER);
     const removed = await ACTIONS[data.kind].remove(context.user.id, data.ownerId ?? NO_OWNER, data.id, data.basis);
     return { ok: true, version: removed.version };
   });

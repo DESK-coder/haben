@@ -1,5 +1,5 @@
 import { tabTitel } from "../../../lib/tab-titel.ts";
-import { describeExchangeRate, discountFromColumns, formatExchangeRate, istTabellenkurs, type UnitLabel } from "@haben/core";
+import { belegartWorte, describeExchangeRate, discountFromColumns, formatExchangeRate, istTabellenkurs, type UnitLabel } from "@haben/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { InvoiceAttachments } from "../../../components/InvoiceAttachments.tsx";
 import { InvoiceEditor } from "../../../components/InvoiceEditor.tsx";
@@ -12,7 +12,13 @@ import { FinalInvoice } from "./-rechnung-festgeschrieben.tsx";
 export const Route = createFileRoute("/_app/rechnungen/$id")({
   loader: ({ params }) => getInvoiceDetail({ data: params.id }),
   head: ({ loaderData }) => ({
-    meta: [{ title: tabTitel(loaderData?.invoice.number ? `Rechnung ${loaderData.invoice.number}` : "Rechnungsentwurf") }],
+    meta: [
+      {
+        title: tabTitel(
+          loaderData?.invoice.number ? `${belegartWorte(loaderData.invoice.documentType).wort} ${loaderData.invoice.number}` : "Rechnungsentwurf",
+        ),
+      },
+    ],
   }),
   component: InvoicePage,
 });
@@ -38,6 +44,7 @@ function InvoicePage() {
             corrects: data.corrects,
             replaces: data.replaces,
             correctionBasis: data.correctionBasis,
+            confirmationFrame: data.confirmationFrame,
           }}
           kind={invoice.kind}
           initial={draftInitial(data, invoice)}

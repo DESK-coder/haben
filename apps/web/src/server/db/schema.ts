@@ -61,6 +61,7 @@ import {
   type PrivateUse,
   type PrivateUseRate,
   type AssetWithdrawal,
+  INVOICE_DOCUMENT_TYPES,
   type MailNamedTemplate,
   type MailTemplates,
   type SkontoStufe,
@@ -2062,6 +2063,12 @@ export const invoices = pgTable(
     correctsId: uuid("corrects_id"),
     /** Abschlags- oder Schlussrechnung; nur bei kind „rechnung“ */
     variant: text("variant", { enum: ["abschlag", "schluss"] }),
+    /**
+     * Belegart, wenn der Beleg anders heißt als nach `kind` (#3744): „gutschrift“ ist eine Gutschrift, die der Kunde im
+     * Gutschriftverfahren ausgestellt hat (§ 14 Abs. 2 Satz 5 UStG), gesetzt beim Übernehmen. Sie bestimmt nur, wie der Beleg
+     * heißt, nicht Buchung und Steuer. Leer heißt wie bisher; so bleiben auch vorher übernommene Gutschriften „Rechnung“.
+     */
+    documentType: text("document_type", { enum: INVOICE_DOCUMENT_TYPES }),
     /** null: vor #622 festgeschriebener Abschlag; dessen bisherige Versteuerung bleibt erhalten. */
     advanceType: text("advance_type", { enum: ["anzahlung", "teilleistung"] }),
     /** null: bisheriges Bilanzverfahren; neue GmbH-/UG-Anzahlungen werden erst mit der Leistung als Erlös gebucht. */
@@ -2167,6 +2174,7 @@ export const invoices = pgTable(
     uniqueIndex("invoices_external_ref").on(t.externalSource, t.externalId, t.externalSequence),
     check("invoices_final_has_number", sql`${t.status} = 'draft' or (${t.number} is not null and ${t.lockedAt} is not null)`),
     check("invoices_variant_kind", sql`${t.variant} is null or ${t.kind} = 'rechnung'`),
+    check("invoices_document_type", sql`${t.documentType} is null or (${t.documentType} = 'gutschrift' and ${t.kind} = 'rechnung' and ${t.variant} is null)`),
     check("invoices_advance_type", sql`${t.advanceType} is null or (${t.variant} = 'abschlag' and ${t.advanceType} in ('anzahlung', 'teilleistung'))`),
     check("invoices_advance_accounting", sql`${t.advanceAccounting} is null or ${t.advanceAccounting} = 'deferred'`),
     check("invoices_reduction_rule", sql`${t.reductionRule} is null or (${t.reductionRule} = 'rueckgewaehr' and ${t.kind} <> 'rechnung')`),

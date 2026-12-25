@@ -278,6 +278,12 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: melden und zustellen (Postgres)", (
     expect(empfaenger.received.map((e) => (JSON.parse(e.body) as { type: string }).type)).toEqual(Array.from({ length: 200 }, (_, i) => art(i)));
   });
 
+  it("speichert das Secret verschlüsselt", async () => {
+    const { secret } = await webhooks.createWebhook(actor, { url: empfaenger.url, events: ["kontakt.angelegt"] });
+    const [row] = await sql`select ciphertext from webhooks`;
+    expect(Buffer.from(row!.ciphertext).toString("utf8")).not.toContain(secret.slice(6));
+  });
+
   it("protokolliert Anlegen und Löschen im Audit-Log, das Secret nicht", async () => {
     const { webhook, secret } = await webhooks.createWebhook(actor, { url: empfaenger.url, events: ["kontakt.angelegt"], description: "n8n" });
     expect(await webhooks.deleteWebhook(actor, webhook.id)).toBe(true);

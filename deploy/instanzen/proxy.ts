@@ -124,14 +124,20 @@ export async function domainImCaddy(k: Kontext, domain: string, name: string): P
   return undefined;
 }
 
-/** Legt proxy/ an, wenn es fehlt, schreibt den Eintrag der Instanz und die Netze des Caddy */
-export async function proxyEintragen(k: Kontext, name: string, domain: string): Promise<void> {
+/** Caddyfile und der Eintrag der Instanz in sites/, gleich für Compose und Quadlets */
+export async function caddyDateien(k: Kontext, name: string, domain: string): Promise<void> {
   const dir = proxyDir(k);
   await mkdir(join(dir, "sites"), { recursive: true });
   if (!existsSync(join(dir, "Caddyfile")))
     await writeFile(join(dir, "Caddyfile"), `# Eine Datei je Instanz, angelegt von haben-instanzen.ts\n${GLOBALE_OPTIONEN}\nimport sites/*.caddy\n`);
-  if (!existsSync(join(dir, "compose.yml"))) await writeFile(join(dir, "compose.yml"), COMPOSE);
   await writeFile(join(dir, "sites", `${name}.caddy`), caddyBlock(domain, name));
+}
+
+/** Legt proxy/ an, wenn es fehlt, schreibt den Eintrag der Instanz und die Netze des Caddy */
+export async function proxyEintragen(k: Kontext, name: string, domain: string): Promise<void> {
+  const dir = proxyDir(k);
+  await caddyDateien(k, name, domain);
+  if (!existsSync(join(dir, "compose.yml"))) await writeFile(join(dir, "compose.yml"), COMPOSE);
   await writeFile(join(dir, "compose.override.yml"), netzeDatei(await netzeDerInstanzen(k)));
 }
 

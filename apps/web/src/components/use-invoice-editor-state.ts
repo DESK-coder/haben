@@ -158,6 +158,7 @@ function editorProps({ kind, initial, kontext, entwurf, rateInfo = null, attachm
     corrects: entwurf?.corrects ?? null,
     replaces: entwurf?.replaces ?? null,
     correctionBasis: entwurf?.correctionBasis ?? null,
+    confirmationFrame: entwurf?.confirmationFrame ?? [],
     rateInfo,
     attachments,
     keptDeductions,

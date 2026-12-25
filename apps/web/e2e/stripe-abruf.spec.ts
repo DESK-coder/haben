@@ -328,7 +328,7 @@ test("Ein fehlgeschlagener Abruf: Hinweis unter der Leiste mit „Zugang ändern
   await expect(page.getByRole("heading", { level: 2 }).filter({ hasText: /^(Banken|Zahlungsdienstleister)$/ })).toHaveText(["Zahlungsdienstleister"]);
   await expect(zeile().getByText("Fehlgeschlagen", { exact: true })).toBeVisible();
   // Knöpfe am Ende der Zeile, `⋯` zuletzt (DESIGN.md, Tabellen)
-  await expect(zeile().getByRole("cell").last().getByRole("button")).toHaveText(["Zugang ändern", "", ""]);
+  await expect(zeile().getByRole("cell").last().getByRole("button")).toHaveText(["Zugang ändern", "Jetzt abrufen", ""]);
   await expect(zeile().getByRole("cell").last().getByRole("button").last()).toHaveAccessibleName("Weitere Aktionen für Shop DE");
   expect(await axeVerstoesse(page), "Seite Verbindungen").toEqual([]);
   await mitDatenbank((sql) => sql`update psp_connections set last_error = null`);

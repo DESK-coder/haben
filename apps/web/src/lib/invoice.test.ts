@@ -8,6 +8,12 @@ describe("invoiceTitle", () => {
     expect(invoiceTitle("storno", "schluss")).toBe("Stornorechnung");
     expect(invoiceTitle("angebot")).toBe("Angebot");
   });
+
+  it("nennt eine im Gutschriftverfahren erhaltene Gutschrift so, nie ihr Storno (#3744)", () => {
+    expect(invoiceTitle("rechnung", null, "gutschrift")).toBe("Gutschrift");
+    expect(invoiceTitle("rechnung", null, null)).toBe("Rechnung");
+    expect(invoiceTitle("storno", null, null)).toBe("Stornorechnung");
+  });
 });
 
 describe("customerDraft (#1557)", () => {

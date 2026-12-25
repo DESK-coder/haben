@@ -2,12 +2,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { darf, siehtSeite, steuerberatungSieht } from "../lib/rollen.ts";
+import { darf, siehtSeite, startseite, steuerberatungSieht, vertriebSieht } from "../lib/rollen.ts";
 
 /*
- * Rechte der Rolle Steuerberatung (Roadmap Platz 10, Stufe 1). Diese Tests lesen alle Server Functions und API-Routen aus
- * dem Quelltext: Eine neue Funktion ist ohne Zutun nur für den Inhaber (`authMiddleware`); was die Steuerberatung lesen darf,
- * steht hier in einer Liste, die bei jeder Erweiterung bewusst angepasst wird.
+ * Rechte der Rollen Steuerberatung (Roadmap Platz 10, Stufe 1) und „vertrieb“ (#607). Diese Tests lesen alle Server
+ * Functions und API-Routen aus dem Quelltext: Eine neue Funktion ist ohne Zutun nur für den Inhaber (`authMiddleware`); was
+ * die anderen Rollen dürfen, steht hier in Listen, die bei jeder Erweiterung bewusst angepasst werden.
  */
 
 const server = fileURLToPath(new URL(".", import.meta.url));
@@ -31,10 +31,7 @@ const STEUERBERATUNG_LIEST = [
   "belegseiten.ts:getBelegSeitentext",
   "belegseiten.ts:sucheImBeleg",
   "eigene-konten.ts:getOwnAccounts",
-  "invoices.ts:getInvoiceDetail",
   "invoices.ts:getInvoiceSettlements",
-  "invoices.ts:getInvoiceTextHits",
-  "invoices.ts:getInvoices",
   "journal.ts:getJournal",
   "kostenstellen.ts:getCostCenters",
   "kostenstellen.ts:getBetriebe",
@@ -53,6 +50,42 @@ const STEUERBERATUNG_LIEST = [
   "search.ts:getRecentPaletteItems",
   "zugang.ts:getSteuerberatungStart",
 ];
+
+/** Lesen aus dem Verkauf für Steuerberatung und „vertrieb“; nur GET, Zahlungsdaten lässt der Handler für „vertrieb“ weg */
+const VERKAUF_LESEN = ["invoices.ts:getInvoiceDetail", "invoices.ts:getInvoiceTextHits", "invoices.ts:getInvoices"];
+
+/** Was „vertrieb“ sonst aufrufen darf, auch schreibend. Kein Festschreiben, Stornieren oder Versenden von Rechnungen. */
+const VERTRIEB = [
+  "articles.ts:getArticleDiscounts",
+  "invoice-attachments.ts:removeInvoiceAttachmentFn",
+  "invoice-attachments.ts:uploadInvoiceAttachments",
+  "invoice-mail.ts:getMailDraft",
+  "invoice-mail.ts:sendDocumentMail",
+  "invoices.ts:getNewInvoice",
+  "invoices.ts:removeInvoiceDraft",
+  "invoices.ts:renderDocumentPreview",
+  "invoices.ts:saveInvoiceDraft",
+  "leistungen.ts:billEntries",
+  "leistungen.ts:billManyEntries",
+  "leistungen.ts:getBillingPreview",
+  "leistungen.ts:getContactServiceSummary",
+  "leistungen.ts:getServiceEntries",
+  "quotes.ts:copyQuoteFn",
+  "quotes.ts:reviseQuoteFn",
+  "quotes.ts:decideQuote",
+  "quotes.ts:finalizeQuoteDraft",
+  "quotes.ts:getNewQuote",
+  "quotes.ts:getQuoteDetail",
+  "quotes.ts:getQuoteTextHits",
+  "quotes.ts:getQuotes",
+  "quotes.ts:invoiceFromQuote",
+  "quotes.ts:removeQuoteDraft",
+  "quotes.ts:saveQuoteDraft",
+  "units.ts:getUnits",
+];
+
+/** API-Routen mit `"verkauf"`: Entwürfe und Angebote samt Anhängen */
+const VERKAUF_ROUTEN = ["angebot/$id.ts", "angebotsanhang/$id.ts", "entwurf/angebot.$id.ts", "entwurf/rechnung.$id.ts", "entwurf/stundennachweis.$id.ts"];
 
 /** Ohne Anmeldung: Zustand für Anmelde- und Einrichtungsseite, Prüfung eines Einladungslinks oder Links für ein neues Passwort, ob es die OAuth-Zustimmung gibt. Alle lesen nur. */
 const OEFFENTLICH = ["oauth.ts:getOAuthAvailable", "setup.ts:getAuthState", "zugang.ts:checkInvitation", "zugang.ts:checkPasswordLink"];
@@ -180,6 +213,28 @@ describe("Rechte der Rollen", () => {
   });
 });
 
+describe("Rolle „vertrieb“", () => {
+  it("darf den Verkauf, weder die Buchhaltung noch Inhaberrechte", () => {
+    expect(darf("vertrieb", "verkauf")).toBe(true);
+    expect(darf("vertrieb", "verkauf-lesen")).toBe(true);
+    expect(darf("vertrieb", "lesen")).toBe(false);
+    expect(darf("vertrieb", "inhaber")).toBe(false);
+    expect(darf("steuerberatung", "verkauf")).toBe(false);
+    expect(darf("steuerberatung", "verkauf-lesen")).toBe(true);
+  });
+
+  it("sieht Angebote, Rechnungen und Zeiteinträge, keine Buchhaltung", () => {
+    for (const path of ["/angebote", "/angebote/neu", "/rechnungen", "/rechnungen/neu", "/leistungen", "/seiten/betreiber-1"]) {
+      expect(vertriebSieht(path), path).toBe(true);
+    }
+    for (const path of ["/", "/einstellungen", "/bank", "/belege", "/buchungen", "/kontakte", "/artikel", "/rechnungen/mahnwesen", "/steuerberatung"]) {
+      expect(vertriebSieht(path), path).toBe(false);
+    }
+    expect(startseite("vertrieb")).toBe("/angebote");
+    expect(siehtSeite("vertrieb", "/belege")).toBe(false);
+  });
+});
+
 describe("Server Functions", () => {
   const fns = serverFunctions();
 
@@ -192,14 +247,25 @@ describe("Server Functions", () => {
     expect(ohne.sort()).toEqual([...OEFFENTLICH].sort());
     for (const fn of fns.filter((f) => f.middleware.length > 0)) {
       expect(fn.middleware, fn.id).toHaveLength(1);
-      expect(["authMiddleware", "readMiddleware"], fn.id).toContain(fn.middleware[0]);
+      expect(["authMiddleware", "readMiddleware", "verkaufMiddleware", "verkaufLesenMiddleware"], fn.id).toContain(fn.middleware[0]);
     }
   });
 
-  it("jede schreibende Server Function (POST) ist nur für den Inhaber", () => {
+  it("jede schreibende Server Function (POST) ist nur für den Inhaber oder steht in der Liste von „vertrieb“", () => {
     const post = fns.filter((fn) => fn.method !== "GET");
     expect(post.length).toBeGreaterThan(100);
-    for (const fn of post) expect(fn.middleware, fn.id).toEqual(["authMiddleware"]);
+    for (const fn of post) expect(fn.middleware, fn.id).toEqual([VERTRIEB.includes(fn.id) ? "verkaufMiddleware" : "authMiddleware"]);
+  });
+
+  it("„vertrieb“ erreicht nur die geprüften Funktionen", () => {
+    const ids = (middleware: string) =>
+      fns
+        .filter((fn) => fn.middleware.includes(middleware))
+        .map((fn) => fn.id)
+        .sort();
+    expect(ids("verkaufMiddleware")).toEqual([...VERTRIEB].sort());
+    expect(ids("verkaufLesenMiddleware")).toEqual([...VERKAUF_LESEN].sort());
+    for (const id of VERKAUF_LESEN) expect(fns.find((fn) => fn.id === id)?.method, id).toBe("GET");
   });
 
   it("die Steuerberatung erreicht nur die geprüften lesenden Funktionen", () => {
@@ -247,7 +313,7 @@ describe("API-Routen", () => {
       );
       expect(zugriffe.length, route.id).toBeGreaterThan(0);
       if (zugriffe.every((z) => z === "lesen")) lesen.push(route.id);
-      else expect(zugriffe, route.id).toEqual(zugriffe.map(() => "inhaber"));
+      else expect(zugriffe, route.id).toEqual(zugriffe.map(() => (VERKAUF_ROUTEN.includes(route.id) ? "verkauf" : "inhaber")));
     }
     expect(lesen.sort()).toEqual([...STEUERBERATUNG_LAEDT].sort());
   });

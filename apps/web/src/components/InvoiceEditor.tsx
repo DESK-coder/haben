@@ -18,6 +18,7 @@ import { InvoiceEditorLines } from "./InvoiceEditorLines.tsx";
 import type { InvoiceEditorProps, LieferscheinBezug } from "./invoice-editor-types.ts";
 import { useInvoiceEditor } from "./use-invoice-editor.ts";
 import { VerlassenNachfragen } from "./VerlassenNachfragen.tsx";
+import { useVertrieb } from "../lib/use-rolle.tsx";
 
 export type { AbschlagOption, EditorInitial, QuoteOption } from "./invoice-editor-types.ts";
 export { previewNumber } from "./invoice-editor-number.ts";
@@ -41,6 +42,8 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
   const profil = editor.markenprofile.find((p) => p.id === editor.letterheadProfileId);
   const designDraft = useDesignDraft(profil?.design ?? seller.design);
   const [logo, setLogo] = useLoadedState(profil ? profil.logo : (seller.logo ?? null));
+  // Gestaltung, Logo und Lieferscheine sind nicht Sache von „vertrieb“ (#607)
+  const vertrieb = useVertrieb();
 
   return (
     <>
@@ -50,14 +53,18 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
 
       <PreviewLayout
         preview={preview}
-        design={{
-          panel: (
-            <MarkenprofilKontext.Provider value={profil?.id ?? null}>
-              <EditorDesignPanel draft={designDraft} kind={kind} lines={parsed} logo={logo} onLogoChanged={setLogo} />
-            </MarkenprofilKontext.Provider>
-          ),
-          onClosed: designDraft.discard,
-        }}
+        design={
+          vertrieb
+            ? undefined
+            : {
+                panel: (
+                  <MarkenprofilKontext.Provider value={profil?.id ?? null}>
+                    <EditorDesignPanel draft={designDraft} kind={kind} lines={parsed} logo={logo} onLogoChanged={setLogo} />
+                  </MarkenprofilKontext.Provider>
+                ),
+                onClosed: designDraft.discard,
+              }
+        }
         label="Vorschau"
         caption={quote ? "PDF" : format === "zugferd" ? "PDF/A-3 mit eingebettetem XML" : "XRechnung (XML) mit PDF-Sichtkopie"}
         sheet={<InvoiceEditorPreview alreadyPaid={alreadyPaid} revision={logo} design={designDraft} input={previewInput(editor)} />}
@@ -78,7 +85,7 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
               anhaenge={attachments?.(
                 abschnitt("anhaenge"),
                 { version: editor.shownVersion, anhang: editor.anhangLaeuft },
-                lieferscheinBezug(editor, props.initial.contactId),
+                vertrieb ? null : lieferscheinBezug(editor, props.initial.contactId),
               )}
             />
 

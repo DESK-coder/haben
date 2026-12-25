@@ -45,6 +45,7 @@ const readConfig = (root) => ({
   oidcGroupsClaim: value(root, "cg-oidc-groups-claim"),
   oidcGroupInhaber: value(root, "cg-oidc-group-inhaber"),
   oidcGroupSteuerberatung: value(root, "cg-oidc-group-steuer"),
+  oidcGroupVertrieb: value(root, "cg-oidc-group-vertrieb"),
 });
 
 /** @param {HTMLElement} root @param {string} id @param {boolean} show */

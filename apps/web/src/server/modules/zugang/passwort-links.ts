@@ -4,7 +4,7 @@ import { invitationHash } from "../../anmeldung.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { requireLocalManagement, ZugangError } from "./einladungen.ts";
-import { lockSteuerberatung } from "./zugaenge.ts";
+import { lockEingeladen } from "./zugaenge.ts";
 
 /*
  * Link für ein neues Passwort (#2300): Der Inhaber erzeugt ihn für einen Zugang der Steuerberatung, die damit ihr Passwort
@@ -26,7 +26,7 @@ export async function createPasswordLink(actor: string, userId: string, now = ne
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(now.getTime() + PASSWORT_LINK_GUELTIG_STUNDEN * 3_600_000);
   await withActor(actor, async (tx) => {
-    const { locked } = await lockSteuerberatung(tx, userId, "Das Passwort des Inhabers lässt sich so nicht neu setzen.");
+    const { locked } = await lockEingeladen(tx, userId, "Das Passwort des Inhabers lässt sich so nicht neu setzen.");
     if (locked) throw new ZugangError("Gib den Zugang zuerst frei; ein gesperrter Zugang meldet sich nicht an.");
     await tx
       .update(schema.passwordResetLinks)
@@ -44,7 +44,7 @@ export async function createPasswordLink(actor: string, userId: string, now = ne
 export async function revokePasswordLink(actor: string, userId: string): Promise<void> {
   requireLocalManagement();
   const rows = await withActor(actor, async (tx) => {
-    await lockSteuerberatung(tx, userId, "Der Inhaber hat keinen Link für ein neues Passwort.");
+    await lockEingeladen(tx, userId, "Der Inhaber hat keinen Link für ein neues Passwort.");
     return tx
       .update(schema.passwordResetLinks)
       .set({ revokedAt: sql`now()` })

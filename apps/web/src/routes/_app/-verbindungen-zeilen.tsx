@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AUSSCHLUSS_HINWEIS, ausschlussMenuePunkt } from "../../components/BankKontoAusschliessen.tsx";
 import { quelleText } from "../../components/ExterneQuelle.tsx";
-import { Icon } from "../../components/Icon.tsx";
 import { stichtagText } from "../../components/ImportKonflikt.tsx";
 import { amazonMenuePunkt } from "../../components/AmazonAbruf.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "../../components/MoreActionsMenu.tsx";
@@ -12,6 +11,7 @@ import { RHYTHMUS_LABELS } from "../../components/ZahlungsdienstleisterFormular.
 import type { KartenStatus, Kontokarte } from "../../lib/kontenkarten.ts";
 import { abrufZugang } from "../../lib/kontenkarten-store.ts";
 import { ibanKurz, nachDringlichkeit, statusOhneKonto, WAHL_OFFEN } from "../../lib/verbindungen.ts";
+import { AbrufSymbol } from "./-abruf-symbol.tsx";
 import { type KontoAbruf, LoesungKnopf, type Zugang } from "./-bank-abruf.tsx";
 import type { Data } from "./-bank-daten.ts";
 
@@ -202,8 +202,7 @@ export function zeilenMenue(
   // Zugang und Trennen eines Stores liegen in seinem Abschnitt, nicht an der Zeile des Kontos (#2900)
   if (z && z.art !== "store") {
     const label = z.art === "psp" ? "Bearbeiten …" : z.art === "fints" ? "Zugang ändern" : "Neu anmelden";
-    const gesperrt = f ? abruf.fints.gesperrt || abruf.fints.verbinden : false;
-    items.push({ key: "zugang", label, disabled: gesperrt, beschreibung: grund(false), onSelect: () => abruf.zugangAendern(z) });
+    items.push({ key: "zugang", label, disabled: abruf.zugangGesperrt(z), beschreibung: grund(false), onSelect: () => abruf.zugangAendern(z) });
   }
   if (id && kannQuelle) items.push({ key: "quelle", label: "Externe Quelle hinzufügen …", onSelect: () => quelleFreigeben(id) });
   if (id) items.push({ key: "stilllegen", label: "Konto stilllegen …", onSelect: () => stilllegen(id) });
@@ -245,6 +244,7 @@ function VerbindungsZeile({
   // Der Grund nennt auch „Trennen“, wenn es gesperrt ist; ihn liest jeder gesperrte Knopf der Zeile
   const grund = f ? (abruf.fints.grund(f, true) ?? abruf.fints.grund(f)) : null;
   const beschreibung = f && grund ? grundId(f, zeile, abruf) : undefined;
+  const zugang = z && abruf.zugangGesperrt(z) ? { disabled: true, "aria-describedby": beschreibung } : {};
   const ausschlussGrund = menue.find((item) => item.key === "ausschliessen")?.beschreibung;
   const status: ReactNode = zeile.status ? (
     <Status
@@ -265,7 +265,7 @@ function VerbindungsZeile({
             {zeile.name.slice(0, 1).toUpperCase()}
           </span>
           <div style={{ minWidth: 0 }}>
-            <button type="button" className="link-button verbindung-link" onClick={onName}>
+            <button type="button" className="link-button verbindung-link" onClick={onName} {...zugang}>
               {zeile.name}
             </button>
             <div className="verbindung-kennung">{zeile.kennung}</div>
@@ -308,24 +308,25 @@ function VerbindungsZeile({
             />
           )}
           {!zeile.kontoId && zeile.status && z && (
-            <button type="button" className="btn btn-sm" onClick={() => (zeile.status?.text === WAHL_OFFEN ? abruf.kontenWaehlen(z) : abruf.zugangAendern(z))}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => (zeile.status?.text === WAHL_OFFEN ? abruf.kontenWaehlen(z) : abruf.zugangAendern(z))}
+              {...zugang}
+            >
               {zeile.status.text === WAHL_OFFEN ? "Konten wählen" : z.art === "enablebanking" ? "Neu anmelden" : "Zugang ändern"}
             </button>
           )}
           {/* Abruf und `⋯` zusammen: am Handy rechts neben dem Namen, der Knopf zum Status unten (bank.css) */}
           <span className="verbindung-symbole">
             {abrufbar && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-icon"
-                aria-label={`${zeile.name} jetzt abrufen`}
-                title={abruf.laeuft(abrufbar) ? "Rufe ab …" : undefined}
-                aria-describedby={geht?.grund ? beschreibung : undefined}
-                disabled={!geht?.geht || abruf.laeuft(abrufbar)}
+              <AbrufSymbol
+                name={zeile.name}
+                laeuft={abruf.laeuft(abrufbar)}
+                gesperrt={!geht?.geht}
+                grundId={geht?.grund ? beschreibung : undefined}
                 onClick={() => void abruf.abrufen(abrufbar)}
-              >
-                <Icon name="refresh" size={16} />
-              </button>
+              />
             )}
             {menue.length > 0 && <MoreActionsMenu label={`Weitere Aktionen für ${zeile.name}`} items={menue} ghost schwebend />}
           </span>

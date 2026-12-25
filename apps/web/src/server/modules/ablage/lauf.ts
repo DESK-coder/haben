@@ -1,5 +1,6 @@
 import { companyFilename, type Seller } from "@haben/dokumente";
 import { and, asc, eq, gte, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { invoiceTitle } from "../../../lib/invoice.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { archiveTargetSummary, headerOf, loadArchiveTarget, type ArchiveTarget } from "./einstellungen.ts";
@@ -21,15 +22,8 @@ const MAX_JE_LAUF = 50;
 /** Nach so vielen Fehlversuchen wiederholt der stündliche Lauf nicht mehr; „Jetzt übertragen“ und Speichern schon */
 export const MAX_VERSUCHE = 24;
 
-const TITEL = { rechnung: "Rechnung", storno: "Stornorechnung", korrektur: "Rechnungskorrektur" } as const;
-const VARIANTE = { abschlag: "Abschlagsrechnung", schluss: "Schlussrechnung" } as const;
-
-type Kandidat = {
-  id: string;
+type Kandidat = Pick<typeof schema.invoices.$inferSelect, "id" | "kind" | "variant" | "documentType" | "issueDate"> & {
   number: string;
-  kind: keyof typeof TITEL;
-  variant: keyof typeof VARIANTE | null;
-  issueDate: string;
   buyer: { name: string } | null;
   format: string;
   pdf: Buffer | null;
@@ -68,8 +62,6 @@ export async function fileFor(invoice: Kandidat, choice: ArchiveTarget["file"]) 
   return null;
 }
 
-const artVon = (invoice: Kandidat) => (invoice.kind === "rechnung" && invoice.variant ? VARIANTE[invoice.variant] : TITEL[invoice.kind]);
-
 /** Festgeschriebene Rechnungen seit `since`, die an diese Adresse noch nicht übertragen sind */
 async function kandidaten(target: ArchiveTarget, alle: boolean): Promise<Kandidat[]> {
   const i = schema.invoices;
@@ -80,6 +72,7 @@ async function kandidaten(target: ArchiveTarget, alle: boolean): Promise<Kandida
       number: i.number,
       kind: i.kind,
       variant: i.variant,
+      documentType: i.documentType,
       issueDate: i.issueDate,
       buyer: i.buyer,
       format: i.format,
@@ -155,7 +148,13 @@ async function lauf(actor: string, alle: boolean): Promise<AblageErgebnis> {
       return null;
     });
     if (!file) continue;
-    const werte = { nummer: invoice.number, art: artVon(invoice), datum: invoice.issueDate, kunde: invoice.buyer?.name ?? "", dateiname: file.filename };
+    const werte = {
+      nummer: invoice.number,
+      art: invoiceTitle(invoice.kind, invoice.variant, invoice.documentType),
+      datum: invoice.issueDate,
+      kunde: invoice.buyer?.name ?? "",
+      dateiname: file.filename,
+    };
     const gesendet = await sendFile({
       url: target.url,
       fileField: target.fileField,

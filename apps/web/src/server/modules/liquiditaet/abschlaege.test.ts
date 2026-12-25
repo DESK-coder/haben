@@ -98,7 +98,8 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Abschläge aus Zahlungs
           text: `2. Abschlag 30\u00a0% · ${quote.number} · Nordwerk Software GmbH`,
           quelle: { art: "abschlag", id: quote.id },
           sicherheit: "erwartet",
-          steuer: { betrag: 57_000, datum: "2026-12-02" },
+          steuer: { betrag: 57_000, datum: "2026-12-02", mitZahlung: true, ...(versteuerung === "soll" ? { spaetestens: "2027-01-29" } : {}) },
+          kunde: { id: contactId, name: "Nordwerk Software GmbH" },
         },
         {
           // Ohne Rechnung, nicht die erste Zeile: Ende der Leistung 29.01.2027 + 14 Tage
@@ -108,7 +109,13 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Abschläge aus Zahlungs
           text: `3. Abschlag 20\u00a0% · ${quote.number} · Nordwerk Software GmbH`,
           quelle: { art: "abschlag", id: quote.id },
           sicherheit: "geschaetzt",
-          steuer: { betrag: 38_000, datum: versteuerung === "soll" ? "2027-01-29" : "2027-02-12" },
+          steuer: {
+            betrag: 38_000,
+            datum: versteuerung === "soll" ? "2027-01-29" : "2027-02-12",
+            mitZahlung: true,
+            ...(versteuerung === "soll" ? { spaetestens: "2027-01-29" } : {}),
+          },
+          kunde: { id: contactId, name: "Nordwerk Software GmbH" },
         },
       ]);
       // Der festgeschriebene Abschlag steht einmal, als offene Forderung bzw. Anforderung
@@ -119,7 +126,7 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Abschläge aus Zahlungs
       // fällig wie jede andere; 6 Monate, damit der Zeitraum des letzten Abschlags mitzählt
       const k6 = await kontext.ladeKontext(HEUTE, "6m");
       const jeZeitraum = async (liste: typeof posten) =>
-        new Map((await umsatzsteuer.umsatzsteuerPostenLaden(k6, liste)).map((p) => [p.quelle.id, { datum: p.datum, wirkung: wirkung(p) }]));
+        new Map((await umsatzsteuer.ladeUmsatzsteuer(k6))(liste).map((p) => [p.quelle.id, { datum: p.datum, wirkung: wirkung(p) }]));
       const [mit, ohne] = [await jeZeitraum(posten), await jeZeitraum([])];
       const differenz = [...mit].flatMap(([id, p]) =>
         p.wirkung !== (ohne.get(id)?.wirkung ?? 0) ? [[id, p.datum, p.wirkung - (ohne.get(id)?.wirkung ?? 0)]] : [],
@@ -215,7 +222,7 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Abschläge aus Zahlungs
     const { posten } = await abschlaege.abschlaegePosten(k);
     // Drei offene Zeilen (30 %, 30 %, 20 % von 10.000 € netto): 1.520 € Umsatzsteuer
     expect(posten.reduce((s, p) => s + (p.steuer?.betrag ?? 0), 0)).toBe(152_000);
-    const summe = async (liste: typeof posten) => (await umsatzsteuer.umsatzsteuerPostenLaden(k, liste)).reduce((s, p) => s + wirkung(p), 0);
+    const summe = async (liste: typeof posten) => (await umsatzsteuer.ladeUmsatzsteuer(k))(liste).reduce((s, p) => s + wirkung(p), 0);
     // Die Steuer ist geschuldet (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 1 UStG) und geht ab, auch wenn ihr Monat schon abgegeben ist
     expect((await summe(posten)) - (await summe([]))).toBe(-152_000);
   }, 60_000);

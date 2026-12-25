@@ -10,13 +10,14 @@ import type { Detail } from "./-beleg-vorschau.tsx";
 import { Leistung } from "./-beleg-weitere-angaben.tsx";
 import { Bezahlung } from "./-beleg-bezahlung.tsx";
 import { BelegUmsaetze } from "./-beleg-umsaetze.tsx";
+import type { UmsatzAmBeleg } from "./-beleg-umsatz.ts";
 import { BelegUmsatzsteuer } from "../../../components/BelegUmsatzsteuer.tsx";
 
 /**
  * Erste Karte des Belegformulars (#1975): Lieferant und Rechnungsnummer, Belegdatum und Leistung, Fälligkeit und Bezahlung,
  * Umsatzsteuer; die Kontierung steht in den Positionen, Seltenes in den Abschnitten darunter
  */
-export function Belegdaten({ f, data }: { f: DocumentFormState; data: Detail }) {
+export function Belegdaten({ f, data, onZuordnen }: { f: DocumentFormState; data: Detail; onZuordnen?: (umsatz: UmsatzAmBeleg) => void }) {
   const { fieldsDisabled, invoiceNumber, setInvoiceNumber, documentDate, setDocumentDate, touch } = f;
   return (
     <fieldset className="card" disabled={fieldsDisabled} style={{ margin: 0 }} aria-describedby={extractionSource(data, f.running) ? SOURCE_ID : undefined}>
@@ -67,7 +68,7 @@ export function Belegdaten({ f, data }: { f: DocumentFormState; data: Detail }) 
           {(control) => <DatumFeld {...control} data-fund="dueDate" value={f.dueDate} onChange={touch(f.setDueDate)} disabled={fieldsDisabled} />}
         </Field>
         <Bezahlung f={f} data={data} />
-        <BelegUmsaetze f={f} data={data} />
+        <BelegUmsaetze f={f} data={data} onZuordnen={onZuordnen} />
         <BelegUmsatzsteuer value={f.reverseCharge} onChange={f.chooseReverseCharge} looksLikeReverseCharge={f.looksLikeReverseCharge} />
       </EditorHeaderGrid>
     </fieldset>

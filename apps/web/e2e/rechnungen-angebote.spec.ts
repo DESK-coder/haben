@@ -737,7 +737,11 @@ test("Rechnung zur Auftragsbestätigung: übernimmt das noch nicht Berechnete, d
   await expect(bezeichnungFeld(page, 1)).toHaveValue("Bausatz Beta");
   await expect(page.getByLabel("Menge Position 1")).toHaveValue("1");
   // Speichern im Editor behält den Bezug zur Bestätigung; mehr als bestätigt ist ein Hinweis, keine Sperre
+  const rahmen = page.getByText(/wären 2\s\S+ berechnet \(bestätigt: 1\s\S+\)\./);
+  await expect(rahmen).toHaveCount(0);
   await page.getByLabel("Menge Position 1").fill("2");
+  await expect(rahmen).toBeVisible();
+  await expect(page.getByLabel("Menge Position 1")).toHaveAccessibleDescription(/bestätigt: 1\s\S+\)/);
   await page.getByRole("button", { name: "Speichern", exact: true }).click();
   await expect(page.getByText("Entwurf gespeichert.")).toBeVisible();
   await gehe(page, bestaetigung);

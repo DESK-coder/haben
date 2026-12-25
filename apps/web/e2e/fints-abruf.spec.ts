@@ -594,7 +594,8 @@ test("FinTS im Dialog „Wie verbinden?“ ist gesperrt, solange eine Zeile „R
   try {
     await abrufKnopf(zeile("Testbank")).click();
     await expect(abrufKnopf(zeile("Testbank"))).toBeDisabled();
-    await expect(abrufKnopf(zeile("Testbank"))).toHaveAttribute("title", "Rufe ab …");
+    await expect(abrufKnopf(zeile("Testbank"))).toHaveText("Rufe ab …");
+    await expect(abrufKnopf(zeile("Testbank"))).toHaveAccessibleDescription("Rufe ab …");
     await fintsWahl(grund);
   } finally {
     loslassen();
@@ -638,6 +639,11 @@ test("„Alle abrufen“ bei „Alle Konten“ auf der Bankseite fragt beide Ban
   expect(await umsaetzeInHaben()).toEqual(umsaetzeVorher);
 });
 
+/** Hinweis, welche Banken „Alle abrufen“ nicht mehr abgerufen hat (#3863) */
+const nochNicht = () => abruf().getByText(/noch nicht abgerufen/);
+/** Kachel eines Kontos auf der Bankseite */
+const kachel = (name: RegExp) => page.getByRole("navigation", { name: "Konten" }).getByRole("link", { name });
+
 // Die zuletzt verbundene „Zweitbank“ kommt zuerst dran. Ihre TAN-Abfrage bleibt stehen, die Testbank wartet (#3815)
 for (const { ort, pfad, alleAbrufen, testbankAbrufen } of [
   {
@@ -645,10 +651,7 @@ for (const { ort, pfad, alleAbrufen, testbankAbrufen } of [
     pfad: "/bank?konto=alle&filter=alle",
     alleAbrufen: () => page.locator(".page-head").getByRole("button", { name: "Alle abrufen" }),
     testbankAbrufen: async () => {
-      await page
-        .getByRole("navigation", { name: "Konten" })
-        .getByRole("link", { name: /Testbank Girokonto …2051/ })
-        .click();
+      await kachel(/Testbank Girokonto …2051/).click();
       await page.locator(".page-head").getByRole("button", { name: "Jetzt abrufen" }).click();
     },
   },
@@ -672,14 +675,139 @@ for (const { ort, pfad, alleAbrufen, testbankAbrufen } of [
       await tan.fill("123456");
       await freigabe().getByRole("button", { name: "TAN senden" }).click();
       await expect(abruf().getByText("Zweitbank, 0 neue Umsätze.")).toBeVisible();
+      await expect(nochNicht()).toHaveText("Testbank noch nicht abgerufen. Hole sie mit „Jetzt abrufen“.");
       await testbankAbrufen();
       await expect(abruf().getByText("Testbank, 0 neue Umsätze.")).toBeVisible();
+      await expect(nochNicht()).toHaveCount(0);
       expect(bank.zustand.anfragen.length).toBeGreaterThan(testbankVorher);
     } finally {
       zweit!.zustand.scaBeiUmsaetzen = false;
     }
   });
+
+  test(`„Alle abrufen“ ${ort}: nach „Abbrechen“ stehen die Banken da, die noch fehlen (#3863)`, async () => {
+    await gehe(page, pfad);
+    zweit!.zustand.scaBeiUmsaetzen = true;
+    try {
+      await alleAbrufen().click();
+      await expect(freigabe()).toBeVisible();
+      // Solange die Freigabe offen ist, nennt „Alle abrufen“ sie als Grund; der Hinweis folgt erst danach
+      const grund = "„Alle abrufen“ geht wieder, sobald die Freigabe für Zweitbank gesendet oder abgebrochen ist.";
+      await expect(alleAbrufen()).toBeDisabled();
+      await expect(alleAbrufen()).toHaveAccessibleDescription(grund);
+      await expect(page.getByText(grund)).toBeVisible();
+      await expect(nochNicht()).toHaveCount(0);
+      await freigabe().getByRole("button", { name: "Abbrechen" }).click();
+      await expect(nochNicht()).toHaveText("Zweitbank und Testbank noch nicht abgerufen. Hole sie mit „Jetzt abrufen“.");
+      await expect(page.getByRole("status").filter({ hasText: /noch nicht abgerufen/ })).toHaveCount(1);
+      await expect(alleAbrufen()).toBeEnabled();
+      await testbankAbrufen();
+      await expect(nochNicht()).toHaveText("Zweitbank noch nicht abgerufen. Hole sie mit „Jetzt abrufen“.");
+    } finally {
+      zweit!.zustand.scaBeiUmsaetzen = false;
+    }
+  });
 }
+
+/** „Alle abrufen“ läuft und hängt noch bei Enable Banking, das vor FinTS drankommt; loslassen lässt die Anfrage durch */
+async function alleHaengtVorFints(pfad: string, pruefen: () => Promise<void>) {
+  const sql = testClient(databaseUrlFuer("fints-abruf"), { max: 1, onnotice: () => {} });
+  const nordbank = (was: "an" | "aus") =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e', true)`;
+      if (was === "aus") await tx`delete from bank_connections where aspsp_name = 'Nordbank'`;
+      else
+        await tx`insert into bank_connections (aspsp_name, aspsp_country, psu_type, status, valid_until, accounts)
+          values ('Nordbank', 'DE', 'business', 'aktiv', now() + interval '90 days', '[]')`;
+    });
+  let loslassen!: () => void;
+  const gehalten = new Promise<void>((fertig) => {
+    loslassen = fertig;
+  });
+  try {
+    await nordbank("an");
+    await gehe(page, pfad);
+    await page.route("**/_serverFn/**", async (route) => {
+      if (route.request().method() === "POST") await gehalten;
+      await route.continue();
+    });
+    zweit!.zustand.scaBeiUmsaetzen = true;
+    const angefragt = page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/_serverFn/"));
+    await page.getByRole("button", { name: "Alle abrufen" }).click();
+    await angefragt;
+    await pruefen();
+    loslassen();
+    // Der Durchgang kommt danach bei FinTS an und hält an der Freigabe der Zweitbank
+    await expect(abruf().getByRole("region", { name: "FinTS: Zweitbank" })).toBeVisible();
+    await expect(page.getByText(/sobald „Alle abrufen“ fertig ist/)).toHaveCount(0);
+    await freigabe().getByRole("button", { name: "Abbrechen" }).click();
+    await expect(freigabe()).toHaveCount(0);
+  } finally {
+    loslassen();
+    await page.unrouteAll({ behavior: "wait" });
+    zweit!.zustand.scaBeiUmsaetzen = false;
+    await nordbank("aus");
+    await sql.end();
+  }
+}
+
+test("Solange „Alle abrufen“ läuft, startet unter Einstellungen › Bank keine Aktion für FinTS (#3863)", async () => {
+  // Eine TAN-Abfrage aus „Jetzt abrufen“ ersetzte sonst später die einer Bank, bei der „Alle abrufen“ anhält
+  const grund = "„Trennen“, „Zugang ändern“ und „Jetzt abrufen“ gehen wieder, sobald „Alle abrufen“ fertig ist.";
+  await alleHaengtVorFints("/einstellungen?bereich=bank", async () => {
+    for (const z of [zeile("Testbank"), zeile("Zweitbank")]) {
+      await expect(z.getByText(grund)).toBeVisible();
+      await knoepfeStand(z, true, grund);
+      const name = z.locator(".spalte-konto").getByRole("button");
+      await expect(name).toBeDisabled();
+      await expect(name).toHaveAccessibleDescription(grund);
+    }
+    await fintsWahl("„Über FinTS verbinden“ geht wieder, sobald „Alle abrufen“ fertig ist.");
+  });
+});
+
+test("Solange „Alle abrufen“ läuft, startet auf der Bankseite keine Aktion für FinTS (#3863)", async () => {
+  const grund = "„Trennen“, „Zugang ändern“ und „Jetzt abrufen“ gehen wieder, sobald „Alle abrufen“ fertig ist.";
+  await alleHaengtVorFints("/bank?konto=alle&filter=alle", async () => {
+    await kachel(/Testbank Girokonto …2051/).click();
+    const jetzt = page.locator(".page-head").getByRole("button", { name: "Jetzt abrufen" });
+    await expect(jetzt).toBeDisabled();
+    await expect(jetzt).toHaveAccessibleDescription(grund);
+    await expect(page.locator(".page-head").getByText(grund)).toBeVisible();
+    await page.getByRole("button", { name: "Aktionen für Testbank Girokonto …2051" }).click();
+    const bearbeiten = page.getByRole("menuitem", { name: "Verbindung bearbeiten" });
+    await expect(bearbeiten).toBeDisabled();
+    await expect(bearbeiten).toHaveAccessibleDescription(grund);
+    await zu();
+  });
+});
+
+test("Solange „Über FinTS verbinden“ offen ist, wartet „Alle abrufen“ an beiden Stellen (#3863)", async () => {
+  // Hielte der Abruf an einer TAN-Abfrage, ersetzte sie den Schritt, auf den die Bank beim Verbinden wartet
+  const grund = "„Alle abrufen“ geht wieder, sobald das Verbinden über FinTS fertig oder abgebrochen ist.";
+  const form = page.getByRole("form", { name: "Über FinTS verbinden" });
+  const alle = page.getByRole("button", { name: "Alle abrufen" });
+  const gesperrtBisAbbrechen = async () => {
+    await expect(form).toBeVisible();
+    await expect(alle).toBeDisabled();
+    await expect(alle).toHaveAccessibleDescription(grund);
+    await expect(page.getByText(grund)).toBeVisible();
+    await form.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(alle).toBeEnabled();
+    await expect(page.getByText(grund)).toHaveCount(0);
+  };
+
+  await gehe(page, "/bank?konto=alle&filter=alle");
+  await kachel(/Testbank Girokonto …2051/).click();
+  await page.getByRole("button", { name: "Aktionen für Testbank Girokonto …2051" }).click();
+  await page.getByRole("menuitem", { name: "Verbindung bearbeiten" }).click();
+  await kachel(/Alle Konten/).click();
+  await gesperrtBisAbbrechen();
+
+  await gehe(page, "/einstellungen?bereich=bank");
+  await fintsVerbinden();
+  await gesperrtBisAbbrechen();
+});
 
 test("Formular oben offen bei zwei Verbindungen: jede Zeile nennt den Grund einmal", async () => {
   const grund = "„Zugang ändern“ und „Jetzt abrufen“ gehen wieder, sobald das Verbinden über FinTS oben fertig oder abgebrochen ist.";
@@ -764,7 +892,7 @@ test("Zeigt eine Zeile „Rufe ab …“, nennen die übrigen den Grund ihrer ge
     try {
       await abrufKnopf(unten).click();
       await expect(abrufKnopf(unten)).toBeDisabled();
-      await expect(abrufKnopf(unten)).toHaveAttribute("title", "Rufe ab …");
+      await expect(abrufKnopf(unten)).toHaveText("Rufe ab …");
       await expect(oben.getByText(grund)).toBeVisible();
       await knoepfeStand(oben, true, grund);
       await expect(unten.getByText(/wieder, sobald/)).toHaveCount(0);

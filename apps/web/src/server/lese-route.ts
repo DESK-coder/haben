@@ -47,12 +47,13 @@ export interface LeseAnfrage<P extends string> {
  */
 export function lesend<P extends string = never>(
   handler: (args: LeseAnfrage<P>, user: SessionUser) => Promise<Response>,
+  zugriff: "lesen" | "verkauf-lesen" = "lesen",
 ): (args: LeseAnfrage<P>) => Promise<Response> {
   return async (args) => {
-    const user = await pruefeZugriff(args.request, "lesen");
+    const user = await pruefeZugriff(args.request, zugriff);
     if (user instanceof Response) return user;
     const hinweis = nurLeseHinweis();
-    if (user.role === "inhaber" && !hinweis) return handler(args, user);
+    if (user.role !== "steuerberatung" && !hinweis) return handler(args, user);
     try {
       return await runReadOnly(async () => imRahmen(await handler(args, user)));
     } catch (error) {

@@ -1,4 +1,5 @@
 import {
+  belegartWorte,
   DEFAULT_INTEREST_MARKUP,
   DUNNING_LEVELS,
   formatEuro,
@@ -57,11 +58,12 @@ export function interestOptions(baseRate: BasisPoints | null): SelectOption[] {
 
 export function DunningDataCard({ draft, form }: CardProps) {
   const { invoice } = draft;
+  const { wort } = belegartWorte(invoice.documentType);
   return (
     <section className="card stack dunning-card" aria-labelledby="mahndaten">
       <h2 id="mahndaten">Mahndaten</h2>
       <p className="small muted">
-        Rechnung {invoice.number} an {invoice.customer} vom {formatDate(invoice.issueDate)}, fällig seit {formatDate(invoice.dueDate)}, offen{" "}
+        {wort} {invoice.number} an {invoice.customer} vom {formatDate(invoice.issueDate)}, fällig seit {formatDate(invoice.dueDate)}, offen{" "}
         {formatEuro(invoice.open)}.
       </p>
       <EditorHeaderGrid>
@@ -92,7 +94,7 @@ export function ClaimCard({ draft, form }: CardProps) {
         {(control) => <FormattedTextarea {...control} value={form.intro} onChange={(e) => form.setIntro(e.target.value)} maxLength={2000} rows={5} />}
       </PlaceholderField>
       <SurchargeFields draft={draft} form={form} />
-      <ClaimTotals amounts={amounts} />
+      <ClaimTotals amounts={amounts} documentType={draft.invoice.documentType} />
       <PlaceholderField label="Schluss" placeholders={placeholders} value={form.closing}>
         {(control) => <FormattedTextarea {...control} value={form.closing} onChange={(e) => form.setClosing(e.target.value)} maxLength={2000} rows={3} />}
       </PlaceholderField>
@@ -156,7 +158,7 @@ function SurchargeFields({ draft, form }: CardProps) {
 }
 
 /** Offener Betrag, was dazukommt, und was der Kunde damit zahlen soll */
-export function ClaimTotals({ amounts }: { amounts: DunningAmounts }) {
+export function ClaimTotals({ amounts, documentType }: { amounts: DunningAmounts; documentType?: DunningDraft["invoice"]["documentType"] }) {
   const added = [
     // Mit Pauschale ist fee nur der Teil darüber (§ 288 Abs. 5 Satz 3 BGB), benannt wie auf dem Blatt
     { label: amounts.flatFee > 0 ? "Mahngebühr, soweit über der Pauschale" : "Mahngebühr", cents: amounts.fee },
@@ -165,7 +167,10 @@ export function ClaimTotals({ amounts }: { amounts: DunningAmounts }) {
   ].filter((row) => row.cents > 0);
   return (
     <TotalsTable
-      rows={[{ label: "Offener Rechnungsbetrag", cents: amounts.open }, ...added].map(({ label, cents }) => ({ label, amount: formatEuro(cents) }))}
+      rows={[{ label: `Offener ${belegartWorte(documentType).betrag}`, cents: amounts.open }, ...added].map(({ label, cents }) => ({
+        label,
+        amount: formatEuro(cents),
+      }))}
       total={{ label: "Zu zahlen", amount: formatEuro(amounts.total) }}
     />
   );

@@ -62,11 +62,13 @@ describe.skipIf(!testDatabaseUrl)("MCP-Werkzeug liquiditaet (Postgres)", () => {
         recurrence, anchor_day, start_date, next_date, due_days, sha256, filename, mime_type, size)
       values ('Miete', 'aktiv', 'Vermieter', 'bank', ${JSON.stringify([{ taxRate: 0, net: 500_000, tax: 0, category: "miete" }])}::jsonb, false, false,
               'P1M', 1, '2026-01-01', '2026-12-01', 0, ${"b".repeat(64)}, 'vertrag.pdf', 'application/pdf', 1)`;
+    const [kunde] = await sql<{ id: string }[]>`insert into contacts (name) values ('Nordwerk Software GmbH') returning id`;
     const kaeufer = JSON.stringify({ name: "Nordwerk Software GmbH" });
-    await sql`insert into invoices (kind, status, number, locked_at, issue_date, due_date, net, tax, gross, buyer) values
-      ('rechnung', 'final', 'RE-0001', now(), '2026-10-18', '2026-11-01', 300000, 0, 300000, ${kaeufer}::jsonb),
-      ('rechnung', 'final', 'RE-0002', now(), '2026-11-15', '2026-12-01', 150000, 0, 150000, ${kaeufer}::jsonb),
-      ('rechnung', 'final', 'RE-0003', now(), '2026-11-15', '2027-02-10', 100000, 0, 100000, ${kaeufer}::jsonb)`;
+    await sql`insert into invoices (kind, status, number, locked_at, issue_date, due_date, net, tax, gross, buyer, contact_id) values
+      ('rechnung', 'final', 'RE-0001', now(), '2026-10-18', '2026-11-01', 300000, 0, 300000, ${kaeufer}::jsonb, ${kunde!.id}),
+      ('rechnung', 'final', 'RE-0002', now(), '2026-11-15', '2026-12-01', 150000, 0, 150000, ${kaeufer}::jsonb, ${kunde!.id}),
+      ('rechnung', 'final', 'RE-0003', now(), '2026-11-15', '2027-02-10', 100000, 0, 100000, ${kaeufer}::jsonb, ${kunde!.id})`;
+    return kunde!.id;
   }
 
   it.each([
@@ -164,6 +166,34 @@ describe.skipIf(!testDatabaseUrl)("MCP-Werkzeug liquiditaet (Postgres)", () => {
 
     const monate = await run({ horizont: "12m" });
     expect(monate.zeitraeume[1]).toMatchObject({ von: "2026-12-01", bis: "2026-12-31" });
+  });
+
+  it("rechnet ein Szenario daneben: Die übrigen Angaben bleiben, der Link öffnet dieselbe Ansicht", async () => {
+    const kunde = await bestand();
+    await stammdaten.setMindestbestand(ACTOR, 1_000_000);
+    const ohne = await run({ tage: 45 });
+    expect(ohne).not.toHaveProperty("szenario");
+    expect(ohne.link).not.toContain("tage");
+
+    // RE-0003 (1.000 €, 10.02.2027) rutscht mit 30 Tagen hinter das Ende am 18.02.2027
+    const { szenario, link, ...mit } = await run({ szenario: kunde });
+    const { link: _, ...basis } = await run();
+    expect(mit).toEqual(basis);
+    expect(link).toMatch(new RegExp(`\\?szenario=${kunde}&tage=30$`));
+    expect(szenario).toMatchObject({
+      kunde: "Nordwerk Software GmbH",
+      tage: 30,
+      ende: 1500,
+      eingaenge: 4500,
+      ausgaenge: 15000,
+      nachDemEnde: { anzahl: 1, betrag: 1000 },
+      unterMindestbestand: { datum: "2026-12-01", stand: 7000, fehlt: 3000 },
+    });
+    expect(szenario!.zeitraeume).toHaveLength(basis.zeitraeume.length);
+
+    expect((await run({ szenario: "alle", tage: 14 })).szenario).toMatchObject({ kunde: "Alle Kunden", tage: 14, nachDemEnde: { anzahl: 1, betrag: 1000 } });
+    await expect(async () => run({ szenario: "alle", tage: 366 })).rejects.toThrow();
+    await expect(async () => run({ szenario: "Nordwerk" })).rejects.toThrow();
   });
 
   it("vermerkt private Posten, etwa die Einkommensteuer im Einzelunternehmen, und nennt die Quelle lesbar mit Link", async () => {

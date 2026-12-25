@@ -678,6 +678,28 @@ describe.skipIf(!testDatabaseUrl)("Dauerbelege (Postgres)", () => {
     expect(await sql`select id from journal_entries`).toHaveLength(0);
   });
 
+  it("Buchen und zuordnen: ein inzwischen gebuchter Beleg wird nur noch zugeordnet", async () => {
+    await reset();
+    const vorlage = await dauer.createDauerbeleg(actor, miete({ nextDate: "2026-10-31" }), vertrag());
+    await lauf.runDueDauerbelege("2026-11-05");
+    await bank.importStatement(
+      actor,
+      {
+        bytes: dkbCsv([
+          ["03.11.26", "03.11.26", "Gebucht", "Testfirma", "Hafen Immobilien GmbH", "Miete", "Ausgang", "DE02100100100006820101", "-1.190,00", "", "", ""],
+        ]),
+        filename: "konto.csv",
+      },
+      null,
+    );
+    const [transaction] = await sql`select id from bank_transactions`;
+    const [beleg] = await belege(vorlage.id);
+    await documents.bookDocument(actor, beleg!.id as string);
+    await lauf.bookAndAllocateDauerbeleg(actor, { documentId: beleg!.id as string, transactionId: transaction!.id as string });
+    expect(await sql`select id from journal_entries where source_type = 'document'`).toHaveLength(1);
+    expect((await sql`select amount from allocations`).map((a) => a.amount)).toEqual([-119_000]);
+  });
+
   it("Buchen und Zuordnen ohne Kurs lehnt mit Kursgrund ab und rollt zurück", async () => {
     await reset();
     const vorlage = await dauer.createDauerbeleg(actor, miete({ nextDate: "2026-10-31" }), vertrag());

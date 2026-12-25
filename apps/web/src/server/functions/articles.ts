@@ -10,7 +10,7 @@ import {
   setArticleArchived,
   updateArticle,
 } from "../modules/stammdaten/index.ts";
-import { authMiddleware } from "../middleware.ts";
+import { authMiddleware, verkaufMiddleware } from "../middleware.ts";
 import { detailId } from "./schemas.ts";
 
 export const getArticles = createServerFn({ method: "GET" })
@@ -22,7 +22,7 @@ export const getArticleCustomers = createServerFn({ method: "GET" })
   .handler(async () => (await listContactChoices("kunde")).filter((c) => c.isCustomer));
 
 export const getArticleDiscounts = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
+  .middleware([verkaufMiddleware])
   .validator(detailId)
   .handler(({ data }) => discountsForContact(data));
 

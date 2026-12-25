@@ -1,22 +1,20 @@
-import { datumDeutsch } from "@haben/core";
 /**
  * Lauf der Dauerbelege: legt zu jedem fälligen Termin einen Beleg „Zu prüfen“ an, nach dem Muster der wiederkehrenden
  * Rechnungen (rechnungen/recurring.ts, docs/architektur.md › Hintergrundarbeit). Je Termin eine Transaktion: Vorlage
  * sperren, Beleg anlegen, nächsten Termin weiterrücken. Je Vorlage und Periode entsteht höchstens ein Beleg (eindeutiger
  * Index documents_recurring_period), auch nach einem Neustart oder bei zwei gleichzeitigen Läufen.
  */
-import { dauerbelegFaellig, dauerbelegPeriode, dauerbelegPositionen, dauerbelegSummen, dauerbelegText, documentOpen, folgeTermin } from "@haben/core";
+import { datumDeutsch, dauerbelegFaellig, dauerbelegPeriode, dauerbelegPositionen, dauerbelegSummen, dauerbelegText, folgeTermin } from "@haben/core";
 import { and, eq, lte } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { reportInternalError, userMessage } from "../../errors.ts";
-import { allocateIn } from "../bank/index.ts";
 import { gbrPartnerNumberSchema } from "../stammdaten/index.ts";
 import { betraegeJeSatz } from "./belegbetraege.ts";
 import { mitEigenenKonten } from "./dauerbeleg-konten.ts";
 import { DauerbelegError, type Dauerbeleg } from "./dauerbelege.ts";
-import { bookDocumentIn } from "./beleg-buchen.ts";
+import { bucheUndOrdneZuIn } from "./beleg-zuordnen.ts";
 import { schreibePositionen, sperreKostenstellen } from "./positionen.ts";
 
 /** Wer die Belege eines Laufs im Audit-Log angelegt hat */
@@ -146,40 +144,16 @@ export async function runDueDauerbelege(heute: string): Promise<DauerbelegLauf> 
 /** partnerNumber: Gesellschafter bei einem Umsatz auf dem Privatkonto einer GbR, wie bei jeder Zuordnung dort Pflicht (#2771) */
 export const bookAndAllocateSchema = z.object({ documentId: z.uuid(), transactionId: z.uuid(), partnerNumber: gbrPartnerNumberSchema.optional() });
 
-/**
- * Bankabgleich: einen Beleg aus einem Dauerbeleg auf Klick buchen und dem Umsatz zuordnen, in einer Transaktion.
- * Scheitert die Zuordnung (anderer Betrag, Umsatz schon zugeordnet), bleibt der Beleg ungebucht; sonst stünde die
- * Vorsteuer im Journal, obwohl der Nutzer nur eine Fehlermeldung sieht.
- */
+/** Bankabgleich: einen Beleg aus einem Dauerbeleg auf Klick buchen und dem Umsatz zuordnen, in einer Transaktion */
 export async function bookAndAllocateDauerbeleg(actor: string, input: z.infer<typeof bookAndAllocateSchema>): Promise<void> {
-  await withActor(actor, async (tx) => {
-    // Sperren wie bei jeder Zuordnung: erst der Umsatz, dann der Beleg, beides vor dem ersten Schreiben (Audit-Kette)
-    await tx.select({ id: schema.bankTransactions.id }).from(schema.bankTransactions).where(eq(schema.bankTransactions.id, input.transactionId)).for("update");
-    const [doc] = await tx
-      .select({
-        status: schema.documents.status,
-        gross: schema.documents.gross,
-        recurringDocumentId: schema.documents.recurringDocumentId,
-        reverseCharge: schema.documents.reverseCharge,
-      })
-      .from(schema.documents)
-      .where(eq(schema.documents.id, input.documentId))
-      .for("update");
-    if (!doc?.recurringDocumentId) throw new DauerbelegError("Der Beleg stammt nicht aus einem Dauerbeleg.");
-    if (doc.status !== "gebucht") {
-      // Selbst geschuldete Steuer nur über die Rückfrage der Belegseite: Nur sie prüft bei § 13b EU und Erwerb die USt-IdNr. beim BZSt (#1568, #1595)
-      if (doc.reverseCharge) throw new DauerbelegError("Belege mit § 13b oder innergemeinschaftlichem Erwerb buchst du auf der Belegseite.");
-      await bookDocumentIn(tx, input.documentId);
-      // Fremdwährung ohne veröffentlichten Kurs: Der Beleg wartet nur und hätte noch keinen Betrag in Euro
-      const [stand] = await tx.select({ status: schema.documents.status }).from(schema.documents).where(eq(schema.documents.id, input.documentId));
-      if (stand?.status !== "gebucht") throw new DauerbelegError("Der Umrechnungskurs des Monats fehlt in Haben. Ordne den Beleg zu, sobald er gebucht ist.");
-    }
-    await allocateIn(tx, {
-      kind: "document",
-      transactionId: input.transactionId,
-      documentId: input.documentId,
-      amount: documentOpen(doc.gross, 0),
-      partnerNumber: input.partnerNumber,
-    });
-  });
+  await withActor(actor, (tx) =>
+    bucheUndOrdneZuIn(tx, input, {
+      pruefen: (doc) => {
+        if (!doc?.recurringDocumentId) throw new DauerbelegError("Der Beleg stammt nicht aus einem Dauerbeleg.");
+        // Selbst geschuldete Steuer nur über die Rückfrage der Belegseite: Nur sie prüft bei § 13b EU und Erwerb die USt-IdNr. beim BZSt (#1568, #1595)
+        if (doc.status !== "gebucht" && doc.reverseCharge)
+          throw new DauerbelegError("Belege mit § 13b oder innergemeinschaftlichem Erwerb buchst du auf der Belegseite.");
+      },
+    }),
+  );
 }

@@ -1,7 +1,7 @@
 import { formatCurrency, formatPercent, PLAN_ROW_STATUS_LABEL, planShareLabel, type PlanRowStatus } from "@haben/core";
-import { Link } from "@tanstack/react-router";
 import type { getQuoteDetail } from "../server/functions/quotes.ts";
 import { Status, type StatusLook } from "./Status.tsx";
+import { RechnungLink } from "../lib/use-rolle.tsx";
 
 type Overview = NonNullable<Awaited<ReturnType<typeof getQuoteDetail>>["plan"]>;
 
@@ -65,9 +65,9 @@ export function QuotePlan({
               {row.invoice && (
                 <span className="small muted" style={{ display: "block" }}>
                   Ist:{" "}
-                  <Link to="/rechnungen/$id" params={{ id: row.invoice.id }}>
+                  <RechnungLink id={row.invoice.id} entwurf={!row.invoice.number}>
                     {rest ? "Schlussrechnung" : "Abschlagsrechnung"} {row.invoice.number ?? "(Entwurf)"}
-                  </Link>{" "}
+                  </RechnungLink>{" "}
                   · <span className="amount">{formatCurrency(row.invoice.gross, currency)}</span>
                 </span>
               )}

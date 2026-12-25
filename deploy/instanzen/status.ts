@@ -8,7 +8,7 @@ import { abbrechen, type Kontext } from "./kontext.ts";
 import { eintrag, tabelle } from "./liste.ts";
 import { caddyImage } from "./proxy.ts";
 import { bilder, eingetrageneVersion, nichtFest } from "./version.ts";
-import { dienste, lauf } from "./zustand.ts";
+import { dienste, type Lauf, lauf } from "./zustand.ts";
 
 interface AppStand {
   version: string;
@@ -50,8 +50,7 @@ export function standAus(r: Ergebnis, s = statusAus(r)): AppStand {
 }
 
 /** Warnt vor jedem Image ohne feste Version, denn ein up -d startet dann, was zuletzt geladen wurde. */
-async function eingetragen(k: Kontext, name: string, dir: string): Promise<string | null> {
-  const liste = await bilder(k, dir);
+function eingetragen(k: Kontext, name: string, liste: string[] | null): string | null {
   if (liste === null) return null;
   const offen = nichtFest(liste);
   if (offen.length > 0)
@@ -67,15 +66,32 @@ const OHNE_APP = {
   gestoppt: { version: "gestoppt", eric: "–", sicherung: "–", speicher: "–" },
 };
 
-async function standVon(k: Kontext, i: Instanz) {
+/** Was status je Betriebsart (Compose oder Quadlets) anders ermittelt */
+export interface Abfrage {
+  instanzen: (basis: string) => Promise<Instanz[]>;
+  zustand: (k: Kontext, i: Instanz) => Promise<Lauf>;
+  app: (k: Kontext, i: Instanz) => Promise<Ergebnis>;
+  bilder: (k: Kontext, i: Instanz) => Promise<string[] | null>;
+  caddy: (k: Kontext) => Promise<string | undefined>;
+}
+
+const COMPOSE: Abfrage = {
+  instanzen,
+  zustand: async (k, i) => lauf(await dienste(k, i.dir), "app"),
+  app: (k, i) => appStatus(k, i.dir),
+  bilder: (k, i) => bilder(k, i.dir),
+  caddy: caddyImage,
+};
+
+async function standVon(k: Kontext, i: Instanz, abfrage: Abfrage) {
   const { name, domain } = eintrag(i);
   // Auch eine Weiterleitung von /login nach /setup zählt als erreichbar.
   const httpStatus = await k.abrufen(`https://${domain}/login`);
   const erreichbar = httpStatus !== null && httpStatus >= 200 && httpStatus < 400;
-  const zustand = lauf(await dienste(k, i.dir), "app");
-  const antwort = zustand === "laeuft" ? await appStatus(k, i.dir) : null;
+  const zustand = await abfrage.zustand(k, i);
+  const antwort = zustand === "laeuft" ? await abfrage.app(k, i) : null;
   const app = antwort && statusAus(antwort);
-  const version = await eingetragen(k, name, i.dir);
+  const version = eingetragen(k, name, await abfrage.bilder(k, i));
   const daten = { ...eintrag(i), zustand, eingetragen: version, erreichbar, httpStatus, app };
   const fehler = version === null || zustand === "fehler" || (zustand === "laeuft" && !app);
   const stand = zustand === "laeuft" ? standAus(antwort!, app) : OHNE_APP[zustand];
@@ -83,10 +99,10 @@ async function standVon(k: Kontext, i: Instanz) {
   return { daten, fehler, zeile: [name, domain, stand.version, version ?? "?", text, stand.eric, stand.speicher, stand.sicherung] };
 }
 
-export async function status(k: Kontext): Promise<void> {
+export async function status(k: Kontext, abfrage: Abfrage = COMPOSE): Promise<void> {
   const stand = [];
-  for (const i of await instanzen(k.basis)) stand.push(await standVon(k, i));
-  const caddy = await caddyImage(k);
+  for (const i of await abfrage.instanzen(k.basis)) stand.push(await standVon(k, i, abfrage));
+  const caddy = await abfrage.caddy(k);
   if (caddy !== undefined && nichtFest([caddy]).length > 0)
     k.fehler(`Der gemeinsame Caddy nennt ${caddy} ohne feste Version; anheben mit: bun deploy/instanzen/haben-instanzen.ts update --caddy`);
   if (k.json) {

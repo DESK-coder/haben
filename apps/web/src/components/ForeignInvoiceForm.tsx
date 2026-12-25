@@ -1,5 +1,6 @@
 import {
   amountError,
+  belegartWorte,
   fixedRate,
   formatEuro,
   kleinunternehmerNachWechsel,
@@ -28,8 +29,8 @@ import { UmsatzgrenzeDialog } from "./UmsatzgrenzeDialog.tsx";
 
 type Read = Awaited<ReturnType<typeof readForeignInvoice>>;
 
-/** Absenden an den Server; meldet er die Umsatzgrenze, wartet die Rechnung auf die Bestätigung (`pending`) */
-function useAdopt(file: File, postfach?: string, onAdopted?: () => void) {
+/** Absenden an den Server; meldet er die Umsatzgrenze, wartet die Rechnung auf die Bestätigung (`pending`). `wort`: ihre Belegart in der Meldung */
+function useAdopt(file: File, wort: string, postfach?: string, onAdopted?: () => void) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,7 +61,7 @@ function useAdopt(file: File, postfach?: string, onAdopted?: () => void) {
       }
       await router.navigate({ to: "/rechnungen/$id", params: { id: result.id } });
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Die Rechnung konnte nicht übernommen werden.";
+      const message = e instanceof Error ? e.message : `Die ${wort} konnte nicht übernommen werden.`;
       (fehlerFelder(e).includes("contactId") ? setKundeFehler : setError)(message);
       setBusy(false);
     }
@@ -178,8 +179,10 @@ export function ForeignInvoiceForm({
   onClose: () => void;
 }) {
   const p = read.proposal;
-  const { error, setError, busy, kundeFehler, setKundeFehler, pending, setPending, adopt } = useAdopt(file, postfach, onAdopted);
   const [basics, setBasics] = useState<Basics>(() => basicsOf(p));
+  const { art } = basics;
+  const { wort } = belegartWorte(art);
+  const { error, setError, busy, kundeFehler, setKundeFehler, pending, setPending, adopt } = useAdopt(file, wort, postfach, onAdopted);
   const [customers, setCustomers] = useState(read.customers);
   const [contactId, setContactId] = useState(p.contactId ?? "");
   /** Offener Dialog „Neuer Kunde“ mit dem vorgetragenen Namen; null = geschlossen */
@@ -195,7 +198,6 @@ export function ForeignInvoiceForm({
   const pruefung = useSubmitCheck({ kunde: contactId ? null : KUNDE_FEHLT }, { feldregeln: true });
   /** Die geprüften Angaben, solange die Rückfrage offen ist */
   const [frage, setFrage] = useState<{ payload: object; gross: number } | null>(null);
-  const belegart = basics.art === "gutschrift" ? "Gutschrift" : "Rechnung";
   const kunde = customers.find((c) => c.id === contactId)?.name ?? "";
 
   /** Aus der Liste oder dem Dialog „Neuer Kunde“: Die Meldung des Servers gilt dem alten */
@@ -220,10 +222,11 @@ export function ForeignInvoiceForm({
 
   return (
     <>
-      <form ref={pruefung.form} noValidate onSubmit={submit} aria-label="Angaben zur Rechnung" style={{ display: "flex", flexDirection: "column" }}>
+      <form ref={pruefung.form} noValidate onSubmit={submit} aria-label={`Angaben zur ${wort}`} style={{ display: "flex", flexDirection: "column" }}>
         <FormMessages warnings={p.warnings} error={error} />
         <BasicsSection value={basics} onChange={setBasics} />
         <CustomerSection
+          art={art}
           proposal={p}
           customers={customers}
           contactId={contactId}
@@ -237,8 +240,8 @@ export function ForeignInvoiceForm({
             setKontaktStand((n) => n + 1);
           }}
         />
-        <TaxSection {...steuer} kleinunternehmer={read.kleinunternehmer} kleinunternehmerAmLeistungstag={kuAmLeistungstag(read, basics)} />
-        <ForeignInvoiceCostCenters kostenstellen={read.kostenstellen} value={kosten} onChange={setKosten} />
+        <TaxSection {...steuer} art={art} kleinunternehmer={read.kleinunternehmer} kleinunternehmerAmLeistungstag={kuAmLeistungstag(read, basics)} />
+        <ForeignInvoiceCostCenters art={art} kostenstellen={read.kostenstellen} value={kosten} onChange={setKosten} />
         <ForeignInvoiceReferences value={referenzen} onChange={setReferenzen} />
         <ForeignBookingPreview
           file={file}
@@ -263,7 +266,7 @@ export function ForeignInvoiceForm({
       />
       <UebernahmeRueckfrage
         open={frage !== null}
-        title={`${belegart} ${basics.number} übernehmen?`}
+        title={`${wort} ${basics.number} übernehmen?`}
         confirmLabel="Übernehmen"
         facts={[
           { label: "Nummer", value: basics.number },
@@ -278,6 +281,7 @@ export function ForeignInvoiceForm({
         <UmsatzgrenzeDialog
           warnung={pending.warning}
           action="übernehmen"
+          art={art}
           onClose={() => setPending(null)}
           onConfirm={() => void adopt({ ...pending.payload, bestaetigt: pending.warning })}
         >
@@ -293,10 +297,11 @@ type Basics = { number: string; issueDate: string; dueDate: string; serviceFrom:
 function BasicsSection({ value, onChange }: { value: Basics; onChange: (value: Basics) => void }) {
   const set = (patch: Partial<Basics>) => onChange({ ...value, ...patch });
   const gutschrift = value.art === "gutschrift";
+  const { wort, nummer, datum } = belegartWorte(value.art);
   const hintId = useId();
   return (
     <section className="form-section" aria-labelledby="fremdrechnung-basis">
-      <h3 id="fremdrechnung-basis">{gutschrift ? "Gutschrift" : "Rechnung"}</h3>
+      <h3 id="fremdrechnung-basis">{wort}</h3>
       <div className="checkbox-hinted">
         <label className="checkbox">
           {/* Kein Pflichtfeld: Die E-Rechnung vom Typ 389 setzt den Haken selbst */}
@@ -313,18 +318,14 @@ function BasicsSection({ value, onChange }: { value: Basics; onChange: (value: B
         </span>
       </div>
       <div className="form-grid">
-        <Field label={gutschrift ? "Nummer der Gutschrift" : "Rechnungsnummer"}>
-          {(control) => <input {...control} value={value.number} onChange={(e) => set({ number: e.target.value })} required />}
-        </Field>
-        <Field label={gutschrift ? "Gutschriftdatum" : "Rechnungsdatum"}>
-          {(control) => <DatumFeld {...control} value={value.issueDate} onChange={(wert) => set({ issueDate: wert })} required />}
-        </Field>
+        <Field label={nummer}>{(control) => <input {...control} value={value.number} onChange={(e) => set({ number: e.target.value })} required />}</Field>
+        <Field label={datum}>{(control) => <DatumFeld {...control} value={value.issueDate} onChange={(wert) => set({ issueDate: wert })} required />}</Field>
         <Field label="Fällig am" hint={gutschrift ? "Nur wenn die Gutschrift ein Zahlungsziel nennt; sonst leer lassen" : undefined}>
           {(control) => <DatumFeld {...control} value={value.dueDate} onChange={(wert) => set({ dueDate: wert })} required={!gutschrift} />}
         </Field>
         <Field
           label="Leistung von"
-          hint="Bei Zahlung vor der Leistung immer eintragen. Bei Soll-Versteuerung auch, wenn Leistung und Rechnung in verschiedene Monate fallen."
+          hint={`Bei Zahlung vor der Leistung immer eintragen. Bei Soll-Versteuerung auch, wenn Leistung und ${wort} in verschiedene Monate fallen.`}
         >
           {(control) => <DatumFeld {...control} value={value.serviceFrom} onChange={(wert) => set({ serviceFrom: wert })} />}
         </Field>

@@ -7,6 +7,7 @@ import {
   createDraft,
   deductionIds,
   deleteDraft,
+  draftChangedSince,
   draftInputOf,
   draftSchema,
   getInvoice,
@@ -15,11 +16,13 @@ import {
   rechnungZahlungen,
   texteNachKundenwechsel,
   updateDraft,
+  withDraftVersion,
   type Invoice,
   type InvoiceLine,
   type Zahlungszeile,
 } from "../rechnungen/index.ts";
 import { getContact, listMandates, loadCompany, type Contact } from "../stammdaten/index.ts";
+import { repeatWhenDraftChanged } from "./draft-changed.ts";
 import { fail, issuesOnlyAt, noContent, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { deductsWithoutSchluss, missingDeducts, returnedDeduction, withFieldIssues, withLowerCaseIds } from "./invoice-variant.ts";
 import { kundenSteuer } from "./kontakt-steuer.ts";
@@ -42,6 +45,7 @@ function summaryOut(row: ListRow, baseUrl: string): Summary {
   return {
     id: row.id,
     kind: row.kind,
+    documentType: row.documentType,
     status: row.status,
     listStatus: row.listStatus,
     number: row.number,
@@ -308,11 +312,13 @@ async function createInvoice(request: ApiRequest): Promise<ApiResult | null> {
 }
 
 /** Ändert nur die genannten Felder eines Entwurfs; lines ersetzt alle Positionen */
-export async function updateInvoiceHandler(request: ApiRequest): Promise<ApiResult> {
+export const updateInvoiceHandler = repeatWhenDraftChanged(updateInvoice);
+
+async function updateInvoice(request: ApiRequest): Promise<ApiResult | null> {
   const shape = validate(draftPatchSchema, request.body);
   if ("failure" in shape) return shape.failure;
-  const found = await getInvoice(request.params.id!);
-  if (!found) return notFound(INVOICE_NOT_FOUND);
+  const { version, result: found } = await withDraftVersion("rechnung", request.params.id!, () => getInvoice(request.params.id!));
+  if (!found || !version) return notFound(INVOICE_NOT_FOUND);
   const { invoice, lines } = found;
   if (invoice.status !== "draft") return fail("conflict", LOCKED);
   if (invoice.kind !== "rechnung" || (invoice.quoteId && !invoice.replacesInvoiceId) || invoice.orderConfirmationId) {
@@ -350,7 +356,13 @@ export async function updateInvoiceHandler(request: ApiRequest): Promise<ApiResu
     (await returnedDeduction(input.data, lines)) ??
     (await lastschriftProblem(input.data));
   if (problem) return problem;
-  const saved = await withFieldIssues(() => updateDraft(request.actor, invoice.id, input.data, undefined, "lines" in body ? "ersetzen" : "beibehalten"));
+  const saved = await withFieldIssues(() => updateDraft(request.actor, invoice.id, input.data, version, "lines" in body ? "ersetzen" : "beibehalten")).catch(
+    async (error: unknown) => {
+      if (await draftChangedSince("rechnung", invoice.id, version)) return null;
+      throw error;
+    },
+  );
+  if (!saved) return null;
   return "failure" in saved ? saved.failure : respondWith(invoice.id, request);
 }
 

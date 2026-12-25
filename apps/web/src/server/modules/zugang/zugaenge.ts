@@ -57,12 +57,12 @@ export async function listSsoAccounts(issuer: string) {
     .orderBy(sql`${schema.ssoRoles.role} is distinct from 'inhaber'`, asc(schema.user.name));
 }
 
-/** Sperrt die Zeile eines Kontos der Steuerberatung für die Änderung und gibt seine Sperre zurück; den Inhaber nie */
-export async function lockSteuerberatung(tx: Tx, userId: string, inhaber = "Den Zugang des Inhabers kann man nicht sperren oder entfernen.") {
+/** Sperrt die Zeile eines eingeladenen Kontos für die Änderung und gibt seine Sperre zurück; den Inhaber nie */
+export async function lockEingeladen(tx: Tx, userId: string, inhaber = "Den Zugang des Inhabers kann man nicht sperren oder entfernen.") {
   requireLocalManagement();
   const [row] = await tx.select({ role: schema.user.role, lockedAt: schema.user.lockedAt }).from(schema.user).where(eq(schema.user.id, userId)).for("update");
   if (!row) throw new ZugangError("Diesen Zugang gibt es nicht.");
-  if (row.role !== "steuerberatung") throw new ZugangError(inhaber);
+  if (row.role === "inhaber" || !row.role) throw new ZugangError(inhaber);
   return { locked: row.lockedAt !== null };
 }
 
@@ -72,7 +72,7 @@ export async function lockSteuerberatung(tx: Tx, userId: string, inhaber = "Den 
  */
 export async function lockAccount(actor: string, userId: string): Promise<void> {
   await withActor(actor, async (tx) => {
-    await lockSteuerberatung(tx, userId);
+    await lockEingeladen(tx, userId);
     await tx.update(schema.user).set({ lockedAt: new Date() }).where(eq(schema.user.id, userId));
     await tx.delete(schema.session).where(eq(schema.session.userId, userId));
     await tx
@@ -84,7 +84,7 @@ export async function lockAccount(actor: string, userId: string): Promise<void> 
 
 export async function unlockAccount(actor: string, userId: string): Promise<void> {
   await withActor(actor, async (tx) => {
-    await lockSteuerberatung(tx, userId);
+    await lockEingeladen(tx, userId);
     await tx.update(schema.user).set({ lockedAt: null }).where(eq(schema.user.id, userId));
   });
 }
@@ -95,7 +95,7 @@ export async function unlockAccount(actor: string, userId: string): Promise<void
  */
 export async function allowPasswordLogin(actor: string, userId: string): Promise<void> {
   await withActor(actor, async (tx) => {
-    await lockSteuerberatung(tx, userId, "Den Schalter des Inhabers setzt nur der Betreiber mit local-owner.ts zurück.");
+    await lockEingeladen(tx, userId, "Den Schalter des Inhabers setzt nur der Betreiber mit local-owner.ts zurück.");
     await tx.update(schema.user).set({ passwordLoginDisabledAt: null }).where(eq(schema.user.id, userId));
   });
 }
@@ -106,7 +106,7 @@ export async function allowPasswordLogin(actor: string, userId: string): Promise
  */
 export async function removeAccount(actor: string, userId: string): Promise<void> {
   await withActor(actor, async (tx) => {
-    await lockSteuerberatung(tx, userId);
+    await lockEingeladen(tx, userId);
     await tx.delete(schema.user).where(eq(schema.user.id, userId));
   });
 }

@@ -9,7 +9,7 @@ export const Route = createFileRoute("/api/angebot/$id")({
   server: {
     handlers: {
       GET: async ({ request, params }) => {
-        const user = await requireUser(request, "inhaber");
+        const user = await requireUser(request, "verkauf");
         if (user instanceof Response) return user;
         const id = z.uuid().safeParse(params.id);
         const row = id.success ? await loadQuotePdf(id.data) : null;

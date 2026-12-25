@@ -2306,6 +2306,7 @@ button.position-knopf > [data-icon] { flex: none; color: var(--muted); }
 .beleg-umsaetze ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .beleg-umsaetze li { overflow-wrap: anywhere; }
 .beleg-umsaetze li > .field-hint { display: block; }
+.beleg-umsaetze li > .btn { margin-top: 8px; }
 .beleg-umsaetze-betrag { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .belegdaten-grid[data-breite="breit"] > :is(.bd-lieferant, .beleg-leistung, .beleg-bezahlung) { grid-column: span 4; }
 .belegdaten-grid[data-breite="breit"] > .bd-nummer { grid-column: span 2; }
@@ -3115,7 +3116,8 @@ fieldset.optionsfelder > legend { margin-bottom: 4px; }
 /* Wie auf dem Blatt: unten bündig stehen die letzten Zeilen auf einer Linie, eine leere Zeile hält ihre Höhe (#2046) */
 .footer-preview[data-align="unten"] .footer-columns { align-items: end; }
 .footer-preview .footer-columns > div > div { min-height: 1lh; }
-.footer-preview:not([data-stelle="rand"]) .footer-columns { grid-template-columns: repeat(var(--footer-preview-columns), minmax(0, 1fr)); }
+/* Nach dem Inhalt breit, ungefähr wie auf dem Blatt (#1649): mindestens 25 von 165 mm. Wo eine Zeile umbricht, kann abweichen */
+.footer-preview:not([data-stelle="rand"]) .footer-columns { grid-template-columns: repeat(var(--footer-preview-columns), minmax(15%, auto)); }
 .footer-preview-aligned { display: grid; grid-template-columns: fit-content(calc(50% - 0.25em)) minmax(0, 1fr); column-gap: 0.5em; }
 .footer-preview-aligned > div { grid-column: 1 / -1; }
 .footer-preview-value-row { display: grid; grid-template-columns: subgrid; align-items: start; min-width: 0; }

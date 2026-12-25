@@ -38,6 +38,7 @@ export async function getInvoice(id: string, q: Db | Tx = db) {
           issueDate: schema.invoices.issueDate,
           buyer: schema.invoices.buyer,
           variant: schema.invoices.variant,
+          documentType: schema.invoices.documentType,
         })
         .from(schema.invoices)
         .where(eq(schema.invoices.id, invoice.correctsId))
@@ -98,6 +99,7 @@ export const invoiceListFields = {
   id: schema.invoices.id,
   kind: schema.invoices.kind,
   variant: schema.invoices.variant,
+  documentType: schema.invoices.documentType,
   status: schema.invoices.status,
   number: schema.invoices.number,
   issueDate: schema.invoices.issueDate,

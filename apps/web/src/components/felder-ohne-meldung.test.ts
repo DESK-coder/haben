@@ -154,6 +154,7 @@ describe("Feld mit Fehler nur mit Text am Feld (#2917)", () => {
             articles: [],
             error,
             updateLine: () => {},
+            confirmationFrame: [],
           } as never,
           line,
           index: 0,

@@ -52,6 +52,21 @@ export async function listInvoiceAttachments(invoiceId: string, q: Db | Tx = db)
 
 export const addInvoiceAttachment = store.add;
 
+async function anEntwurf(attachmentId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ status: schema.invoices.status })
+    .from(schema.invoiceAttachments)
+    .innerJoin(schema.invoices, eq(schema.invoices.id, schema.invoiceAttachments.invoiceId))
+    .where(eq(schema.invoiceAttachments.id, attachmentId));
+  return row?.status === "draft";
+}
+
+/** Für Zugänge ohne festgeschriebene Rechnungen (#607): wirft, wenn die Rechnung kein Entwurf ist */
+export async function nurEntwurf(invoiceId: string): Promise<void> {
+  const [invoice] = await db.select({ status: schema.invoices.status }).from(schema.invoices).where(eq(schema.invoices.id, invoiceId));
+  if (invoice?.status !== "draft") throw new InvoiceError("Nur an Entwürfen.");
+}
+
 /**
  * Reicht eine PDF-Datei an einer festgeschriebenen Rechnung nach (`invoice_post_attachments`, append-only).
  * Entwürfe werden abgelehnt; Duplikate (gegen Entwurfs- wie nachgereichte Anhänge) liefern den vorhandenen Anhang,
@@ -106,8 +121,9 @@ export async function uploadInvoiceAttachment(
 
 export const removeInvoiceAttachment = store.remove;
 
-export async function loadInvoiceAttachment(id: string): Promise<{ filename: string; mimeType: string; bytes: Buffer } | null> {
+export async function loadInvoiceAttachment(id: string, { nurEntwuerfe = false } = {}): Promise<{ filename: string; mimeType: string; bytes: Buffer } | null> {
   const fromDraft = await store.load(id);
+  if (nurEntwuerfe && !(await anEntwurf(id))) return null;
   if (fromDraft) return fromDraft;
   const [row] = await db
     .select({

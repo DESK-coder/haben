@@ -539,9 +539,9 @@ test("Abgerufene Mails: eine abgelegte Ausgangsrechnung steht nicht als „Über
   });
 });
 
-for (const { art, nummer, titel } of [
-  { art: "eigene Rechnung", nummer: "FS-3543", titel: "Als Ausgangsrechnung übernommen" },
-  { art: "Gutschrift", nummer: "GS-3543", titel: "Als Gutschrift übernommen" },
+for (const { art, nummer, titel, heisst } of [
+  { art: "eigene Rechnung", nummer: "FS-3543", titel: "Als Ausgangsrechnung übernommen", heisst: "Rechnung" },
+  { art: "Gutschrift", nummer: "GS-3543", titel: "Als Gutschrift übernommen", heisst: "Gutschrift" },
 ]) {
   test(`${art} als Beleg hochgeladen, dann als Ausgangsrechnung: Der Beleg ist erledigt und verweist auf die Rechnung (#3543)`, async () => {
     const pdf = await fremdesPdf(page, nummer);
@@ -575,8 +575,8 @@ for (const { art, nummer, titel } of [
     await expect(page.getByRole("button", { name: "Buchen", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Rückgängig" })).toHaveCount(0);
     expect(await axeVerstoesse(page)).toEqual([]);
-    await hinweis.getByRole("link", { name: "Zur Rechnung" }).click();
-    await expect(page.getByRole("heading", { name: `Rechnung ${nummer}` })).toBeVisible();
+    await hinweis.getByRole("link", { name: `Zur ${heisst}` }).click();
+    await expect(page.getByRole("heading", { name: `${heisst} ${nummer}` })).toBeVisible();
   });
 }
 
@@ -622,7 +622,7 @@ test("Beleg-Gutschrift: erkannt, ohne zweiten Upload übernommen, Beleg abgelegt
   await page.getByLabel("Steuer 1 (€)").fill("1,71");
   await uebernehmen(page);
   await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
-  await expect(page.getByRole("heading", { name: "Rechnung PG-2026-0815" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Gutschrift PG-2026-0815" })).toBeVisible();
 
   // Der Beleg bleibt als Original, gilt aber als abgelegt; gebucht ist die Ausgangsrechnung
   await gehe(page, "/belege");

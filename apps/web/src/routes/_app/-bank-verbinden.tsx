@@ -33,8 +33,8 @@ const EINSTELLUNGEN_BANK = (
   </Link>
 );
 
-/** Wege zur Bank; FinTS wartet wie bisher auf einen offenen Schritt oder Abruf an einer Zeile (#1647, #1660) */
-export function bankWege(data: Pick<Data, "sync" | "fints">, fintsZustand: Pick<FintsZustand, "offen" | "busy">): Wahl<BankWeg | "vivid">[] {
+/** Wege zur Bank; FinTS wartet auf „Alle abrufen“ (#3863) und einen offenen Schritt oder Abruf an einer Zeile (#1647, #1660) */
+export function bankWege(data: Pick<Data, "sync" | "fints">, fintsZustand: Pick<FintsZustand, "offen" | "busy" | "alleLaeuft">): Wahl<BankWeg | "vivid">[] {
   const sobald = wartetAuf(data.fints.connections, fintsZustand);
   return [
     {
@@ -228,7 +228,7 @@ export function KontoVerbinden({
   setDialog: setGesteuert,
 }: {
   data: Pick<Data, "sync" | "fints" | "zahlungsdienstleister">;
-  fintsZustand: Pick<FintsZustand, "offen" | "busy">;
+  fintsZustand: Pick<FintsZustand, "offen" | "busy" | "alleLaeuft">;
   onBankWeg: (weg: BankWeg) => void;
   onOhneAbruf: () => void;
   primary?: boolean;

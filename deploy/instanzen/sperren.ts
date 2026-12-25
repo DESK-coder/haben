@@ -61,8 +61,8 @@ export async function containerDerInstanz(k: Kontext, i: Instanz): Promise<strin
 }
 
 /** Entscheidend ist, ob die App den Schalter kennt und auswertet. Eine Umgebungsvariable allein genügt nicht. */
-export async function nurLesbar(k: Kontext, i: Instanz): Promise<boolean> {
-  const wert = statusAus(await appStatus(k, i.dir))?.readonly;
+export async function nurLesbar(k: Kontext, i: Instanz, abfrage = (k: Kontext, i: Instanz) => appStatus(k, i.dir)): Promise<boolean> {
+  const wert = statusAus(await abfrage(k, i))?.readonly;
   if (typeof wert !== "boolean") abbrechen(`${i.name}: Die laufende App bestätigt den Nur-Lese-Modus nicht. Prüfe die Version mit haben status --json.`);
   return wert;
 }

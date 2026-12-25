@@ -1,4 +1,13 @@
-import { DISCOUNT_AMOUNT_MAX, INVOICE_PAYMENT_METHODS, PRICE_MODES, TAX_TREATMENT_KEYS, inBasisPoints, inCents, inMillis } from "@haben/core";
+import {
+  DISCOUNT_AMOUNT_MAX,
+  INVOICE_DOCUMENT_TYPES,
+  INVOICE_PAYMENT_METHODS,
+  PRICE_MODES,
+  TAX_TREATMENT_KEYS,
+  inBasisPoints,
+  inCents,
+  inMillis,
+} from "@haben/core";
 import type { DeliveryAddress } from "@haben/dokumente";
 import { z } from "zod";
 import { paymentsSchema } from "./zahlungen-schema.ts";
@@ -244,6 +253,10 @@ const LIST_STATUS = ["entwurf", "offen", "teilbezahlt", "bezahlt", "ausgebucht",
 const invoiceSummaryShape = {
   id: z.uuid(),
   kind: z.enum(["rechnung", "storno", "korrektur"]),
+  documentType: z
+    .enum(INVOICE_DOCUMENT_TYPES)
+    .nullable()
+    .describe("gutschrift = vom Kunden im Gutschriftverfahren ausgestellt, gebucht wie eine Rechnung; null = heißt nach kind"),
   status: z.enum(["draft", "final"]).describe("draft = Entwurf, änderbar; final = festgeschrieben, unveränderlich"),
   listStatus: z.enum(LIST_STATUS).describe("Stand wie in der Rechnungsliste von Haben"),
   number: z.string().nullable().describe("Rechnungsnummer, erst ab dem Festschreiben"),

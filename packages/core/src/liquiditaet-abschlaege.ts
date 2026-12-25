@@ -52,6 +52,7 @@ export interface AbschlagPlan {
   id: string;
   nummer: string;
   kunde: string;
+  kundeId?: string | null;
   /** Tag der Annahme */
   angenommenAm: string;
   /** Ende des Leistungszeitraums am Angebot */
@@ -101,7 +102,8 @@ export function abschlagPosten(plan: AbschlagPlan, r: AbschlagRegeln): { posten:
     const erwartet = e?.lastschrift ? null : r.erwartung(termin.faellig);
     const datum = erwartet?.datum ?? termin.faellig;
     const leistungsende = e?.serviceTo ?? plan.leistungBis;
-    const steuerTag = r.versteuerung(datum) === "soll" && leistungsende && leistungsende < datum ? leistungsende : datum;
+    const spaetestens = r.versteuerung(datum) === "soll" && leistungsende ? leistungsende : undefined;
+    const steuerTag = spaetestens && spaetestens < datum ? spaetestens : datum;
     const steuer = r.kleinunternehmer(datum) ? 0 : (e?.tax ?? zeile.tax);
     const betrag = e?.gross ?? zeile.gross;
     if (betrag <= 0) return [];
@@ -114,7 +116,8 @@ export function abschlagPosten(plan: AbschlagPlan, r: AbschlagRegeln): { posten:
         quelle: { art: "abschlag" as const, id: plan.id },
         sicherheit: termin.geschaetzt ? ("geschaetzt" as const) : ("erwartet" as const),
         ...(erwartet ? { zahlungsverhalten: erwartet.zahlungsverhalten } : {}),
-        ...(steuer !== 0 ? { steuer: { betrag: steuer, datum: steuerTag } } : {}),
+        ...(steuer !== 0 ? { steuer: { betrag: steuer, datum: steuerTag, mitZahlung: true as const, ...(spaetestens ? { spaetestens } : {}) } } : {}),
+        ...(plan.kundeId && !e?.lastschrift ? { kunde: { id: plan.kundeId, name: plan.kunde } } : {}),
       },
     ];
   });

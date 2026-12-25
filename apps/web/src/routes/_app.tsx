@@ -18,7 +18,8 @@ import { readNavCollapsed, saveNavCollapsed, subscribeNavCollapsed } from "../li
 import { usePageHeadHeight, useScrolled } from "../lib/use-page-head.ts";
 import { ImAppLayout, SeitenLaden } from "../components/Fehlerseiten.tsx";
 import { navigationZustand } from "../lib/app-navigation.ts";
-import { STEUERBERATUNG_START, siehtSeite } from "../lib/rollen.ts";
+import { VertriebContext } from "../lib/use-rolle.tsx";
+import { startseite, siehtSeite } from "../lib/rollen.ts";
 import { modeForRedirect } from "../lib/theme.ts";
 import { anzeigeStand } from "../lib/anmeldestatus.ts";
 import { merkeSsoKonto, vergissSsoKonto } from "../lib/sso-erneuerung.ts";
@@ -54,7 +55,7 @@ function appKontext(state: AuthState, user: NonNullable<AuthState["user"]>) {
 
 type AppKontext = ReturnType<typeof appKontext>;
 
-/** Leitet ohne Sitzung zur Anmeldung, vor der Einrichtung zur Einrichtung, die Steuerberatung auf ihre Seiten */
+/** Leitet ohne Sitzung zur Anmeldung, vor der Einrichtung zur Einrichtung, andere Rollen auf ihre Seiten */
 async function anmeldestatusPruefen(location: ParsedLocation): Promise<AppKontext> {
   const state = await getAuthState();
   if (!state.initialized) throw redirect({ to: "/setup" });
@@ -62,8 +63,8 @@ async function anmeldestatusPruefen(location: ParsedLocation): Promise<AppKontex
   if (!state.user && state.sitzungAbgelaufen) throw redirect({ href: `/login?anmelden=erneut&weiter=${encodeURIComponent(location.href)}` });
   // Ein übergebener Modus geht mit, die Zielseite übernimmt ihn (#3394)
   if (!state.user) throw redirect({ href: `/login${modeForRedirect(location.searchStr)}` });
-  // Die Steuerberatung sieht nur ihre Seiten; die Server Functions prüfen das unabhängig davon selbst
-  if (!siehtSeite(state.user.role, location.pathname)) throw redirect({ href: `${STEUERBERATUNG_START}${modeForRedirect(location.searchStr)}` });
+  // Steuerberatung und „vertrieb“ sehen nur ihre Seiten; die Server Functions prüfen das unabhängig davon selbst
+  if (!siehtSeite(state.user.role, location.pathname)) throw redirect({ href: `${startseite(state.user.role)}${modeForRedirect(location.searchStr)}` });
   return appKontext(state, state.user);
 }
 
@@ -227,6 +228,8 @@ function AppLayout() {
   const { user, rechtsform, bilanzAbJahr, bilanzEinstieg, eigeneSeiten, hatMitarbeiter, ausgeblendet, oidc } = Route.useRouteContext();
   const { gesellschaft, bilanz, gbr } = navRechtsform({ rechtsform, bilanzAbJahr, bilanzEinstieg }, currentYear());
   const inhaber = user.role === "inhaber";
+  // Die Suche liest über alles, was „lesen“ darf; „vertrieb“ hat sie nicht (#607)
+  const suche = user.role !== "vertrieb";
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -274,65 +277,69 @@ function AppLayout() {
   }
 
   return (
-    <div className="shell" data-scrolled={scrolled || undefined}>
-      <a href="#inhalt" className="skip-link">
-        Zum Inhalt springen
-      </a>
-      <nav className={`nav${menuOpen ? " open" : ""}`} aria-label="Hauptnavigation" onKeyDown={symbolWechseln}>
-        <NavBrand inhaber={inhaber} />
-        <NavSearch onOpen={() => setPaletteOpen(true)} />
-        <button
-          ref={toggle}
-          type="button"
-          className="nav-toggle"
-          aria-expanded={menuOpen}
-          aria-controls="hauptmenue"
-          onClick={() => setMenuOpen((open) => !open)}
-        >
-          <Icon name={menuOpen ? "close" : "menu"} /> Menü
-        </button>
-        {/* Auf dem Handy schließt ein Klick auf einen Link das Menü */}
-        <div className="nav-body" id="hauptmenue" onClick={(event) => (event.target as HTMLElement).closest("a") && setMenuOpen(false)}>
-          <NavVarianten
-            collapsed={collapsed}
-            onToggleCollapse={() => saveNavCollapsed(!collapsed)}
-            openFlyout={openFlyout}
-            onFlyoutOpen={(key, weg) => setOpenFlyout({ key, weg })}
-            onFlyoutClose={(key) => setOpenFlyout((offen) => (offen?.key === key ? null : offen))}
-            onSignOut={signOut}
+    <VertriebContext value={user.role === "vertrieb"}>
+      <div className="shell" data-scrolled={scrolled || undefined}>
+        <a href="#inhalt" className="skip-link">
+          Zum Inhalt springen
+        </a>
+        <nav className={`nav${menuOpen ? " open" : ""}`} aria-label="Hauptnavigation" onKeyDown={symbolWechseln}>
+          <NavBrand start={startseite(user.role)} />
+          {suche && <NavSearch onOpen={() => setPaletteOpen(true)} />}
+          <button
+            ref={toggle}
+            type="button"
+            className="nav-toggle"
+            aria-expanded={menuOpen}
+            aria-controls="hauptmenue"
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <Icon name={menuOpen ? "close" : "menu"} /> Menü
+          </button>
+          {/* Auf dem Handy schließt ein Klick auf einen Link das Menü */}
+          <div className="nav-body" id="hauptmenue" onClick={(event) => (event.target as HTMLElement).closest("a") && setMenuOpen(false)}>
+            <NavVarianten
+              collapsed={collapsed}
+              onToggleCollapse={() => saveNavCollapsed(!collapsed)}
+              openFlyout={openFlyout}
+              onFlyoutOpen={(key, weg) => setOpenFlyout({ key, weg })}
+              onFlyoutClose={(key) => setOpenFlyout((offen) => (offen?.key === key ? null : offen))}
+              onSignOut={signOut}
+            />
+          </div>
+        </nav>
+        <main className="main" id="inhalt" ref={main} tabIndex={-1}>
+          <NurLeseHinweis />
+          <SsoErneuerungStatus />
+          <ImAppLayout.Provider value>{wechseltSeite ? <SeitenLaden /> : <Outlet />}</ImAppLayout.Provider>
+        </main>
+        {suche && (
+          <CommandPalette
+            open={paletteOpen}
+            oidcOnly={oidc.only}
+            onOpen={() => setPaletteOpen(true)}
+            onClose={() => setPaletteOpen(false)}
+            onNavigate={() => setMenuOpen(false)}
+            inhaber={inhaber}
+            gesellschaft={gesellschaft}
+            bilanz={bilanz}
+            gbr={gbr}
+            hatMitarbeiter={hatMitarbeiter}
+            ausgeblendet={ausgeblendet}
+            eigeneSeiten={eigeneSeiten}
           />
-        </div>
-      </nav>
-      <main className="main" id="inhalt" ref={main} tabIndex={-1}>
-        <NurLeseHinweis />
-        <SsoErneuerungStatus />
-        <ImAppLayout.Provider value>{wechseltSeite ? <SeitenLaden /> : <Outlet />}</ImAppLayout.Provider>
-      </main>
-      <CommandPalette
-        open={paletteOpen}
-        oidcOnly={oidc.only}
-        onOpen={() => setPaletteOpen(true)}
-        onClose={() => setPaletteOpen(false)}
-        onNavigate={() => setMenuOpen(false)}
-        inhaber={inhaber}
-        gesellschaft={gesellschaft}
-        bilanz={bilanz}
-        gbr={gbr}
-        hatMitarbeiter={hatMitarbeiter}
-        ausgeblendet={ausgeblendet}
-        eigeneSeiten={eigeneSeiten}
-      />
-      <TastenkuerzelDialog />
-    </div>
+        )}
+        <TastenkuerzelDialog />
+      </div>
+    </VertriebContext>
   );
 }
 
-function NavBrand({ inhaber }: { inhaber: boolean }) {
+function NavBrand({ start }: { start: string }) {
   const { firma, zeichen } = Route.useRouteContext();
   const { firmaRef, firmaVoll, firmaAufklappen, firmaZuklappen, firmaZeigerWeg } = useFirmaBrand();
   return (
     <Link
-      to={inhaber ? "/" : STEUERBERATUNG_START}
+      to={start}
       className="brand nav-tip-anker"
       onPointerEnter={firmaAufklappen}
       onFocus={firmaAufklappen}

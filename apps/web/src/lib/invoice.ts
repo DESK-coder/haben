@@ -1,4 +1,14 @@
-import { fixedRate, type KontaktSteuer, kontaktSteuerFelder, mitFestemSatz, type OutgoingTaxDetails, type TaxTreatment, zahlungsVorgabe } from "@haben/core";
+import {
+  belegartWorte,
+  fixedRate,
+  type InvoiceDocumentType,
+  type KontaktSteuer,
+  kontaktSteuerFelder,
+  mitFestemSatz,
+  type OutgoingTaxDetails,
+  type TaxTreatment,
+  zahlungsVorgabe,
+} from "@haben/core";
 import type { DeliveryAddress } from "@haben/dokumente";
 import type { DraftInput } from "../server/modules/rechnungen/index.ts";
 
@@ -33,9 +43,10 @@ export const FORMAT_OPTIONEN: { value: InvoiceFormat; label: string; closedLabel
 export const KIND_TITLE = { rechnung: "Rechnung", storno: "Stornorechnung", korrektur: "Rechnungskorrektur", angebot: "Angebot" } as const;
 export const VARIANT_TITLE = { abschlag: "Abschlagsrechnung", schluss: "Schlussrechnung" } as const;
 
-/** Überschrift einer Rechnung: Abschlags- und Schlussrechnung heißen so, sonst nach Art */
-export function invoiceTitle(kind: keyof typeof KIND_TITLE, variant?: keyof typeof VARIANT_TITLE | null): string {
-  return kind === "rechnung" && variant ? VARIANT_TITLE[variant] : KIND_TITLE[kind];
+/** Überschrift einer Rechnung: Abschlags- und Schlussrechnung und die erhaltene Gutschrift (#3744) heißen so, sonst nach Art */
+export function invoiceTitle(kind: keyof typeof KIND_TITLE, variant?: keyof typeof VARIANT_TITLE | null, documentType?: InvoiceDocumentType | null): string {
+  if (kind !== "rechnung") return KIND_TITLE[kind];
+  return variant ? VARIANT_TITLE[variant] : belegartWorte(documentType).wort;
 }
 
 /** Ansprechpartner eines Kunden, wie der Entwurf sie zur Auswahl hat (ContactPersonOption) */

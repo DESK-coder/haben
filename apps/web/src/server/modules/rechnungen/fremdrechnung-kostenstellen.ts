@@ -1,3 +1,4 @@
+import { type Belegart, belegartWorte } from "@haben/core";
 import { db, type Db, type Tx } from "../../db/index.ts";
 import { findCostCenters, ohneSphaere, loadCostCenterCodes, SPHAERE_ANLEGEN, type CostCenterAssignment, type CostCenterCodes } from "../kostenstellen/index.ts";
 import type { Company } from "../stammdaten/index.ts";
@@ -20,8 +21,8 @@ export async function mitKostenstellen(proposal: ForeignInvoiceProposal, codes: 
 }
 
 /** Mit Sphären ist eine KOST1 mit Sphäre Pflicht wie beim Festschreiben (#3325); leer = nichts fehlt oder Sphären sind aus */
-export async function sphaereFehlt(q: Db | Tx, company: Company, { kost1Id }: CostCenterAssignment): Promise<string[]> {
-  const problem = await ohneSphaere(q, company, [{ ort: "Rechnung", kost1Id }]);
+export async function sphaereFehlt(q: Db | Tx, company: Company, { kost1Id, art }: CostCenterAssignment & { art?: Belegart }): Promise<string[]> {
+  const problem = await ohneSphaere(q, company, [{ ort: belegartWorte(art).wort, kost1Id }]);
   return problem ? [`${problem}; wähle im Formular unter „Kostenstellen“ eine KOST1 mit Sphäre. ${SPHAERE_ANLEGEN}`] : [];
 }
 

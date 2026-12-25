@@ -8,6 +8,11 @@ import { today } from "../../today.ts";
 const IBAN_A = "DE12500105170648489890";
 const IBAN_B = "DE02120300000000202051";
 const IBAN_C = "DE75512108001245126199";
+/**
+ * Feste Uhr der App: Die Umsätze und die Sitzung der Bank sind von 2026, der Abruf beginnt ohne Vorgabe am Jahresanfang.
+ * Sie liegt nicht in der Zukunft der Datenbank, deren Uhr die Freigaben stempelt.
+ */
+const HEUTE = new Date("2026-10-20T12:00:00Z");
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -119,6 +124,7 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
   const actor = "test-user";
 
   beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: HEUTE, shouldAdvanceTime: true });
     sql = await setupTestDb();
     const { privateKey } = generateKeyPairSync("rsa", {
       modulusLength: 2048,
@@ -154,6 +160,7 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
   }, 30_000);
 
   afterAll(async () => {
+    vi.useRealTimers();
     await sql?.end();
   });
 
@@ -294,8 +301,8 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
     expect(await sync.runDueBankSyncs(new Date())).toEqual({ synced: 0, added: 0, errors: [] });
     const later = new Date(Date.now() + 21 * 60 * 60 * 1000);
     // Die Uhr läuft mit: fetchedAt der Lieferung kommt aus new Date() und muss zum Tag des Abrufs passen, auch über Mitternacht
-    vi.useFakeTimers({ toFake: ["Date"], now: later });
-    const result = await sync.runDueBankSyncs(later).finally(() => vi.useRealTimers());
+    vi.setSystemTime(later);
+    const result = await sync.runDueBankSyncs(later);
     expect(result).toMatchObject({ synced: 1, errors: [] });
     expect(api.calls.filter((c) => c.path.endsWith("/transactions"))).toHaveLength(2);
   });
@@ -338,9 +345,13 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
   it("lehnt eine Rückleitung nach mehr als einer Stunde ab", async () => {
     await sync.startConnection(actor, { aspspName: "Testbank", country: "DE", psuType: "personal" });
     const auth = api.calls.findLast((c) => c.path === "/auth")!.body as { state: string };
-    await sql`update bank_connections set created_at = now() - interval '2 hours' where state = ${auth.state}`;
+    await sql`update bank_connections set created_at = ${new Date(Date.now() - 2 * 3_600_000).toISOString()} where state = ${auth.state}`;
     await expect(sync.completeConnection(actor, { state: auth.state, code: "x" })).rejects.toThrow(/abgelaufene/);
-    await sql`delete from bank_connections where status = 'wartet'`;
+    // Innerhalb der Stunde nimmt Haben sie an
+    await sql`update bank_connections set created_at = ${new Date(Date.now() - 50 * 60_000).toISOString()} where state = ${auth.state}`;
+    const result = await sync.completeConnection(actor, { state: auth.state, error: "access_denied" });
+    expect(result.ok).toBe(false);
+    await sql`delete from bank_connections where id = ${result.connectionId}`;
   });
 
   it("firstSyncStart: gewählter Tag statt Jahresbeginn, aber nie in Tage mit vorhandenen Umsätzen", () => {

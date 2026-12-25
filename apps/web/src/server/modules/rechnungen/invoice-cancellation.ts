@@ -1,4 +1,4 @@
-import { discountedSelection, discountFromColumns, negateDiscount } from "@haben/core";
+import { belegartWorte, discountedSelection, discountFromColumns, negateDiscount } from "@haben/core";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
@@ -84,15 +84,16 @@ const negatedDiscount = (invoice: Invoice) => negateDiscount(discountFromColumns
  * zählt als erledigt, ohne dass Geld geflossen ist, und stünde nach dem Storno als Erstattung an den Kunden und als
  * Forderung aus der Korrektur offen.
  */
-export async function assertNichtAusgebucht(tx: Tx, ids: string[]): Promise<void> {
+export async function assertNichtAusgebucht(tx: Tx, ids: string[], documentType: Invoice["documentType"]): Promise<void> {
+  const { wort } = belegartWorte(documentType);
   if ((await invoiceWrittenOff(ids, tx)).size > 0) {
     throw new InvoiceError(
-      "Die Rechnung ist teilweise ausgebucht (Skonto oder Forderungsausfall). Hebe die Ausbuchung zuerst auf, dann lässt sie sich stornieren.",
+      `Die ${wort} ist teilweise ausgebucht (Skonto oder Forderungsausfall). Hebe die Ausbuchung zuerst auf, dann lässt sie sich stornieren.`,
     );
   }
   const verrechnet = await tx.execute(sql`select 1 from invoice_settlements where invoice_id in ${ids} group by invoice_id having sum(amount) <> 0 limit 1`);
   if ([...verrechnet].length > 0) {
-    throw new InvoiceError("Die Rechnung ist mit einer Korrektur verrechnet. Hebe die Verrechnung zuerst auf, dann lässt sie sich stornieren.");
+    throw new InvoiceError(`Die ${wort} ist mit einer Korrektur verrechnet. Hebe die Verrechnung zuerst auf, dann lässt sie sich stornieren.`);
   }
 }
 
@@ -127,7 +128,7 @@ export async function cancelInvoice(actor: string, id: string, today: string): P
     for (const contactId of new Set([invoice, ...corrections].map((beleg) => beleg.contactId!))) {
       await lockNumbering(tx, "rechnung", circle, circleContact(jeKunde, contactId));
     }
-    await assertNichtAusgebucht(tx, [id, ...corrections.map((c) => c.id)]);
+    await assertNichtAusgebucht(tx, [id, ...corrections.map((c) => c.id)], invoice.documentType);
     // Alle Kostenstellen der Kette vor dem ersten Audit-Eintrag sperren, auch die später stornierten Korrekturen.
     const correctionLines = corrections.length
       ? await tx

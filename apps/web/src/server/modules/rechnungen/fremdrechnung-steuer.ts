@@ -1,4 +1,4 @@
-import { formatEuro, TAX_RATES } from "@haben/core";
+import { type Belegart, belegartWorte, formatEuro, TAX_RATES } from "@haben/core";
 import { InvoiceError } from "./invoice-error.ts";
 import { rebuildInvoiceLines } from "./positionen-nachbilden.ts";
 
@@ -21,14 +21,15 @@ export function groupByRate(taxes: { rate: number; net: number; tax: number }[])
 }
 
 /** Je Steuersatz, nicht nur in der Summe: +1 Cent bei 19 % und −1 Cent bei 7 % verschöbe sonst die Kennzahlen der Voranmeldung */
-export function rebuild(taxes: { rate: number; net: number; tax: number }[], number: string) {
+export function rebuild(taxes: { rate: number; net: number; tax: number }[], number: string, art: Belegart) {
+  const { wort } = belegartWorte(art);
   const result = rebuildInvoiceLines(
     taxes,
-    (rate, mehrere) => `Rechnung ${number}${mehrere ? ` (${rate / 100} %)` : ""}`,
+    (rate, mehrere) => `${wort} ${number}${mehrere ? ` (${rate / 100} %)` : ""}`,
     (totals) => taxes.every((t) => totals.taxes.some((x) => x.rate === t.rate && x.base === t.net && x.tax === t.tax)) && totals.taxes.length === taxes.length,
   );
   if (result.ok) return result;
   throw new InvoiceError(
-    `Die Steuer lässt sich nicht centgenau nachbilden (Rechnung ${formatEuro(taxes.reduce((n, t) => n + t.tax, 0))}, Haben ${formatEuro(result.netTax)}). Netto und Steuer je Satz bitte wie auf der Rechnung eintragen.`,
+    `Die Steuer lässt sich nicht centgenau nachbilden (${wort} ${formatEuro(taxes.reduce((n, t) => n + t.tax, 0))}, Haben ${formatEuro(result.netTax)}). Netto und Steuer je Satz bitte wie auf der ${wort} eintragen.`,
   );
 }

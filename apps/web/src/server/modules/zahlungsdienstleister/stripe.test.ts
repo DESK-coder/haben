@@ -72,8 +72,8 @@ describe.skipIf(!testDatabaseUrl)("Stripe-Abruf (Postgres)", () => {
       rhythmus: "taeglich",
     });
     expect(JSON.stringify(stand)).not.toContain("abcdefgh");
-    const [row] = await sql`select ciphertext::text as c from psp_connections where provider = 'stripe'`;
-    expect(row!.c).not.toContain("abcdefgh");
+    const [row] = await sql`select ciphertext from psp_connections where provider = 'stripe'`;
+    expect(Buffer.from(row!.ciphertext).toString("utf8")).not.toContain("abcdefgh");
   });
 
   it("lehnt Schlüssel des Testmodus ab und speichert nichts, damit keine Testdaten ins Konto kommen", async () => {

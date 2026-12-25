@@ -130,7 +130,7 @@ describe("Ausrichtung im Feldvertrag (#2046)", () => {
 
 describe.skipIf(!hatPdftotext)("Fußzeile: ausgerichtete Werte (#2047)", () => {
   const columns = [
-    "Web: | WEBMARKE\n*E-Mail:* | POSTMARKE\n\n*Längere Beschriftung:* | WIEDERVORLAGEMARKE Informationen zur Erreichbarkeit",
+    "Web: | WEBMARKE\n*E-Mail:* | POSTMARKE\n\n*Längere Beschriftung:* | WERTMARKE Informationen zur telefonischen und schriftlichen Erreichbarkeit an allen Werktagen",
     "IBAN: | {iban}\nSteuer: | {steuernummer}",
     "Weitere Angaben",
     "NACHBARSPALTE",
@@ -152,11 +152,14 @@ describe.skipIf(!hatPdftotext)("Fußzeile: ausgerichtete Werte (#2047)", () => {
     const words = worte(renderInvoicePdf({ ...sampleDocument(), ...(layout ? { layout } : {}), options }))!;
     const web = wort(words, "WEBMARKE");
     const mail = wort(words, "POSTMARKE");
-    const info = wort(words, "Informationen");
+    const lang = wort(words, "WERTMARKE");
+    const spalte = words.filter((word) => word.text !== "Beschriftung:" && word.y > lang.y + 1 && word.x < wort(words, "IBAN:").x - 1);
+    expect(spalte.length, "der lange Wert bricht um").toBeGreaterThan(0);
     expect(mail.x).toBeCloseTo(web.x, 1);
-    expect(info.x).toBeCloseTo(web.x, 1);
-    expect(info.y).toBeGreaterThan(mail.y + (mail.y - web.y));
-    expect(wort(words, "Erreichbarkeit").end).toBeLessThan(wort(words, "Weitere").x);
+    // Die umbrochenen Zeilen beginnen unter dem Wert, nicht unter der Beschriftung, und bleiben in der Spalte
+    expect(Math.min(...spalte.map((word) => word.x))).toBeCloseTo(web.x, 1);
+    expect(lang.y).toBeGreaterThan(mail.y + (mail.y - web.y));
+    expect(Math.max(...spalte.map((word) => word.end))).toBeLessThan(wort(words, "IBAN:").x);
     expect(words.some((word) => word.text === "|")).toBe(false);
   });
 

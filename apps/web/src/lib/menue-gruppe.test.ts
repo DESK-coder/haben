@@ -39,8 +39,8 @@ describe("Eyebrow der Seiten im Menü", () => {
       );
       expect(datei, `Seite zu ${to} gefunden`).toBeDefined();
       const quelltext = readFileSync(datei!, "utf8");
-      // Die Seiten der Steuerberatung reichen `inhaber` durch, damit sie den Namen ihres Menüs zeigen
-      const aufruf = steuerberatung.has(to) ? `menueGruppe("${to}", inhaber)` : `menueGruppe("${to}"`;
+      // Die Seiten der Steuerberatung reichen `inhaber` durch (Rechnungen: auch „vertrieb“ hat das eigene Menü), damit sie den Namen ihres Menüs zeigen
+      const aufruf = steuerberatung.has(to) ? `menueGruppe("${to}", ${to === "/rechnungen" ? "eigenesMenue" : "inhaber"})` : `menueGruppe("${to}"`;
       expect(quelltext.includes(aufruf), `${aufruf} fehlt in ${datei}`).toBe(true);
       expect(quelltext.includes('className="eyebrow"'), `Eyebrow fehlt in ${datei}`).toBe(true);
       expect(quelltext.match(/className="eyebrow">(?!\s*\{menueGruppe\()/g) ?? [], "Eyebrow von Hand").toEqual([]);

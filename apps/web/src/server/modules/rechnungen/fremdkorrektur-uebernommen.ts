@@ -1,4 +1,4 @@
-import { formatEuro } from "@haben/core";
+import { belegartWorte, formatEuro } from "@haben/core";
 import { readEInvoice, type IncomingInvoice } from "@haben/dokumente";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -47,6 +47,7 @@ export type ForeignCorrectionInput = z.input<typeof foreignCorrectionSchema>;
 const korrigierte = async (q: Db | Tx, invoice: Invoice): Promise<KorrigierteRechnung> => ({
   number: invoice.number!,
   issueDate: invoice.issueDate,
+  documentType: invoice.documentType,
   taxTreatment: invoice.taxTreatment,
   rates: (await taxesOf(q, invoice.id)).map((t) => t.rate),
 });
@@ -58,7 +59,7 @@ async function dateiProblem(q: Db | Tx, xml: IncomingInvoice, invoice: Invoice, 
   const problem = korrekturMismatch(xml, await korrigierte(q, invoice), input);
   if (problem) return { problem, zeilen: null };
   const basis = await correctionBasis(q, invoice.id);
-  const zeilen = korrekturZeilen(xml, invoice.priceMode, basis.document, input?.number ?? xml.number);
+  const zeilen = korrekturZeilen(xml, invoice.priceMode, basis.document, input?.number ?? xml.number, invoice.documentType);
   return zeilen.ok ? { problem: null, zeilen, basis } : { problem: zeilen.problem, zeilen: null };
 }
 
@@ -76,6 +77,7 @@ export async function correctionProposal(xml: IncomingInvoice, q: Db | Tx = db) 
   const danach = vorher + xml.gross;
   return {
     invoiceId: invoice.id,
+    documentType: invoice.documentType,
     number: invoice.number!,
     issueDate: invoice.issueDate,
     gross: invoice.gross,
@@ -89,7 +91,7 @@ export async function correctionProposal(xml: IncomingInvoice, q: Db | Tx = db) 
 
 /** Was der Stand der Rechnung vor dem Übernehmen schon gegen die Korrektur sagt: unter 0 oder ganz aufgehoben */
 async function standProblem(q: Db | Tx, invoice: Invoice, vorher: number, danach: number): Promise<string | null> {
-  if (danach < 0) return `Die Korrektur mindert die Rechnung unter 0 (Rest ${formatEuro(vorher)}).`;
+  if (danach < 0) return `Die Korrektur mindert die ${belegartWorte(invoice.documentType).wort} unter 0 (Rest ${formatEuro(vorher)}).`;
   const aufgehoben = danach === 0 ? await aufgehobenProblem(invoice, q) : null;
   return aufgehoben ? `${aufgehoben}.` : null;
 }
@@ -103,7 +105,8 @@ async function correctableOriginal(tx: Tx, id: string, issueDate: string, sperre
     throw new InvoiceError("Die Korrektur bezieht sich auf keine aus dem Fremdsystem übernommene Rechnung.");
   const problem = await originalProblem(original, tx);
   if (problem) throw new InvoiceError(`${problem}.`);
-  if (issueDate < original.issueDate) throw new InvoiceError(`Die Korrektur ist älter als die Rechnung ${original.number}.`);
+  if (issueDate < original.issueDate)
+    throw new InvoiceError(`Die Korrektur ist älter als die ${belegartWorte(original.documentType).wort} ${original.number}.`);
   // Die Kostenstellen gelten beim Übernehmen für die ganze Rechnung, jede Position trägt dieselben (#3806)
   const { kost1Id = null, kost2Id = null } = data.lines[0] ?? {};
   return { original, kostenstellen: { kost1Id, kost2Id } };
@@ -127,14 +130,15 @@ export async function bereiteKorrekturVor(
 ) {
   const company = await openBooks(tx);
   const { original, kostenstellen } = await correctableOriginal(tx, input.invoiceId, input.issueDate, sperren);
+  const { wort } = belegartWorte(original.documentType);
   if (hebtGanzAuf(read.invoice.taxes, await taxesOf(tx, original.id)))
-    throw new InvoiceError(`Die Datei hebt die Rechnung ${original.number} ganz auf; übernimm sie als Storno.`);
+    throw new InvoiceError(`Die Datei hebt die ${wort} ${original.number} ganz auf; übernimm sie als Storno.`);
   const geprueft = await dateiProblem(tx, read.invoice, original, input);
   if (!geprueft.zeilen) throw new InvoiceError(`Die E-Rechnung in der Datei passt nicht: ${geprueft.problem}.`);
   const issues = await versteuerungIssues(company, input.issueDate, tx);
   if (issues.length > 0) throw new InvoiceError(`Noch nicht bereit: ${issues.join(", ")}.`);
   const [contact] = await tx.select().from(schema.contacts).where(eq(schema.contacts.id, original.contactId!));
-  if (!contact) throw new InvoiceError("Der Kunde der Rechnung fehlt.");
+  if (!contact) throw new InvoiceError(`Der Kunde der ${wort} fehlt.`);
   // Die Korrektur erbt die Kostenstellen der Rechnung, auch archivierte
   // Nicht entfernen: sperrt sie vor dem ersten Audit-Eintrag, sonst Deadlock mit dem, der eine gerade ändert (#1978)
   if (sperren) await prepareCostCenterCodes(tx, [kostenstellen]);
@@ -153,7 +157,7 @@ export async function bereiteKorrekturVor(
     taxTreatment: original.taxTreatment,
     exemptionReason: original.exemptionReason,
     taxDetails: original.taxDetails,
-    note: `Korrektur der Rechnung ${original.number} aus dem Fremdsystem übernommen; das PDF ist das Original.`,
+    note: `Korrektur der ${wort} ${original.number} aus dem Fremdsystem übernommen; das PDF ist das Original.`,
     // Dieselbe Bestellung wie die Rechnung, wie bei der Korrektur in Haben; der Verwendungszweck gehört zur Zahlung der Rechnung (#2554)
     referenzen: {
       buyerOrderReference: original.buyerOrderReference,

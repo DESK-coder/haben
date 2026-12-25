@@ -1,3 +1,4 @@
+import { belegartWorte, type InvoiceDocumentType } from "./belegart.ts";
 import type { Cents } from "./money.ts";
 
 /*
@@ -68,12 +69,12 @@ export function invoiceEditProblem(i: Pick<InvoiceFacts, "status">): string | nu
 
 /** Was gegen Storno oder Korrektur einer Rechnung spricht; null = in Ordnung */
 export function cancellationProblem(
-  original: Pick<InvoiceFacts, "status" | "kind"> & { number: string | null },
+  original: Pick<InvoiceFacts, "status" | "kind"> & { number: string | null; documentType?: InvoiceDocumentType | null },
   facts: { cancelled: boolean; deductedIn: string | null },
   kinds: readonly InvoiceFacts["kind"][] = ["rechnung"],
 ): string | null {
   if (original.status !== "final" || !kinds.includes(original.kind)) return "Nur festgeschriebene Rechnungen können storniert oder korrigiert werden";
-  if (facts.cancelled) return `Die Rechnung ${original.number} ist bereits storniert`;
+  if (facts.cancelled) return `Die ${belegartWorte(original.documentType).wort} ${original.number} ist bereits storniert`;
   if (facts.deductedIn) return `Die Abschlagsrechnung ist in Schlussrechnung ${facts.deductedIn} abgezogen. Storniere zuerst die Schlussrechnung`;
   return null;
 }

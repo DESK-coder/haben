@@ -1,3 +1,4 @@
+import { useVertrieb } from "../lib/use-rolle.tsx";
 import { formatEuro, skontoFristen } from "@haben/core";
 import { formatDate } from "../lib/format.ts";
 import { BankverbindungField, standardIbanFuer } from "./BankverbindungField.tsx";
@@ -146,6 +147,7 @@ export function InvoiceDateFields({ editor }: { editor: InvoiceEditorModel }) {
 /** Zahlungsziel, Zahlungsweg, Zahlungskonto und Skonto */
 export function InvoicePaymentFields({ editor }: { editor: InvoiceEditorModel }) {
   const { alreadyPaid, choosePaymentTerm, dueDate, error, hasIssueDate, issueDate, kind, paymentTermDays, quote, termValid, touch } = editor;
+  const vertrieb = useVertrieb();
   return (
     <>
       {!quote && !alreadyPaid && (
@@ -158,7 +160,7 @@ export function InvoicePaymentFields({ editor }: { editor: InvoiceEditorModel })
         />
       )}
       {kind === "rechnung" && <InvoicePaymentMethod editor={editor} />}
-      {kind === "rechnung" && editor.paymentMethod === "ueberweisung" && <InvoiceFactoringFields editor={editor} />}
+      {kind === "rechnung" && !vertrieb && editor.paymentMethod === "ueberweisung" && <InvoiceFactoringFields editor={editor} />}
       {!editor.factoring && <InvoiceBankverbindungField editor={editor} />}
       {editor.skontoAllowed && (
         <SkontoFields

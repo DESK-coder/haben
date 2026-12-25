@@ -21,6 +21,7 @@ const render = (patch: Partial<ReturnType<typeof emptyLine>>, grossPrices = fals
     articles: [],
     error: () => null,
     updateLine: () => {},
+    confirmationFrame: [],
   } as unknown as InvoiceEditorModel;
   return renderToStaticMarkup(createElement(EditorLineRow, { editor, line, index: 0, nummer: "1", griff: null }));
 };
@@ -93,6 +94,7 @@ describe("Position im Editor", () => {
       articles: [],
       error: () => null,
       updateLine: () => {},
+      confirmationFrame: [],
     } as unknown as InvoiceEditorModel;
     const html = renderToStaticMarkup(createElement(EditorLineRow, { editor, line, index: 0, nummer: "1", griff: null }));
     expect(html).toContain("4.800,00\u00a0CHF");

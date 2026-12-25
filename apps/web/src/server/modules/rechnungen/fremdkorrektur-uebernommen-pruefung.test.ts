@@ -124,6 +124,10 @@ describe("Steuer aus dem Gesamtstand", () => {
       ok: false,
       problem: `die Steuer passt nicht zum Gesamtstand der Rechnung: zu 19 % laut Datei ${formatEuro(-96)}, aus dem Gesamtstand ${formatEuro(-95)}`,
     });
+    // Zu einer übernommenen Gutschrift (#3744) heißt auch der Gesamtstand so, bei Steuer und Netto
+    expect(korrekturZeilen(falsch, "netto", sealed, "K-1", "gutschrift")).toMatchObject({
+      problem: expect.stringMatching(/^die Steuer .* Gesamtstand der Gutschrift:/),
+    });
   });
 
   it("bei Endpreisen aus dem Brutto des Gesamtstands", () => {

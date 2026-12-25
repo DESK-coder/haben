@@ -57,6 +57,22 @@ describe("Zahlungsverhalten in der Liquiditätsliste", () => {
     ],
   });
 
+  it("nennt neben dem Ende im Szenario das ohne, nur wo beide sich unterscheiden (#2539)", () => {
+    const ohne = liquiditaetsVorschau({
+      heute: mitZahlungsverhalten.heute,
+      horizont: mitZahlungsverhalten.horizont,
+      start: mitZahlungsverhalten.start,
+      posten: [],
+    });
+    const html = (ohneSzenario?: typeof ohne) =>
+      renderToStaticMarkup(createElement(LiquiditaetVerlauf, { vorschau: mitZahlungsverhalten, ohneSzenario, offen: undefined, rolle: "inhaber" }));
+    const anders = mitZahlungsverhalten.zeitraeume.filter((z, i) => z.ende !== ohne.zeitraeume[i]!.ende).length;
+    expect(anders).toBeLessThan(mitZahlungsverhalten.zeitraeume.length);
+    // Je abweichender Zeitraum und in der Zeile Gesamt
+    expect(html(ohne).match(/ohne Szenario/g)).toHaveLength(anders + 1);
+    expect(html()).not.toContain("ohne Szenario");
+  });
+
   it("nennt Fälligkeit und erwarteten Tag in der Zeile", () => {
     const html = renderToStaticMarkup(createElement(LiquiditaetVerlauf, { vorschau: mitZahlungsverhalten, offen: "2026-03-09", rolle: "inhaber" }));
     expect(html).toContain("fällig 27.02.2026, Kunde zahlt im Schnitt 12 Tage später");
@@ -126,5 +142,52 @@ describe("Abschlag, Skonto und Nachzahlung in der Liquiditätsliste", () => {
   it("verlinkt die Nachzahlung der Umsatzsteuer in die Jahreserklärung, die der Gewerbesteuer in den Abschluss", () => {
     expect(html("inhaber")).toContain('<a href="/jahreserklaerung/$jahr">Umsatzsteuer 2025, Abschlusszahlung laut Jahreserklärung</a>');
     expect(html("inhaber")).toContain('<a href="/abschluss/$jahr">Gewerbesteuer 2025, Nachzahlung laut Steuerberechnung</a>');
+  });
+});
+
+describe("Mindestbestand in der Tabelle der Vorschau", () => {
+  const miete = (datum: string) =>
+    ({ datum, betrag: 4000_00, richtung: "aus", text: "Miete", quelle: { art: "dauerbeleg", id: "m" }, sicherheit: "erwartet" }) as const;
+  // 10.000 €, ab 08.12. 6.000 €, ab 15.12. 2.000 €
+  const fallend = liquiditaetsVorschau({ heute: "2026-12-01", horizont: "4w", start: 10_000_00, posten: [miete("2026-12-08"), miete("2026-12-15")] });
+  const markiert = (mindestbestand: number | null | undefined) => {
+    const html = renderToStaticMarkup(createElement(LiquiditaetVerlauf, { vorschau: fallend, offen: undefined, rolle: "inhaber", mindestbestand }));
+    return html
+      .split("<tr")
+      .flatMap((tr) =>
+        tr.includes("Unter Mindestbestand") ? [`${/\d\d\.\d\d\.–\d\d\.\d\d\./.exec(tr)?.[0]} ${/erstmals am \d\d\.\d\d\.(?=<\/span>)/.exec(tr)?.[0]}`] : [],
+      );
+  };
+
+  it("markiert nur den ersten Zeitraum darunter und nennt den Tag", () => {
+    expect(markiert(7000_00)).toEqual(["07.12.–13.12. erstmals am 08.12."]);
+    expect(markiert(5000_00)).toEqual(["14.12.–20.12. erstmals am 15.12."]);
+  });
+
+  it("auch heute schon darunter: der erste Zeitraum", () => {
+    expect(markiert(20_000_00)).toEqual(["01.12.–06.12. erstmals am 01.12."]);
+  });
+
+  it("markiert nichts, wenn der Stand darüber bleibt oder es keinen Mindestbestand gibt", () => {
+    for (const m of [2000_00, 0, null, undefined]) expect(markiert(m)).toEqual([]);
+  });
+
+  it("Mindestbestand 0 € markiert den ersten Zeitraum im Minus", () => {
+    const posten = [
+      { datum: "2026-12-08", betrag: 4000_00, richtung: "aus", text: "Miete", quelle: { art: "dauerbeleg", id: "m" }, sicherheit: "erwartet" },
+    ] as const;
+    const minus = liquiditaetsVorschau({ heute: "2026-12-01", horizont: "4w", start: 1000_00, posten: [...posten] });
+    const html = renderToStaticMarkup(createElement(LiquiditaetVerlauf, { vorschau: minus, offen: undefined, rolle: "inhaber", mindestbestand: 0 }));
+    expect(html.split("<tr").filter((tr) => tr.includes("Unter Mindestbestand"))).toHaveLength(1);
+  });
+
+  it("nur Zeiträume ohne Posten tragen liq-ohne-posten, am Handy bleibt dort nur das Ende", () => {
+    const zeilen = zeile("inhaber")
+      .split("<tbody>")[1]!
+      .split("<tr")
+      .slice(1)
+      .filter((tr) => tr.includes('data-label="Ende"') && tr.includes('scope="row"') && !tr.includes("Gesamt"));
+    expect(zeilen.map((tr) => tr.includes("liq-ohne-posten"))).toEqual(zeilen.map((tr) => !/\d Posten/.test(tr)));
+    expect(new Set(zeilen.map((tr) => tr.includes("liq-ohne-posten")))).toEqual(new Set([true, false]));
   });
 });

@@ -195,6 +195,7 @@ describe("Struktur der Module", () => {
         "csrf.ts",
         "datei-entfernen.ts",
         "hot-reload.ts",
+        "env-gruppen.ts",
         "env.ts",
         "errors.ts",
         "erzeugtes-pdf.ts",

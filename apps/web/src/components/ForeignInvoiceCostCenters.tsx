@@ -1,3 +1,4 @@
+import { type Belegart, belegartWorte } from "@haben/core";
 import { useId } from "react";
 import { kostenstellenAngaben } from "../lib/kostenstellen-angaben.ts";
 import { BankKostenstellenWahl } from "../routes/_app/-bank-kostenstellen.tsx";
@@ -12,10 +13,12 @@ export const kostenstellenText = (kostenstellen: readonly KostenstellenWahlwert[
 
 /** Abschnitt „Kostenstellen“ im Formular zum Übernehmen; ohne offene Kostenstellen steht er nicht da */
 export function ForeignInvoiceCostCenters({
+  art,
   kostenstellen,
   value,
   onChange,
 }: {
+  art?: Belegart;
   kostenstellen: readonly KostenstellenWahlwert[];
   value: ForeignCostCenters;
   onChange: (value: ForeignCostCenters) => void;
@@ -27,7 +30,7 @@ export function ForeignInvoiceCostCenters({
     <section className="form-section" aria-labelledby="fremdrechnung-kostenstellen">
       <h3 id="fremdrechnung-kostenstellen">Kostenstellen</h3>
       <p id={hinweisId} className="field-hint">
-        Gelten für die ganze Rechnung und lassen sich nach dem Übernehmen nicht mehr ändern.
+        Gelten für die ganze {belegartWorte(art).wort} und lassen sich nach dem Übernehmen nicht mehr ändern.
       </p>
       <BankKostenstellenWahl
         kostenstellen={kostenstellen}

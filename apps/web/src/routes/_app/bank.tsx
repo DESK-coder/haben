@@ -244,6 +244,7 @@ function BankPage() {
         {data.accounts.length > 0 && <KontoAktionen karte={karte} abruf={abruf} punkte={aktionen(karte ?? "alle")} />}
       </div>
       {datei.zielFeld}
+      {abruf.ansage}
 
       {data.accounts.length === 0 ? (
         <>

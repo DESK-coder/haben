@@ -20,6 +20,7 @@ import { loeschen } from "./loeschen.ts";
 import { neu } from "./neu.ts";
 import { type PortalAngaben, portal } from "./portal.ts";
 import type { NeuAngaben, SsoAngaben } from "./pruefen.ts";
+import * as quadlets from "./quadlets/index.ts";
 import { sperren } from "./sperren.ts";
 import { status } from "./status.ts";
 import { type UpdateAngaben, update } from "./update.ts";
@@ -64,6 +65,10 @@ Ablage unter --basis bzw. $HABEN_INSTANZEN (Vorgabe ~/haben): je Instanz ein Ver
 compose.override.yml und .env, dazu proxy/ mit dem gemeinsamen Caddy und einer Datei je Domain in proxy/sites/.
 Braucht Bun, diesen Checkout und docker mit Compose 2.23 oder neuer.
 
+Mit neu --quadlets laufen die Instanzen dieser Basis stattdessen unter Podman (ab 5.0) und systemd --user: je Instanz
+ein Verzeichnis mit haben.env und backup.env, Units in ~/.config/containers/systemd, Schlüssel als Podman-Secrets. Alle
+Befehle außer portal gelten auch dafür und erkennen es selbst.
+
 Optionen für neu (--oidc-… ohne --sso auch für das erste portal):
   --neueste                  das neueste Release fest eintragen, auf einem Release-Tag des Checkouts dieses (Vorgabe)
   --version x.y.z            diese Version fest eintragen; neu und update laden sie vor dem Start
@@ -79,6 +84,7 @@ Optionen für neu (--oidc-… ohne --sso auch für das erste portal):
                              https://; jede Angabe wirkt für sich, ohne alle bleibt die Oberfläche wie sonst
   --backup-zeit HH:MM        BACKUP_TIME: Uhrzeit des täglichen Backups, etwa 02:40 (sonst 03:15); verteilt die Last, wenn
                              viele Instanzen auf einem Server laufen
+  --quadlets                 Podman Quadlets statt Docker Compose; nur bei der ersten Instanz einer Basis nötig, gilt für alle
   --eric-home PFAD           von Hand entpacktes ERiC einbinden, das sich alle Instanzen teilen können
   --eigener-proxy            keinen gemeinsamen Caddy starten; das Netz haben-proxy-<name> der Instanz anlegen und
                              den Block für den vorhandenen Proxy ausgeben
@@ -111,6 +117,7 @@ const OPTIONEN = {
   "backup-zeit": { type: "string" },
   "eric-home": { type: "string" },
   "eigener-proxy": { type: "boolean" },
+  quadlets: { type: "boolean" },
   sso: { type: "boolean" },
   "oidc-issuer": { type: "string" },
   "oidc-client-id": { type: "string" },
@@ -256,6 +263,18 @@ export type Abhaengigkeiten = Omit<Kontext, "basis"> & {
   eingabe?: () => string;
 };
 
+const composeBefehle = (bestaetigt: boolean): Record<string, (k: Kontext, namen: string[]) => Promise<void>> => ({
+  status: (k) => status(k),
+  liste: (k) => liste(k),
+  firmen,
+  entfernen,
+  "backup-zeit": backupZeit,
+  sperren: (k, namen) => sperren(k, namen, true),
+  entsperren: (k, namen) => sperren(k, namen, false),
+  export: exportieren,
+  loeschen: (k, namen) => loeschen(k, namen, bestaetigt),
+});
+
 /** Führt einen Aufruf aus und gibt den Exit-Code zurück; Fehler stehen als „Fehler: …“ auf fehler */
 export async function main(args: string[], a: Abhaengigkeiten): Promise<number> {
   try {
@@ -279,29 +298,23 @@ export async function main(args: string[], a: Abhaengigkeiten): Promise<number> 
       aus: werte.json ? a.fehler : a.aus,
       json: werte.json ? (wert) => a.aus(JSON.stringify({ schema: 1, ...wert })) : undefined,
     };
+    const art = await quadlets.betriebsart(k);
+    const mitQuadlets = art === "quadlets" || (art === undefined && werte.quadlets === true);
     if (befehl === "neu") {
-      await neu(k, neuAngaben(werte, rest, a));
+      if (werte.quadlets && !mitQuadlets) abbrechen(`Unter ${k.basis} laufen Instanzen mit Docker Compose; für Quadlets eine andere --basis nehmen.`);
+      await (mitQuadlets ? quadlets.neu : neu)(k, neuAngaben(werte, rest, a));
       return 0;
     }
     if (befehl === "portal") {
+      if (mitQuadlets) quadlets.ohnePortal();
       await portal(k, portalAngaben(werte, rest, a));
       return 0;
     }
     if (befehl === "update") {
-      await update(k, updateAngaben(werte, rest));
+      await (mitQuadlets ? quadlets.update : update)(k, updateAngaben(werte, rest));
       return 0;
     }
-    const befehle: Record<string, (k: Kontext, namen: string[]) => Promise<void>> = {
-      status,
-      liste,
-      firmen,
-      entfernen,
-      "backup-zeit": backupZeit,
-      sperren: (k, namen) => sperren(k, namen, true),
-      entsperren: (k, namen) => sperren(k, namen, false),
-      export: exportieren,
-      loeschen: (k, namen) => loeschen(k, namen, werte.ja === true),
-    };
+    const befehle = mitQuadlets ? quadlets.befehle(werte.ja === true) : composeBefehle(werte.ja === true);
     const ausfuehren = befehle[befehl];
     if (!ausfuehren || !Object.hasOwn(befehle, befehl)) abbrechen(`Unbekannter Befehl: ${befehl} (neu, update, portal, ${Object.keys(befehle).join(", ")})`);
     const nurNeu = Object.keys(werte).filter((o) => !["basis", "help", "json", "ja"].includes(o));

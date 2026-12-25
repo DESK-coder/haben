@@ -69,10 +69,11 @@ async function sondervorauszahlungGezahlt(k: Kontext): Promise<Set<number>> {
 }
 
 /**
- * Geschätzte Umsatzsteuer je offenem Zeitraum aus den übrigen Posten der Vorschau und die Sondervorauszahlung. `posten`
- * sind alle anderen Posten; ihre Steuer (`steuer`) geht in den Zeitraum, in dem sie entsteht.
+ * Geschätzte Umsatzsteuer je offenem Zeitraum aus den übrigen Posten der Vorschau und die Sondervorauszahlung. Lädt einmal und
+ * gibt die Rechnung zurück, damit ein Szenario mit verschobenen Posten nicht noch einmal das Journal liest (#2539); deren
+ * Steuer (`steuer`) geht in den Zeitraum, in dem sie entsteht.
  */
-export async function umsatzsteuerPostenLaden(k: Kontext, posten: readonly LiquiditaetsPosten[]): Promise<LiquiditaetsPosten[]> {
+export async function ladeUmsatzsteuer(k: Kontext): Promise<(posten: readonly LiquiditaetsPosten[]) => LiquiditaetsPosten[]> {
   const liste = await zeitraeume(k);
   const [frequencies, dauerfrist, gezahlt] = await Promise.all([loadFrequencies(), loadDauerfrist(), sondervorauszahlungGezahlt(k)]);
   const svz = k.kleinunternehmer(k.heute)
@@ -87,5 +88,5 @@ export async function umsatzsteuerPostenLaden(k: Kontext, posten: readonly Liqui
         bankdatenAb: k.bankdatenAb,
         foundedOn: k.foundedOn,
       });
-  return [...umsatzsteuerPosten(liste, posten), ...svz];
+  return (posten) => [...umsatzsteuerPosten(liste, posten), ...svz];
 }

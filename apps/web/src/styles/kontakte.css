@@ -3,6 +3,7 @@
 .contact-history h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .contact-year-cols { grid-template-columns: 80px 80px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
 .contact-entry-cols { grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1.2fr) 120px 120px 128px; }
+.contact-entry-art { display: none; }
 .table-row.selected { background: var(--accent-tint); font-weight: 600; }
 .table-row.total { font-weight: 600; }
 @media (max-width: 760px) {
@@ -13,6 +14,7 @@
   .contact-entry-cols { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; padding-top: 8px; padding-bottom: 8px; }
   .contact-entry-cols > :nth-child(3), .contact-entry-cols > :nth-child(4) { display: none; }
   .contact-entry-cols > :nth-child(1) { grid-column: 1; grid-row: 1; font-size: 12px; color: var(--muted); }
+  .contact-entry-art { display: inline; }
   .contact-entry-cols > :nth-child(2) { grid-column: 1; grid-row: 2; }
   .contact-entry-cols > :nth-child(5) { grid-column: 2; grid-row: 1; }
   .contact-entry-cols > :nth-child(6) { grid-column: 2; grid-row: 2; justify-self: end; }

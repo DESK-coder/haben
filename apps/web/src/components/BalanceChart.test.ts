@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, test, vi } from "vitest";
-import { BalanceChart, grenzeLabelSeite, monthTicks } from "./BalanceChart.tsx";
+import { BalanceChart, grenzeLabelSeite, monthTicks, standAm } from "./BalanceChart.tsx";
 
 // Breite des Diagramms: im Browser gemessen, beim Rendern auf dem Server 720
 const breite = vi.hoisted(() => ({ wert: 720 }));
@@ -72,15 +72,86 @@ describe("BalanceChart: Grenze (#1381)", () => {
   });
 });
 
+test("Tooltip: Saldo der ersten Buchung des Tages, ohne Buchung der letzte davor, vor allen der Start", () => {
+  const points = [
+    { date: "2026-12-01", value: 5, label: "a" },
+    { date: "2026-12-01", value: 7, label: "b" },
+    { date: "2026-12-09", value: 9, label: "c" },
+  ];
+  expect(["2026-11-30", "2026-12-01", "2026-12-05", "2026-12-09"].map((d) => standAm(1, points, d))).toEqual([1, 5, 7, 9]);
+});
+
+describe("BalanceChart: Vergleichskurve (#2539)", () => {
+  const punkt = (date: string, value: number) => ({ date, value, label: "Zahlung" });
+  const svg = (vergleich?: { points: ReturnType<typeof punkt>[]; name: string; basis: string }) =>
+    renderToStaticMarkup(
+      createElement(BalanceChart, {
+        title: "Liquiditätsvorschau",
+        from: "2026-11-20",
+        to: "2026-12-20",
+        start: 100_000,
+        points: [punkt("2026-12-01", 300_000)],
+        vergleich,
+      }),
+    );
+
+  it("ohne sie bleibt es bei einer Kurve ohne Legende", () => {
+    expect(svg()).not.toMatch(/line-vergleich|chart-legend/);
+    expect(svg()).toContain('aria-label="Liquiditätsvorschau: Saldo von 1.000,00\u00a0€ auf 3.000,00\u00a0€"');
+  });
+
+  it("liegt unter der ersten, steht in Legende und Namen und zählt für die Achse mit", () => {
+    const mit = svg({ points: [punkt("2026-12-10", -900_000)], name: "Im Szenario", basis: "Ohne Szenario" });
+    expect(mit.indexOf("line-vergleich")).toBeGreaterThan(-1);
+    expect(mit.indexOf("line-vergleich")).toBeLessThan(mit.indexOf("line-series"));
+    expect(mit).toMatch(/Legende.*Ohne Szenario.*Im Szenario/);
+    expect(mit).toContain("auf 3.000,00\u00a0€, Im Szenario auf -9.000,00\u00a0€");
+    // Unterste Beschriftung der Achse reicht bis unter -9.000 €
+    expect(mit).toContain("-10.000 €");
+  });
+
+  it("gibt die Vergleichskurve an die Beschriftung der Grenze weiter", () => {
+    const markup = renderToStaticMarkup(
+      createElement(BalanceChart, {
+        title: "Liquiditätsvorschau",
+        from: "2026-11-20",
+        to: "2026-12-20",
+        start: 1_000_000,
+        points: [punkt("2026-12-05", 900_000)],
+        grenze: { value: 500_000, label: "Mindestbestand" },
+        vergleich: { points: [punkt("2026-12-05", 520_000)], name: "Im Szenario", basis: "Ohne Szenario" },
+      }),
+    );
+    // Über der Linie läge die Beschriftung auf der Vergleichskurve, also steht sie darunter
+    const linie = Number(/y1="([^"]+)"[^>]*class="grenze"/.exec(markup)![1]);
+    const text = Number(/y="([^"]+)"[^>]*class="tick grenze-label"/.exec(markup)![1]);
+    expect(text).toBeGreaterThan(linie);
+  });
+
+  it("weicht mit der Beschriftung der Grenze auch der Vergleichskurve aus", () => {
+    expect(
+      grenzeLabelSeite(
+        [
+          [
+            { x: 0, y: 150 },
+            { x: 720, y: 150 },
+          ],
+          [
+            { x: 0, y: 95 },
+            { x: 720, y: 95 },
+          ],
+        ],
+        600,
+        700,
+        100,
+      ),
+    ).toBe("unten");
+  });
+});
+
 describe("Beschriftung der Grenze: oben oder unten (#1381)", () => {
   // Grenze bei y = 100, Beschriftung von x = 600 bis 700; y wächst nach unten
-  const seite = (...stufen: [number, number][]) =>
-    grenzeLabelSeite(
-      stufen.map(([x, y]) => ({ x, y })),
-      600,
-      700,
-      100,
-    );
+  const seite = (...stufen: [number, number][]) => grenzeLabelSeite([stufen.map(([x, y]) => ({ x, y }))], 600, 700, 100);
 
   it("oben, solange die Kurve dort das Band über der Linie frei lässt", () => {
     expect(seite([0, 150], [720, 150])).toBe("oben");

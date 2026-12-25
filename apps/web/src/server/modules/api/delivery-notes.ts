@@ -8,14 +8,17 @@ import {
   DeliveryNoteError,
   DeliveryNoteLockedError,
   deliveryNoteFile,
+  draftChangedSince,
   getDeliveryNote,
   getDeliveryNotes,
   getOrderConfirmation,
   listDeliveryNoteIds,
   updateDeliveryNoteDraft,
   updateFreeDeliveryNoteDraft,
+  withDraftVersion,
 } from "../rechnungen/index.ts";
 import { createSchema, type deliveryNoteSchema, freieZeilen, patchSchema, querySchema, zeilenZurBestaetigung } from "./delivery-notes-schemas.ts";
+import { repeatWhenDraftChanged } from "./draft-changed.ts";
 import { fail, noContent, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import type { ApiRoute } from "./routes.ts";
 import { deliveryAddressOf } from "./schemas.ts";
@@ -88,7 +91,7 @@ function rejected(error: unknown): ApiResult | null {
 }
 
 /** Wirft das Modul fachlich ab, Antwort mit Feld; sonst weiter an den Router */
-async function abfangen(run: () => Promise<ApiResult>): Promise<ApiResult> {
+async function abfangen<T>(run: () => Promise<T>): Promise<T | ApiResult> {
   try {
     return await run();
   } catch (error) {
@@ -165,36 +168,47 @@ async function createFree(request: ApiRequest, input: CreateInput, reference: { 
   });
 }
 
-async function update(request: ApiRequest): Promise<ApiResult> {
+/** Schreibt den Entwurf am gelesenen Stand; null, wenn er sich seitdem geändert hat (#3989, repeatWhenDraftChanged) */
+const speichern = (request: ApiRequest, id: string, version: string, write: () => Promise<unknown>) =>
+  abfangen(async () => {
+    try {
+      await write();
+    } catch (error) {
+      if (await draftChangedSince("lieferschein", id, version)) return null;
+      throw error;
+    }
+    return respondWith(id, request);
+  });
+
+async function update(request: ApiRequest): Promise<ApiResult | null> {
   const parsed = validate(patchSchema, request.body);
   if ("failure" in parsed) return parsed.failure;
-  const current = await getDeliveryNote(request.params.id!);
+  const id = request.params.id!;
+  const { version, result: current } = await withDraftVersion("lieferschein", id, () => getDeliveryNote(id));
   if (!current) return notFound(NOT_FOUND);
-  if (current.status !== "draft") return fail("conflict", LOCKED);
-  if (!current.confirmation) return updateFree(request, current, parsed.data);
+  if (current.status !== "draft" || !version) return fail("conflict", LOCKED);
+  if (!current.confirmation) return updateFree(request, current, version, parsed.data);
   const { lines, contactId, recipient, ...fields } = parsed.data;
   const fremd = [...(contactId === undefined ? [] : ["contactId"]), ...(recipient === undefined ? [] : ["recipient"])];
   if (fremd.length) return nurOhneBestaetigung(fremd);
   const zeilen = lines && zeilenZurBestaetigung(lines);
   if (zeilen && "failure" in zeilen) return zeilen.failure;
-  return abfangen(async () => {
-    await updateDeliveryNoteDraft(request.actor, current.id, {
-      issueDate: fields.issueDate ?? current.issueDate,
-      deliveryDate: fields.deliveryDate ?? current.deliveryDate,
-      note: fields.note ?? current.note,
-      ...(fields.deliveryAddress === undefined ? {} : { deliveryAddress: fields.deliveryAddress }),
-      lines:
-        zeilen?.data ??
-        current.lines
-          .filter((line) => line.quantity > 0 || line.addedDetail)
-          .map((line) => ({ position: line.position, quantity: line.quantity, ...(line.addedDetail ? { detail: line.addedDetail } : {}) })),
-    });
-    return respondWith(current.id, request);
-  });
+  const input = {
+    issueDate: fields.issueDate ?? current.issueDate,
+    deliveryDate: fields.deliveryDate ?? current.deliveryDate,
+    note: fields.note ?? current.note,
+    ...(fields.deliveryAddress === undefined ? {} : { deliveryAddress: fields.deliveryAddress }),
+    lines:
+      zeilen?.data ??
+      current.lines
+        .filter((line) => line.quantity > 0 || line.addedDetail)
+        .map((line) => ({ position: line.position, quantity: line.quantity, ...(line.addedDetail ? { detail: line.addedDetail } : {}) })),
+  };
+  return speichern(request, id, version, () => updateDeliveryNoteDraft(request.actor, id, input, version));
 }
 
 /** Freier Entwurf (#390): nur die genannten Felder ändern sich; Überschriften aus einer Rechnung bleiben, solange lines fehlt */
-async function updateFree(request: ApiRequest, current: Note, patch: z.output<typeof patchSchema>) {
+async function updateFree(request: ApiRequest, current: Note, version: string, patch: z.output<typeof patchSchema>) {
   const zeilen = patch.lines && freieZeilen(patch.lines);
   if (zeilen && "failure" in zeilen) return zeilen.failure;
   const empfaenger =
@@ -203,28 +217,26 @@ async function updateFree(request: ApiRequest, current: Note, patch: z.output<ty
       : patch.recipient !== undefined
         ? { contactId: null, recipient: patch.recipient }
         : { contactId: current.contactId, recipient: current.recipient };
-  return abfangen(async () => {
-    await updateFreeDeliveryNoteDraft(request.actor, current.id, {
-      issueDate: patch.issueDate ?? current.issueDate,
-      deliveryDate: patch.deliveryDate ?? current.deliveryDate,
-      note: patch.note ?? current.note,
-      deliveryAddress: patch.deliveryAddress === undefined ? current.deliveryAddress : patch.deliveryAddress,
-      ...empfaenger,
-      lines:
-        zeilen?.data ??
-        current.lines.map((line) => ({
-          description: line.description,
-          unit: line.unit,
-          quantity: line.quantity,
-          ...(line.detail ? { detail: line.detail } : {}),
-          ...(line.itemNumber ? { itemNumber: line.itemNumber } : {}),
-          ...("heading" in line && line.heading ? { heading: line.heading } : {}),
-          ...("textAfter" in line && line.textAfter ? { textAfter: line.textAfter } : {}),
-          ...("subtotalAfter" in line && line.subtotalAfter ? { subtotalAfter: true } : {}),
-        })),
-    });
-    return respondWith(current.id, request);
-  });
+  const input = {
+    issueDate: patch.issueDate ?? current.issueDate,
+    deliveryDate: patch.deliveryDate ?? current.deliveryDate,
+    note: patch.note ?? current.note,
+    deliveryAddress: patch.deliveryAddress === undefined ? current.deliveryAddress : patch.deliveryAddress,
+    ...empfaenger,
+    lines:
+      zeilen?.data ??
+      current.lines.map((line) => ({
+        description: line.description,
+        unit: line.unit,
+        quantity: line.quantity,
+        ...(line.detail ? { detail: line.detail } : {}),
+        ...(line.itemNumber ? { itemNumber: line.itemNumber } : {}),
+        ...("heading" in line && line.heading ? { heading: line.heading } : {}),
+        ...("textAfter" in line && line.textAfter ? { textAfter: line.textAfter } : {}),
+        ...("subtotalAfter" in line && line.subtotalAfter ? { subtotalAfter: true } : {}),
+      })),
+  };
+  return speichern(request, current.id, version, () => updateFreeDeliveryNoteDraft(request.actor, current.id, input, version));
 }
 
 async function remove(request: ApiRequest): Promise<ApiResult> {
@@ -315,10 +327,10 @@ export const DELIVERY_NOTE_ROUTES: ApiRoute[] = [
     requestBody: "DeliveryNotePatch",
     responses: { 200: { schema: "DeliveryNote", description: "Der geänderte Entwurf" } },
     errors: {
-      409: "Der Lieferschein ist festgeschrieben",
+      409: "Der Lieferschein ist festgeschrieben, oder der Entwurf wurde während des Aufrufs mehrmals geändert",
       422: "Eine Position gehört nicht zur Auftragsbestätigung, steht doppelt, ihr Text würde zu lang, ihre Einheit oder der Kontakt ist unbekannt oder Felder beider Arten sind gemischt (issues nennt das Feld)",
     },
-    handler: update,
+    handler: repeatWhenDraftChanged(update),
   },
   {
     method: "DELETE",

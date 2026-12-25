@@ -1,4 +1,4 @@
-import { amountError, formatDecimal, formatEuro, germanDay, parseEuro } from "@haben/core";
+import { amountError, type Belegart, belegartWorte, formatDecimal, formatEuro, germanDay, parseEuro } from "@haben/core";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useState } from "react";
 import { formatDate } from "../lib/format.ts";
@@ -12,14 +12,24 @@ import { nachPruefung } from "../lib/felder-pruefen.ts";
 type Daten = Awaited<ReturnType<typeof getInvoiceSettlements>>;
 type Aktion = ReturnType<typeof useAction>;
 
-const art = (kind: "rechnung" | "korrektur" | "storno") => (kind === "korrektur" ? "Korrektur" : kind === "storno" ? "Storno" : "Rechnung");
+const nameOf = (kind: "rechnung" | "korrektur" | "storno", art: Belegart) =>
+  kind === "korrektur" ? "Korrektur" : kind === "storno" ? "Storno" : belegartWorte(art).wort;
 
 /**
  * Verrechnung einer Ausgangsrechnung mit ihrer Kundenkorrektur ohne Zahlung (#877): Die Korrektur mindert den offenen
  * Rest der Rechnung, der Belegbetrag bleibt stehen. Die Anzeige nennt den offenen Rest, die Zeilen der Verrechnung und
  * bietet den offenen Gegenbeleg an; aufgehoben wird am Tag der Aufhebung, nicht rückwirkend.
  */
-export function RechnungVerrechnung({ invoiceId, readOnly }: { invoiceId: string; readOnly: boolean }) {
+export function RechnungVerrechnung({
+  invoiceId,
+  art,
+  readOnly,
+}: {
+  invoiceId: string;
+  /** Belegart der Rechnung; an der Korrektur die der korrigierten Rechnung (#3744) */
+  art: Belegart;
+  readOnly: boolean;
+}) {
   const laden = useServerFn(getInvoiceSettlements);
   const [daten, setDaten] = useState<Daten | null>(null);
   const [ladefehler, setLadefehler] = useState<string | null>(null);
@@ -54,13 +64,13 @@ export function RechnungVerrechnung({ invoiceId, readOnly }: { invoiceId: string
     <section className="card" aria-labelledby="verrechnung-heading">
       <h2 id="verrechnung-heading">Verrechnung</h2>
       <p className="small muted">
-        Die Kundenkorrektur gleicht die Rechnung ohne Zahlung aus. Der Belegbetrag bleibt stehen, offen sind noch{" "}
+        Die Kundenkorrektur gleicht die {belegartWorte(art).wort} ohne Zahlung aus. Der Belegbetrag bleibt stehen, offen sind noch{" "}
         <span className="amount">{formatEuro(daten.open)}</span>.
       </p>
       {sichtbar.length > 0 && (
         <ul className="plain-list">
           {sichtbar.map((s) => (
-            <VerrechnungZeile key={s.id} s={s} readOnly={readOnly} aufheben={aufheben} busy={action.busy} />
+            <VerrechnungZeile key={s.id} s={s} art={art} readOnly={readOnly} aufheben={aufheben} busy={action.busy} />
           ))}
         </ul>
       )}
@@ -69,7 +79,7 @@ export function RechnungVerrechnung({ invoiceId, readOnly }: { invoiceId: string
           Mit der Korrektur verrechnen
         </button>
       )}
-      {offen && <VerrechnenFormular daten={daten} v={verrechnen} action={action} abbrechen={() => setOffen(false)} />}
+      {offen && <VerrechnenFormular daten={daten} art={art} v={verrechnen} action={action} abbrechen={() => setOffen(false)} />}
       {!offen && <NoticeBanner notice={action.notice} />}
     </section>
   );
@@ -150,11 +160,13 @@ function useAufheben({ action, holen }: { action: Aktion; holen: () => Promise<v
 /** Eine Verrechnung in der Liste, mit „aufheben“ und dem Formular dafür */
 function VerrechnungZeile({
   s,
+  art,
   readOnly,
   aufheben,
   busy,
 }: {
   s: Daten["settlements"][number];
+  art: Belegart;
   readOnly: boolean;
   aufheben: ReturnType<typeof useAufheben>;
   busy: boolean;
@@ -163,7 +175,7 @@ function VerrechnungZeile({
     <li style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
       <span className="mono">{formatDate(s.date)}</span>
       <span>
-        mit {art(s.counterKind)} {s.counterNumber ?? "–"} vom {formatDate(s.counterIssueDate)} · {formatEuro(s.counterGross)}
+        mit {nameOf(s.counterKind, art)} {s.counterNumber ?? "–"} vom {formatDate(s.counterIssueDate)} · {formatEuro(s.counterGross)}
       </span>
       <span className="amount">{formatEuro(Math.abs(s.amount))}</span>
       {s.note && <span className="small muted">{s.note}</span>}
@@ -200,7 +212,19 @@ function VerrechnungZeile({
 }
 
 /** Formular einer neuen Verrechnung: Korrektur, Betrag (vorbelegt mit dem Möglichen), Tag und Grund */
-function VerrechnenFormular({ daten, v, action, abbrechen }: { daten: Daten; v: ReturnType<typeof useVerrechnen>; action: Aktion; abbrechen: () => void }) {
+function VerrechnenFormular({
+  daten,
+  art,
+  v,
+  action,
+  abbrechen,
+}: {
+  daten: Daten;
+  art: Belegart;
+  v: ReturnType<typeof useVerrechnen>;
+  action: Aktion;
+  abbrechen: () => void;
+}) {
   return (
     <form
       noValidate
@@ -210,7 +234,7 @@ function VerrechnenFormular({ daten, v, action, abbrechen }: { daten: Daten; v: 
       })}
       style={{ display: "grid", gap: 12, marginTop: 12 }}
     >
-      <Field label="Gegenbeleg" hint="die Korrektur zur Rechnung, offen mit Guthaben">
+      <Field label="Gegenbeleg" hint={`die Korrektur zur ${belegartWorte(art).wort}, offen mit Guthaben`}>
         {(control) => (
           <select
             {...control}
@@ -224,7 +248,7 @@ function VerrechnenFormular({ daten, v, action, abbrechen }: { daten: Daten; v: 
             <option value="">bitte wählen</option>
             {daten.candidates.map((c) => (
               <option key={c.id} value={c.id}>
-                {art(c.kind)} {c.number ?? "–"} vom {formatDate(c.issueDate)} · {formatEuro(c.gross)} · offen {formatEuro(c.rest)}
+                {nameOf(c.kind, art)} {c.number ?? "–"} vom {formatDate(c.issueDate)} · {formatEuro(c.gross)} · offen {formatEuro(c.rest)}
               </option>
             ))}
           </select>

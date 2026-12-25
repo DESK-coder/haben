@@ -1,6 +1,6 @@
 import type { Db, Tx } from "../../db/index.ts";
 import { type Company, kleinunternehmerStand, versteuerungForYear } from "../stammdaten/index.ts";
-import { kalenderjahr, kalenderjahrZeitraum, kleinunternehmerAm } from "@haben/core";
+import { type Belegart, belegartWorte, kalenderjahr, kalenderjahrZeitraum, kleinunternehmerAm } from "@haben/core";
 
 const VERSTEUERUNG = { soll: "Soll-Versteuerung", ist: "Ist-Versteuerung" } as const;
 
@@ -13,12 +13,12 @@ const VERSTEUERUNG = { soll: "Soll-Versteuerung", ist: "Ist-Versteuerung" } as c
  * Kleinunternehmer gilt sie für ein regelbesteuertes Jahr davor weiter, etwa für eine Rechnung mit Umsatzsteuer über eine
  * Leistung aus dieser Zeit (#2938).
  */
-export async function versteuerungIssues(company: Company, issueDate: string, q: Db | Tx): Promise<string[]> {
+export async function versteuerungIssues(company: Company, issueDate: string, q: Db | Tx, art?: Belegart): Promise<string[]> {
   const year = kalenderjahr(issueDate);
   const booked = await versteuerungForYear(year, q);
   if (booked === company.versteuerung) return [];
   if (kleinunternehmerAm(await kleinunternehmerStand(q), kalenderjahrZeitraum(year).bis)) return [];
   return [
-    `Das Jahr ${year} ist nach ${VERSTEUERUNG[booked]} gebucht, eingestellt ist jetzt ${VERSTEUERUNG[company.versteuerung]}; bitte ein Rechnungsdatum im laufenden Jahr wählen`,
+    `Das Jahr ${year} ist nach ${VERSTEUERUNG[booked]} gebucht, eingestellt ist jetzt ${VERSTEUERUNG[company.versteuerung]}; bitte ein ${belegartWorte(art).datum} im laufenden Jahr wählen`,
   ];
 }

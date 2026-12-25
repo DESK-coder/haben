@@ -254,10 +254,10 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `seal_contents` | Binärdaten aus Dokumenten (PDF), einmal unter ihrem SHA-256 | nur anhängen, ohne Audit (der Hash im Dokument deckt sie) |
 | `user`, `session`, `account`, `verification`, `passkey` | Tabellen von Better Auth samt Passkey-Plugin | `user`: genau ein lokaler Inhaber (`user_inhaber_single`), lokale Rolle nur durch den auditierten Offline-Rückweg änderbar, Audit; Passwörter und Sitzungen ohne Audit |
 | `two_factor` | Optionaler Authenticator für die Passwort-Anmeldung: verschlüsselter Schlüssel und Wiederherstellungscodes, Bestätigung, Fehlversuche, Sperrfrist und Hashes bereits verwendeter TOTP-Codes | Audit ohne Schlüssel und Wiederherstellungscodes; `TRUNCATE` gesperrt |
-| `invitations` | Einladungen für die Steuerberatung: SHA-256 des Tokens, Rolle, Bezeichnung, Frist, eingelöst bzw. zurückgezogen | nur einmal einlösen oder zurückziehen, nie löschen; Audit |
+| `invitations` | Einladungen für Steuerberatung und `vertrieb`: SHA-256 des Tokens, Rolle, Bezeichnung, Frist, eingelöst bzw. zurückgezogen | nur einmal einlösen oder zurückziehen, nie löschen; Audit |
 | `user_logins` | Jede abgeschlossene Anmeldung mit Konto, Rolle und Art (Passwort, Passkey, Authenticator, Wiederherstellungscode, Einrichtung, SSO) | nur anhängen, Audit |
 | `password_changes` | Jeder Passwortwechsel mit Konto und Zeitpunkt, ohne Passwort oder Hash | nur anhängen, Audit |
-| `password_reset_links` | Links des Inhabers für ein neues Passwort der Steuerberatung: SHA-256 des Tokens, Konto, Frist, eingelöst bzw. zurückgezogen | nur einmal einlösen oder zurückziehen, nie löschen; Audit |
+| `password_reset_links` | Links des Inhabers für ein neues Passwort eines eingeladenen Zugangs: SHA-256 des Tokens, Konto, Frist, eingelöst bzw. zurückgezogen | nur einmal einlösen oder zurückziehen, nie löschen; Audit |
 | `sso_issuers`, `sso_takeovers` | Einrichtung je Issuer und Betreiberzuordnung | nur anhängen, Audit |
 | `sso_roles` | Zuletzt bestätigte externe Rolle je Konto und Issuer | Audit |
 | `token_events`, `local_owner_recoveries` | Token-Verwaltung ohne Geheimnisse und Offline-Vorbereitung eines lokalen Inhabers | nur anhängen, Audit |

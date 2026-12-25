@@ -131,6 +131,7 @@ describe.skipIf(!testDatabaseUrl)("Ablage im Archiv (Postgres)", () => {
       number: "RE/2026:1",
       kind: "rechnung",
       variant: null,
+      documentType: null,
       issueDate: "2026-09-01",
       buyer: null,
       format: "xrechnung-ubl",
@@ -204,6 +205,24 @@ describe.skipIf(!testDatabaseUrl)("Ablage im Archiv (Postgres)", () => {
     // Die Antwort ist keine JSON-Antwort mit id: übertragen, aber ohne Link
     expect(await ablage.deliveryForInvoice(invoice)).toMatchObject({ status: "uebertragen", httpStatus: 200, link: null });
     expect(mitId.received).toHaveLength(0);
+  });
+
+  it("füllt {art} bei einer übernommenen Gutschrift mit „Gutschrift“ (#3744)", async () => {
+    await ablage.saveArchiveTarget(actor, zielOhneId());
+    const pdf = new TextEncoder().encode("%PDF-1.7\n% Gutschrift des Kunden\n%%EOF\n");
+    const angaben = {
+      art: "gutschrift" as const,
+      contactId,
+      number: "GS-2026-12",
+      issueDate: "2026-10-02",
+      taxTreatment: "regulaer" as const,
+      serviceFrom: "2026-09-01",
+      serviceTo: "2026-09-30",
+      taxes: [{ rate: 1900 as const, net: 10_000, tax: 1_900 }],
+    };
+    await invoices.adoptForeignInvoice(actor, angaben, pdf, kleinunternehmerStand);
+    expect(await ablage.deliverInvoices(actor)).toEqual({ uebertragen: 1, fehler: 0 });
+    expect(ohneId.received[0]!.fields).toEqual({ title: "Gutschrift GS-2026-12 · Nordwerk Software GmbH" });
   });
 
   it("schickt eine XRechnung im Original als XML", async () => {

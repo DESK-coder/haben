@@ -1,3 +1,4 @@
+import { type Belegart, belegartWorte } from "@haben/core";
 import { useEffect, useRef } from "react";
 import { ConfirmDialog, type ConfirmFact } from "./ConfirmDialog.tsx";
 import { ContactCombobox } from "./ContactCombobox.tsx";
@@ -99,6 +100,7 @@ export function FormFooter({ aktion, busy, onClose }: { aktion: string | null; b
 
 /** Kunde wählen oder anlegen; der Dialog „Neuer Kunde“ steht neben dem Formular (siehe ForeignInvoiceForm.tsx) */
 export function CustomerSection({
+  art,
   proposal,
   customers,
   contactId,
@@ -108,6 +110,7 @@ export function CustomerSection({
   onNewContact,
   onContactSaved,
 }: {
+  art?: Belegart;
   proposal: Read["proposal"];
   customers: Read["customers"];
   contactId: string;
@@ -130,7 +133,11 @@ export function CustomerSection({
       <Field
         label="Kunde"
         error={vomServer ?? error}
-        hint={proposal.buyerName && !proposal.contactId ? `Auf der Rechnung: ${proposal.buyerName}. Dazu gibt es keinen eindeutigen Kontakt.` : undefined}
+        hint={
+          proposal.buyerName && !proposal.contactId
+            ? `Auf der ${belegartWorte(art).wort}: ${proposal.buyerName}. Dazu gibt es keinen eindeutigen Kontakt.`
+            : undefined
+        }
       >
         {(control) => (
           <ContactCombobox

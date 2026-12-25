@@ -1,6 +1,7 @@
 import { hashPassword } from "better-auth/crypto";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import { EINLADBARE_ROLLEN } from "../lib/rollen.ts";
 import { invitationHash } from "./anmeldung.ts";
 import { withActor } from "./db/actor.ts";
 import { db, schema, type Db, type Tx } from "./db/index.ts";
@@ -29,7 +30,7 @@ const usable = (token: string) =>
     isNull(schema.passwordResetLinks.redeemedAt),
     isNull(schema.passwordResetLinks.revokedAt),
     gt(schema.passwordResetLinks.expiresAt, sql`now()`),
-    eq(schema.user.role, "steuerberatung"),
+    inArray(schema.user.role, [...EINLADBARE_ROLLEN]),
     isNull(schema.user.lockedAt),
   );
 

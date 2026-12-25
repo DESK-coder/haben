@@ -1,3 +1,4 @@
+import { type Belegart, belegartWorte } from "@haben/core";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { formatDate } from "../lib/format.ts";
@@ -20,11 +21,10 @@ interface Note {
 }
 
 /** Woraus ein neuer Lieferschein entsteht: Auftragsbestätigung (#2479) oder festgeschriebene Rechnung (#2995) */
-type Quelle = { confirmationId: string } | { invoiceId: string };
+type Quelle = { confirmationId: string } | { invoiceId: string; art?: Belegart };
 
 const LEER = {
   confirmation: "Noch kein Lieferschein. Ein neuer übernimmt die Positionen der Auftragsbestätigung mit der Menge, die noch offen ist.",
-  invoice: "Noch kein Lieferschein. Ein neuer übernimmt die Positionen der Rechnung ohne Preise.",
   quote: "Noch kein Lieferschein. Lieferscheine legst du an der Auftragsbestätigung an.",
 };
 
@@ -49,7 +49,11 @@ export function DeliveryNotesCard({ notes, quelle, canCreate = false }: { notes:
       <NoticeBanner notice={notice} />
       {notes.length === 0 ? (
         <p className="small muted" style={{ margin: 0 }}>
-          {LEER[!quelle ? "quote" : "invoiceId" in quelle ? "invoice" : "confirmation"]}
+          {!quelle
+            ? LEER.quote
+            : "invoiceId" in quelle
+              ? `Noch kein Lieferschein. Ein neuer übernimmt die Positionen der ${belegartWorte(quelle.art).wort} ohne Preise.`
+              : LEER.confirmation}
         </p>
       ) : (
         notes.map((note) => (

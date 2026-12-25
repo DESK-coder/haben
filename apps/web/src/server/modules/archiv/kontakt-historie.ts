@@ -1,4 +1,11 @@
-import { contactEntriesOfYear, contactHistoryYear, contactYearTotals, type ContactHistoryEntry, type ContactYearTotal } from "@haben/core";
+import {
+  contactEntriesOfYear,
+  contactHistoryYear,
+  contactYearTotals,
+  type ContactHistoryEntry,
+  type ContactYearTotal,
+  type InvoiceDocumentType,
+} from "@haben/core";
 import type { LegacySource } from "../../db/schema.ts";
 import { legacyVouchersForContact } from "./kontakt-altbestand.ts";
 import { supplierDocuments } from "../belege/index.ts";
@@ -11,6 +18,8 @@ export type ContactHistoryRow = ContactHistoryEntry &
         kind: "rechnung";
         invoiceKind: "rechnung" | "storno" | "korrektur";
         variant: "abschlag" | "schluss" | null;
+        /** Erhaltene Gutschrift (#3744); leer heißt nach `invoiceKind` und `variant` */
+        documentType: InvoiceDocumentType | null;
         status: InvoiceListStatus;
         /** Für die Auskunft unter dem Status, wie in der Rechnungsliste */
         statusFacts: {
@@ -83,6 +92,7 @@ export async function contactHistory(
       counts: true,
       invoiceKind: i.kind,
       variant: i.variant,
+      documentType: i.documentType,
       status: i.listStatus,
       statusFacts: {
         listStatus: i.listStatus,

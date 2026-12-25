@@ -2,6 +2,8 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { formatDateTime } from "../lib/format.ts";
+import { EINLADBARE_ROLLEN, type EinladbareRolle, ROLLEN_LABEL } from "../lib/rollen.ts";
+import { Select } from "./Select.tsx";
 import { useAction } from "../lib/use-action.ts";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { changeAccountFn, createInvitationFn, revokeInvitationFn, type getZugaenge } from "../server/functions/zugang.ts";
@@ -23,7 +25,7 @@ const INVITATION_STATUS: Record<"offen" | "eingeloest" | "zurueckgezogen" | "abg
 
 export const STEUERBERATUNG_DOCS = "https://haben.app/steuerberatung.html";
 
-/** Einstellungen → Sicherheit: Zugänge mit Rolle, Einladung für die Steuerberatung, Link für ein neues Passwort, Sperren und Entfernen */
+/** Einstellungen → Sicherheit: Zugänge mit Rolle, Einladung, Link für ein neues Passwort, Sperren und Entfernen */
 export function ZugaengeCard({ data }: { data: Data }) {
   const router = useRouter();
   const change = useServerFn(changeAccountFn);
@@ -44,7 +46,8 @@ export function ZugaengeCard({ data }: { data: Data }) {
       <p className="small muted" style={{ margin: 0, maxWidth: 760 }}>
         Deine Steuerberatung bekommt einen eigenen Zugang, der nur lesen kann: Auswertungen, Journal, Kontenblätter, Belege und Rechnungen ansehen, Dateien,
         DATEV-Export und Jahresarchiv herunterladen. Buchen, Festschreiben, Ändern, Senden an ELSTER, Einstellungen, Zertifikat, Bankzugang und API-Tokens
-        bleiben bei dir. Jede Anmeldung steht im Änderungsprotokoll. <NewTabLink href={STEUERBERATUNG_DOCS}>Mehr dazu</NewTabLink>
+        bleiben bei dir. „{ROLLEN_LABEL.vertrieb}“ ist für Mitarbeiter: Angebote schreiben und versenden, Rechnungen als Entwurf vorbereiten, ohne Zahlungen und
+        Buchhaltung. Jede Anmeldung steht im Änderungsprotokoll. <NewTabLink href={STEUERBERATUNG_DOCS}>Mehr dazu</NewTabLink>
       </p>
 
       {data.accounts.map((account) => (
@@ -77,20 +80,21 @@ export function ZugaengeCard({ data }: { data: Data }) {
   );
 }
 
-/** Steuerberatung einladen: Link erzeugen und einmal zeigen, offene zurückziehen, frühere Einladungen */
+/** Einladen: Rolle wählen, Link erzeugen und einmal zeigen, offene zurückziehen, frühere Einladungen */
 function Einladungen({ data, busy, run }: { data: Data; busy: boolean; run: ReturnType<typeof useAction>["run"] }) {
   const router = useRouter();
   const create = useServerFn(createInvitationFn);
   const revoke = useServerFn(revokeInvitationFn);
   const [created, setCreated] = useState<{ label: string; url: string; expiresAt: Date } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [role, setRole] = useState<EinladbareRolle>("steuerberatung");
 
   function onInvite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const label = String(new FormData(form).get("label") ?? "").trim();
     void run(async () => {
-      const { url, expiresAt } = await create({ data: { label } });
+      const { url, expiresAt } = await create({ data: { label, role } });
       setCopied(false);
       setCreated({ label, url, expiresAt: new Date(expiresAt) });
       form.reset();
@@ -103,7 +107,7 @@ function Einladungen({ data, busy, run }: { data: Data; busy: boolean; run: Retu
 
   return (
     <>
-      <h3 style={{ margin: "8px 0 0", fontSize: 16 }}>Steuerberatung einladen</h3>
+      <h3 style={{ margin: "8px 0 0", fontSize: 16 }}>Zugang einladen</h3>
       {created && (
         <div className="stack" style={{ gap: 8 }}>
           <Field
@@ -128,7 +132,7 @@ function Einladungen({ data, busy, run }: { data: Data; busy: boolean; run: Retu
       {open.map((invitation) => (
         <div key={invitation.id} className="history-row">
           <span className="small" style={{ overflowWrap: "anywhere" }}>
-            {invitation.label}{" "}
+            {invitation.label} · {ROLLEN_LABEL[invitation.role]}{" "}
             <Status tone={INVITATION_STATUS.offen.tone} inline>
               {INVITATION_STATUS.offen.text}
             </Status>
@@ -152,6 +156,16 @@ function Einladungen({ data, busy, run }: { data: Data; busy: boolean; run: Retu
         </div>
       ))}
       <form noValidate className="form-grid" onSubmit={nachPruefung(onInvite)} aria-label="Neue Einladung">
+        <Field label="Rolle">
+          {(control) => (
+            <Select
+              {...control}
+              value={role}
+              options={EINLADBARE_ROLLEN.map((rolle) => ({ value: rolle, label: ROLLEN_LABEL[rolle] }))}
+              onChange={(value) => setRole(value as EinladbareRolle)}
+            />
+          )}
+        </Field>
         <Field label="Bezeichnung">{(control) => <input {...control} name="label" required maxLength={80} placeholder="Kanzlei Muster" />}</Field>
         <div className="actions" style={{ alignSelf: "end" }}>
           <button type="submit" className="btn btn-primary" disabled={busy}>

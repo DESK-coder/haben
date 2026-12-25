@@ -10,6 +10,7 @@ import {
   usesCustomerNumber,
   type InvoiceTotals,
 } from "@haben/core";
+import { invoiceTitle as titelNachArt } from "../../../lib/invoice.ts";
 import { land } from "../../../lib/land.ts";
 import type { Buyer, DirectDebit, InvoiceDocument, InvoiceFormat, Seller } from "@haben/dokumente";
 import { eq } from "drizzle-orm";
@@ -23,10 +24,8 @@ import { documentDeliveryAddress } from "./delivery-address.ts";
 /* Beleg einer Rechnung für PDF und XML: Titel, Verkäufer, Käufer samt Kundennummer, Positionen und Rabatte */
 
 /** Titel je Rechnung, auch für Buchungstext und E-Mail */
-export function invoiceTitle(invoice: Pick<Invoice, "kind" | "variant">): string {
-  if (invoice.kind === "rechnung" && invoice.variant) return { abschlag: "Abschlagsrechnung", schluss: "Schlussrechnung" }[invoice.variant];
-  return { rechnung: "Rechnung", storno: "Stornorechnung", korrektur: "Rechnungskorrektur" }[invoice.kind];
-}
+export const invoiceTitle = (invoice: Pick<Invoice, "kind" | "variant" | "documentType">): string =>
+  titelNachArt(invoice.kind, invoice.variant, invoice.documentType);
 
 /** Zahlungskonto des Belegs statt des Standards aus den Firmendaten (#1887), nur die Felder des Kontos */
 type SellerBank = Pick<Company, "iban" | "bic" | "bank" | "kontoinhaber">;
@@ -189,7 +188,7 @@ export function documentFor(
   seller: Seller,
   buyer: Buyer,
   number: string,
-  corrects: { number: string; issueDate: string } | null,
+  corrects: InvoiceDocument["corrects"] | null,
   deducted: NonNullable<InvoiceDocument["deducted"]> = [],
   directDebit?: DirectDebit,
   /** Codes eigener Einheiten (#748) aus loadUnitCodes; feste Einheiten brauchen keinen */

@@ -1,10 +1,12 @@
-import { formatCurrency, type PriceMode } from "@haben/core";
+import { type Belegart, belegartWorte, formatCurrency, type PriceMode } from "@haben/core";
 import { useState } from "react";
 import type { CorrectionSelection } from "../server/modules/rechnungen/index.ts";
 import { KorrekturAuswahl, type KorrekturPosition } from "./KorrekturAuswahl.tsx";
 import { MoreActionsMenu, type ActionMenuItem } from "./MoreActionsMenu.tsx";
 
 type Props = {
+  /** Belegart, die Storno oder Korrektur ändert */
+  art?: Belegart;
   busy: boolean;
   positionen: KorrekturPosition[];
   waehrung: string;
@@ -54,11 +56,11 @@ function KorrekturKnopf({ busy, positionen, waehrung, preise, rest, onCorrect }:
   );
 }
 
-function korrekturHinweis({ rest, positionen }: Props) {
+function korrekturHinweis({ art, rest, positionen }: Props) {
   if (rest?.problem) return `Über den Pfeil wählst du einzelne Positionen. Die Abschläge bleiben abgezogen. ${rest.problem}`;
   if (rest) return "Über den Pfeil wählst du einzelne Positionen oder den gesamten Restbetrag. Die Abschläge bleiben abgezogen.";
   const auswahl = positionen.length > 1 ? "Über den Pfeil wählst du einzelne Positionen." : "Passe den Entwurf an.";
-  return `Mindert den Betrag. ${auswahl} Um eine unbezahlte Rechnung ganz aufzuheben, nimm das Storno.`;
+  return `Mindert den Betrag. ${auswahl} Um eine unbezahlte ${belegartWorte(art).wort} ganz aufzuheben, nimm das Storno.`;
 }
 
 /**
@@ -74,7 +76,8 @@ export function KorrekturAktionen(props: Props) {
           Stornieren
         </button>
         <p id="amend-cancel-hint" className="field-hint">
-          Hebt die Rechnung ganz auf: Es entsteht eine Stornorechnung mit neuer Nummer. Festgeschriebene Korrekturen werden mit storniert.
+          Hebt die {belegartWorte(props.art).wort} ganz auf: Es entsteht eine Stornorechnung mit neuer Nummer. Festgeschriebene Korrekturen werden mit
+          storniert.
         </p>
       </div>
       <div className="korrektur-aktion">

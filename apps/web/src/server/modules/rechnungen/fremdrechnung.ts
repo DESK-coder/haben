@@ -1,4 +1,4 @@
-import { addDays, leistungsdatum, SELF_BILLED_INVOICE, TAX_TREATMENT_KEYS, type TaxTreatment } from "@haben/core";
+import { addDays, belegartWorte, leistungsdatum, SELF_BILLED_INVOICE, TAX_TREATMENT_KEYS, type TaxTreatment } from "@haben/core";
 import { readEInvoice } from "@haben/dokumente";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -18,6 +18,7 @@ import { fremdNummerSchema, looksLikePdf, type NachDemBuchen } from "./fremdsyst
 import { assertAdoptable } from "./fremdrechnung-pruefung.ts";
 import { minderungVorschlag, type MinderungVorschlag } from "./fremdminderung-vorschlag.ts";
 import type { StartInHaben } from "./fremdkorrektur-vor-start.ts";
+import { isCancellation } from "./fremdstorno-pruefung.ts";
 import { foreignInvoiceAngabenSchema, mitAngaben, type FremderKunde } from "./fremdrechnung-angaben.ts";
 import { fremdReferenzFelder, KEINE_REFERENZEN, referenzenDerDatei, type FremdReferenzen } from "./fremdrechnung-referenzen.ts";
 import { groupByRate, RATES, rebuild } from "./fremdrechnung-steuer.ts";
@@ -81,21 +82,22 @@ export type AdoptInput = z.output<typeof foreignInvoiceSchema>;
 /** Die Angaben geprüft, so weit es ohne Datenbank geht, mit Fälligkeit, Summen und Positionen */
 export function rechnungsAngaben(raw: ForeignInvoiceInput, pdf: Uint8Array) {
   const input = foreignInvoiceSchema.parse(raw);
+  const worte = belegartWorte(input.art);
   if (!looksLikePdf(pdf)) throw new InvoiceError("Das Original muss ein PDF sein.");
   // Eine Gutschrift nennt oft keine Fälligkeit („Der Betrag wird überwiesen“); sie ist mit ihrem Datum fällig, die Zahlung
   // findet der Bankabgleich über Betrag, Kunde und Verwendungszweck
   const dueDate = input.dueDate ?? (input.art === "gutschrift" ? input.issueDate : null);
   if (!dueDate) throw new InvoiceError("Das Fälligkeitsdatum fehlt.");
-  if (dueDate < input.issueDate) throw new InvoiceError("Das Fälligkeitsdatum liegt vor dem Rechnungsdatum.");
+  if (dueDate < input.issueDate) throw new InvoiceError(`Das Fälligkeitsdatum liegt vor dem ${worte.datum}.`);
   if (Date.parse(dueDate) - Date.parse(input.issueDate) > 365 * 86_400_000) throw new InvoiceError("Das Zahlungsziel darf höchstens 365 Tage betragen.");
   if (input.taxes.some((t) => !RATES.has(t.rate))) throw new InvoiceError("Haben kennt für Rechnungen nur die Steuersätze 0 %, 7 % und 19 %.");
   if (input.serviceFrom && input.serviceTo && input.serviceFrom > input.serviceTo) throw new InvoiceError("Der Leistungszeitraum endet vor seinem Beginn.");
   if (new Set(input.taxes.map((t) => t.rate)).size !== input.taxes.length)
     throw new InvoiceError("Jeder Steuersatz darf nur einmal vorkommen; Zeilen mit demselben Satz bitte zusammenrechnen.");
-  const rebuilt = rebuild(input.taxes, input.number);
+  const rebuilt = rebuild(input.taxes, input.number, input.art);
   // Wie beim Festschreiben: eine Rechnung über 0 € gibt es nicht (und die Buchung wäre leer)
   if (rebuilt.totals.gross <= 0) throw new InvoiceError("Der Gesamtbetrag muss größer als 0 sein.");
-  return { input, dueDate, pdf, ...rebuilt };
+  return { input, documentType: input.art === "gutschrift" ? input.art : null, dueDate, pdf, ...rebuilt };
 }
 
 /**
@@ -104,7 +106,7 @@ export function rechnungsAngaben(raw: ForeignInvoiceInput, pdf: Uint8Array) {
  */
 export async function bereiteRechnungVor(
   tx: Tx,
-  { input, dueDate, pdf, priceMode, totals, lines }: ReturnType<typeof rechnungsAngaben>,
+  { input, documentType, dueDate, pdf, priceMode, totals, lines }: ReturnType<typeof rechnungsAngaben>,
   { xml, umsatzgrenze, sperren }: { xml: string | null; umsatzgrenze: (company: Company) => Promise<void>; sperren: boolean },
 ) {
   const company = await openBooks(tx);
@@ -116,6 +118,7 @@ export async function bereiteRechnungVor(
   const beleg: TakenOverInvoice = {
     company,
     contact,
+    documentType,
     number: input.number,
     issueDate: input.issueDate,
     dueDate,
@@ -142,17 +145,23 @@ export async function bereiteRechnungVor(
       paymentReference: input.paymentReference,
     },
   };
-  const description = `${input.art === "gutschrift" ? "Gutschrift" : "Rechnung"} ${input.number} aus dem Fremdsystem · ${contact.name}`;
+  const description = `${belegartWorte(input.art).wort} ${input.number} aus dem Fremdsystem · ${contact.name}`;
   return { beleg, description };
 }
 
 /** Die Rückfrage zur Kleinunternehmergrenze für die Angaben einer Rechnung */
 export const rechnungsUmsatzgrenze =
-  (tx: Tx, { input, totals }: ReturnType<typeof rechnungsAngaben>, umsatzStand: UmsatzStand) =>
+  (tx: Tx, { input, documentType, totals }: ReturnType<typeof rechnungsAngaben>, umsatzStand: UmsatzStand) =>
   (company: Company) =>
     pruefeUmsatzgrenze(
       tx,
-      { kind: "rechnung", issueDate: input.issueDate, taxTreatment: input.taxTreatment, taxDetails: input.taxDetails },
+      {
+        kind: "rechnung",
+        documentType,
+        issueDate: input.issueDate,
+        taxTreatment: input.taxTreatment,
+        taxDetails: input.taxDetails,
+      },
       totals.net,
       company,
       umsatzStand,
@@ -188,7 +197,7 @@ export async function adoptForeignInvoice(
     });
   } catch (error) {
     if (isUniqueViolation(error, "invoices_external_ref") || isUniqueViolation(error, "invoices_number_unique"))
-      throw new InvoiceError(`Die Rechnung ${input.number} gibt es in Haben schon.`);
+      throw new InvoiceError(`Die ${belegartWorte(input.art).wort} ${input.number} gibt es in Haben schon.`);
     throw error;
   }
 }
@@ -259,13 +268,13 @@ export async function proposalOfRead(read: ForeignRead, angaben: Record<string, 
   const { kost1, kost2, ...rest } = geparst ?? {};
   const gueltig = geparst ? rest : null;
   const invoice = read && read !== "unlesbar" ? read.invoice : null;
-  const datei = await proposalOfFile(read, startInHaben);
+  const datei = await proposalOfFile(read, startInHaben, gueltig?.art);
   const taxTreatment = invoice ? await behandlungNachAngaben(invoice, datei, gueltig) : datei.taxTreatment;
   const vorschlag = mitAngaben({ ...datei, taxTreatment }, gueltig, { ohneFaelligkeit: invoice !== null && !invoice.dueDate });
   return mitKostenstellen(vorschlag, { kost1, kost2 });
 }
 
-async function proposalOfFile(read: ForeignRead, startInHaben?: StartInHaben): Promise<ForeignInvoiceProposal> {
+async function proposalOfFile(read: ForeignRead, startInHaben?: StartInHaben, angegeben?: ForeignArt): Promise<ForeignInvoiceProposal> {
   const empty: ForeignInvoiceProposal = {
     from: null,
     number: "",
@@ -291,21 +300,24 @@ async function proposalOfFile(read: ForeignRead, startInHaben?: StartInHaben): P
   if (read === "unlesbar") return { ...empty, warnings: ["Die E-Rechnung in der Datei lässt sich nicht lesen; die Angaben bitte von Hand eintragen."] };
   if (!read) return { ...empty, warnings: ["Die Datei enthält keine E-Rechnung; die Angaben bitte von Hand eintragen."] };
   const { invoice, source } = read;
+  // Die Hinweise sprechen von der Datei: Den Haken „Gutschrift“ setzt der Nutzer auch erst im Formular darunter (#3744)
   const warnings: string[] = [];
-  // Typcode 389: Der Kunde hat die Gutschrift ausgestellt (§ 14 Abs. 2 Satz 5 UStG); sie wird wie eine Rechnung gebucht
-  const art: ForeignArt = invoice.typeCode === SELF_BILLED_INVOICE ? "gutschrift" : "rechnung";
+  // Typcode 389: Der Kunde hat die Gutschrift ausgestellt (§ 14 Abs. 2 Satz 5 UStG); sie wird wie eine Rechnung gebucht.
+  // Viele Programme schreiben sie als Typ 380, dann sagt es die Angabe (#3744); Storno und Korrektur meint sie nicht
+  const ausgestellt = invoice.typeCode === SELF_BILLED_INVOICE || (angegeben === "gutschrift" && !isCancellation(invoice));
+  const art: ForeignArt = ausgestellt ? "gutschrift" : "rechnung";
   const company = await loadCompany();
   const sellerUst = invoice.seller.vatId?.replace(/\s/g, "").toUpperCase();
   if (sellerUst && company.ustId && sellerUst !== company.ustId.replace(/\s/g, "").toUpperCase())
-    warnings.push(`Die Rechnung nennt die USt-IdNr. ${sellerUst}, in den Firmendaten steht eine andere. Ist es wirklich deine Rechnung?`);
+    warnings.push(`Die Datei nennt die USt-IdNr. ${sellerUst}, in den Firmendaten steht eine andere. Gehört sie wirklich zu deiner Firma?`);
   const minderung = await minderungVorschlag(invoice, company, startInHaben);
   if (minderung.warning) warnings.push(minderung.warning);
-  if (invoice.currency !== "EUR") warnings.push(`Die Rechnung lautet auf ${invoice.currency}; Haben übernimmt hier nur Rechnungen in Euro.`);
+  if (invoice.currency !== "EUR") warnings.push(`Die Datei lautet auf ${invoice.currency}; Haben übernimmt hier nur Beträge in Euro.`);
   if (invoice.typeCode === PREPAYMENT) warnings.push(PREPAYMENT_TEXT);
   const taxes = groupByRate(invoice.taxes.map((t) => ({ rate: t.rate, net: t.base, tax: t.tax })));
   if (invoice.taxes.some((tax) => tax.category === "O") && invoice.taxes.some((tax) => tax.category !== "O")) {
     warnings.push(
-      "Kategorie O darf nach EN 16931 nicht mit anderen Steuerkategorien kombiniert werden (BR-O-11 bis BR-O-14). Lass dir dafür eine eigene Rechnung ausstellen.",
+      "Kategorie O darf nach EN 16931 nicht mit anderen Steuerkategorien kombiniert werden (BR-O-11 bis BR-O-14). Dafür ist ein eigener Beleg nötig.",
     );
   }
   const buyerName = invoice.buyer?.name?.trim() ?? null;

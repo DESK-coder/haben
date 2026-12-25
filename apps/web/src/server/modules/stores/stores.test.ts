@@ -69,8 +69,8 @@ describe.skipIf(!testDatabaseUrl)("Finanzberichte der App-Stores (Postgres)", ()
       reports: 0,
     });
     expect(JSON.stringify(summary)).not.toContain("PRIVATE KEY");
-    const [row] = await sql`select ciphertext::text as c from store_connections`;
-    expect(row!.c).not.toContain("PRIVATE");
+    const [row] = await sql`select ciphertext from store_connections`;
+    expect(Buffer.from(row!.ciphertext).toString("utf8")).not.toContain("PRIVATE");
     const audit = await sql`select coalesce(new_value, old_value)::text as d from audit_log where table_name = 'store_connections'`;
     expect(audit.length).toBeGreaterThan(0);
     expect(audit.map((a) => a.d).join()).not.toContain("ciphertext");

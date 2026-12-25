@@ -1,4 +1,4 @@
-import { formatEuro, monthsOfPeriod, type VatPeriod } from "@haben/core";
+import { type Belegart, belegartWorte, formatEuro, monthsOfPeriod, type VatPeriod } from "@haben/core";
 
 /** Ein bereits übermittelter Voranmeldungszeitraum; `month` ist der Zeitraum, nicht der Monat (Q1 = 41) */
 export interface GemeldeterZeitraum {
@@ -45,6 +45,7 @@ export function leistungsmonatHinweis(
   zeitraeume: GemeldeterZeitraum[],
   betrag: { net: number; tax: number },
   festgeschrieben?: Date | null,
+  art?: Belegart,
 ): string | null {
   const zeitraum = gemeldeterZeitraum(tag, zeitraeume);
   if (!zeitraum) return null;
@@ -52,7 +53,7 @@ export function leistungsmonatHinweis(
   const label = zeitraumLabel(zeitraum);
   const abgabe = zeitraum.sentAt ? `, übermittelt am ${deutsch(zeitraum.sentAt.toISOString().slice(0, 10))}` : "";
   return (
-    `Diese Rechnung mit Meldetag ${deutsch(tag)} gehört in die Voranmeldung ${label}${abgabe}. Dort fehlt der Betrag ` +
+    `Diese ${belegartWorte(art).wort} mit Meldetag ${deutsch(tag)} gehört in die Voranmeldung ${label}${abgabe}. Dort fehlt der Betrag ` +
     `(netto ${formatEuro(betrag.net)}, Umsatzsteuer ${formatEuro(betrag.tax)}), und keine spätere Voranmeldung enthält sie. ` +
     `Lege unter Umsatzsteuer für ${label} eine berichtigte Anmeldung an.`
   );

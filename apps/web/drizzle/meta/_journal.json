@@ -4219,8 +4219,22 @@
     {
       "idx": 602,
       "version": "7",
-      "when": 1798130632229,
-      "tag": "0602_monatliche_nummernkreise",
+      "when": 1798154558532,
+      "tag": "0602_rolle_vertrieb",
+      "breakpoints": true
+    },
+    {
+      "idx": 603,
+      "version": "7",
+      "when": 1798157264807,
+      "tag": "0603_belegart_gutschrift",
+      "breakpoints": true
+    },
+    {
+      "idx": 604,
+      "version": "7",
+      "when": 1798168603075,
+      "tag": "0604_monatliche_nummernkreise",
       "breakpoints": true
     }
   ]

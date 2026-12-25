@@ -60,7 +60,7 @@ Verlässt du den Editor oder ein Formular wie den [Kontakt](kontakte.md) mit Än
 - Hast du seit dem Speichern etwas geändert, heißt der Eintrag **Speichern und PDF herunterladen**.
 - Der Download vergibt keine Nummer, bucht und versendet nichts und bettet kein XML ein.
 
-Das Entwurfs-PDF lädt nur der Inhaber; die [Steuerberatung](steuerberatung.md) sieht keine Entwürfe.
+Das Entwurfs-PDF laden der Inhaber und der Zugang [Angebote und Rechnungen](steuerberatung.md#angebote-und-rechnungen) (Kunden-IBAN gekürzt); die [Steuerberatung](steuerberatung.md) sieht keine Entwürfe.
 
 ### Bestellnummer, Auftrag und Lieferschein
 
@@ -231,7 +231,7 @@ Eine früher ohne Leistungstag festgeschriebene Rechnung stornierst du im Monat 
 Einen Nachlass gibst du in Rechnungen und Angeboten als **Positionsrabatt** oder **Gesamtrabatt** ein, jeweils als Prozent (`10 %`) oder Betrag (`50,00`).
 
 - **Positionsrabatt:** im Feld **Rabatt** der Position. Der Zeilenbetrag ist Menge × Einzelpreis abzüglich Rabatt; ein Betrag darf die Position nicht übersteigen.
-- **Gesamtrabatt:** **Gesamtrabatt** unter den Positionen holt das Feld als erste Zeile der Summen; ein gespeicherter steht beim Öffnen da, der Mülleimer davor entfernt ihn. Er gilt für die Summe nach den Positionsrabatten und teilt sich bei mehreren Steuersätzen im Verhältnis der Summen auf.
+- **Gesamtrabatt:** **Gesamtrabatt** unter den Positionen holt das Feld als erste Zeile der Summen; ein gespeicherter steht beim Öffnen da, der Mülleimer davor entfernt ihn. Er gilt für die Summe nach den Positionsrabatten und teilt sich bei mehreren Steuersätzen im Verhältnis der Summen auf. Bei [Kostenstellen](buchhaltung.md#kostenstellen) mindert er den Erlös jeder Position um denselben Anteil.
 - Ein Betrag gilt im Preismodus der Rechnung, bei Bruttopreisen also brutto.
 - In der Schlussrechnung gilt der Gesamtrabatt nur für die Leistung, nicht für die Abzüge der Abschlagsrechnungen.
 - **Skonto** bleibt getrennt: Er gilt für den Betrag nach Rabatt und nur bei früher Zahlung ([Skonto](rechnungen-zahlung.md#skonto)).
@@ -442,7 +442,7 @@ Schreibt ein anderes Programm deine Rechnungen, etwa ein Kundenportal oder eine 
 
 **So wird gebucht:** In den Formularen für Rechnung, [Storno und Korrektur](#storno-und-korrektur-aus-dem-fremdsystem) klappst du vor dem Übernehmen **So wird gebucht** auf und siehst je Buchung Tag, Konto, Bezeichnung, Soll und Haben. Die Zeilen folgen deinen Eingaben, ohne zu speichern. Gehört eine Umbuchung der Umsatzsteuer oder eine Erlösabgrenzung dazu, steht sie als eigene Buchung darunter. Lässt sich so nicht übernehmen, steht dort der Grund. Die Rückfrage zur Umsatzgrenze kommt erst beim **Übernehmen**. Zu einer [Rechnung vor dem Start](#storno-oder-korrektur-zu-einer-rechnung-vor-dem-start) erscheint der Abschnitt nach der Antwort zur Zahlung; bei **Nein, noch offen** sagt er, dass Haben nichts bucht. **Alle eindeutigen übernehmen** zeigt ihn nicht.
 
-Liegt dieselbe Datei noch als offener Beleg unter **Belege**, ist er danach **Abgelegt** („als Ausgangsrechnung“) und nicht mehr als Ausgabe buchbar; am Beleg steht **Zur Rechnung**. Ein schon gebuchter oder auf den Umrechnungskurs wartender Beleg bleibt, wie er ist; gebucht zählt dieselbe Datei als Ausgabe und als Erlös, bis du den Beleg [stornierst](belege.md#stornieren-und-neu-erfassen). Kommt die Datei erst nach der Übernahme als Beleg herein, bleibt er offen: Leg ihn unter **⋯ › Ablegen — kein Buchungsbeleg** ab oder lösche ihn.
+Liegt dieselbe Datei noch als offener Beleg unter **Belege**, ist er danach **Abgelegt** („als Ausgangsrechnung“ oder „als Gutschrift“) und nicht mehr als Ausgabe buchbar; am Beleg steht **Zur Rechnung** oder **Zur Gutschrift**. Ein schon gebuchter oder auf den Umrechnungskurs wartender Beleg bleibt, wie er ist; gebucht zählt dieselbe Datei als Ausgabe und als Erlös, bis du den Beleg [stornierst](belege.md#stornieren-und-neu-erfassen). Kommt die Datei erst nach der Übernahme als Beleg herein, bleibt er offen: Leg ihn unter **⋯ › Ablegen — kein Buchungsbeleg** ab oder lösche ihn.
 
 Die [Schnellsuche](suche.md#was-sie-findet) und die Rechnungsliste finden auch Text im Original-PDF. Für bereits übernommene Rechnungen liest Haben den Text nach dem Update schrittweise im Hintergrund aus.
 
@@ -496,6 +496,7 @@ Rechnet ein Kunde mit einer **Gutschrift** ab ([Gutschriftverfahren](https://www
 - **Fälligkeit:** Oft nennt sie keine. Lass **Fällig am** leer; sie gilt mit ihrem Datum, den Zahlungseingang findet der [Bankabgleich](bank.md#vorschläge) über Betrag, Kunde und Verwendungszweck.
 - **Leistungszeitraum:** Nennt sie einen Monat („Zeitraum 08/2026“), trage bei Soll **Leistung von** und **Leistung bis** ein: Die Steuer entsteht mit Ablauf des Monats, in dem die Leistung ausgeführt wurde ([§ 13 Abs. 1 Nr. 1 Buchst. a UStG](https://www.gesetze-im-internet.de/ustg_1980/__13.html)).
 - **Steuer:** Haben übernimmt den Ausweis und prüft ihn gegen deine Versteuerung; weicht er ab, etwa 19 % als Kleinunternehmer, lehnt es ab.
+- **Name:** Übernommen heißt sie **Gutschrift** in Liste, Vorschau, Detailseite, Schnellsuche und Kontaktverlauf, in [E-Mail](rechnungen-texte.md#platzhalter) und Mahnung sowie im Bezug von Storno und Korrektur. In der Liste steht es unter dem Kunden. Bank, Kasse, Lastschriften und Lieferscheine nennen sie weiter Rechnung; eigene Textbausteine, E-Mail-Vorlagen und Layouts behalten ihren Wortlaut. Gebucht wird sie wie eine Rechnung. Hast du sie übernommen, bevor Haben die Belegart speicherte, heißt sie weiter Rechnung, denn sie ist festgeschrieben.
 
 Eine Gutschrift des Lieferanten an dich (Aufwandsminderung) bleibt ein Beleg.
 

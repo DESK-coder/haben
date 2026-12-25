@@ -15,6 +15,7 @@ export {
   listInvoiceAttachments,
   loadInvoiceAttachment,
   removeInvoiceAttachment,
+  nurEntwurf,
   uploadInvoiceAttachment,
   type InvoiceAttachment,
 } from "./attachments.ts";
@@ -29,7 +30,7 @@ export {
 } from "./quote-default-attachments.ts";
 export { fetchBaseRate } from "./base-rate.ts";
 export { texteNachKundenwechsel } from "./beleg-markenprofil.ts";
-export { withDraftVersion } from "./draft-version.ts";
+export { draftChangedSince, withDraftVersion } from "./draft-version.ts";
 export { invoiceWithVersion, quoteWithVersion } from "./entwurf-mit-stand.ts";
 export {
   confirmationFromQuoteSchema,
@@ -173,7 +174,7 @@ export { QuoteError } from "./quote-error.ts";
 export { findQuoteIdByReference, getQuote, invoiceEditorQuotes, listQuotes, quoteStatus, type QuoteListStatus } from "./quotes-read.ts";
 export { copyQuote, finalizeQuote, loadQuotePdf, quoteIssues, quoteToInvoice } from "./quotes.ts";
 export { LineDetailError } from "./quote-line-details.ts";
-export { ConfirmationInvoiceError, confirmationToInvoice, invoicedByPosition, quoteBilledProblem } from "./confirmation-invoice.ts";
+export { ConfirmationInvoiceError, confirmationFrame, confirmationToInvoice, invoicedByPosition, quoteBilledProblem } from "./confirmation-invoice.ts";
 export { confirmationInvoiceOfQuote, quoteOfInvoice } from "./quote-billing.ts";
 export { searchInvoices, searchQuotes, searchRechnungen, type DeliveryNoteHit, type InvoiceHit, type QuoteHit, type RecurringInvoiceHit } from "./search.ts";
 export { invoiceIdsByText, quoteIdsByText } from "./search-volltext.ts";

@@ -1,4 +1,4 @@
-import { formatEuro, formatRate } from "@haben/core";
+import { belegartWorte, formatEuro, formatRate } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { formatDate } from "../lib/format.ts";
@@ -35,6 +35,7 @@ export function ForeignCorrectionForm({
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { wort } = belegartWorte(korrigiert.documentType);
 
   const [frage, setFrage] = useState(false);
   const gross = proposal.taxes.reduce((sum, t) => sum + t.net + t.tax, 0);
@@ -72,7 +73,7 @@ export function ForeignCorrectionForm({
         <div className="banner banner-info" role="status">
           <Icon name="info" />
           <span>
-            Die Datei korrigiert die Rechnung {korrigiert.number} vom {formatDate(korrigiert.issueDate)} über {formatEuro(korrigiert.gross)}
+            Die Datei korrigiert die {wort} {korrigiert.number} vom {formatDate(korrigiert.issueDate)} über {formatEuro(korrigiert.gross)}
             {korrigiert.contactName ? ` an ${korrigiert.contactName}` : ""}. Haben bucht die Korrektur zu ihrem Datum wie eine eigene; Nummer und PDF bleiben
             wie im Fremdsystem.
           </span>
@@ -86,8 +87,8 @@ export function ForeignCorrectionForm({
               { name: `Netto ${formatRate(t.rate)}`, wert: formatEuro(t.net), betrag: true },
               { name: `Steuer ${formatRate(t.rate)}`, wert: formatEuro(t.tax), betrag: true },
             ]),
-            { name: "Rechnung bisher", wert: formatEuro(korrigiert.vorher), betrag: true },
-            { name: "Rechnung danach", wert: formatEuro(korrigiert.danach), betrag: true },
+            { name: `${wort} bisher`, wert: formatEuro(korrigiert.vorher), betrag: true },
+            { name: `${wort} danach`, wert: formatEuro(korrigiert.danach), betrag: true },
           ]}
         />
       </div>
@@ -103,7 +104,7 @@ export function ForeignCorrectionForm({
         confirmLabel="Korrektur übernehmen"
         facts={[
           { label: "Nummer", value: proposal.number },
-          { label: "Zur Rechnung", value: korrigiert.number },
+          { label: `Zur ${wort}`, value: korrigiert.number },
           ...(korrigiert.contactName ? [{ label: "Kunde", value: korrigiert.contactName }] : []),
           { label: "Betrag", value: formatEuro(gross), strong: true },
         ]}

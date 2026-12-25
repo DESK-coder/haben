@@ -2,7 +2,7 @@
 title: "Liquiditätsvorschau: Kontostand der nächsten Wochen und Monate"
 description: >-
   Erwarteter Kontostand aus offenen Posten, Abschlägen, Dauerbelegen, Steuern, Darlehen und Löhnen, mit Tiefpunkt,
-  Sicherheit je Posten und Skonto-Schalter.
+  Sicherheit je Posten, Skonto-Schalter und Szenario „Kunde zahlt später“.
 ---
 
 # Liquiditätsvorschau
@@ -52,6 +52,14 @@ Was überfällig ist, steht heute, Forderungen am nächsten Werktag, mit dem Sta
 Der Schalter „Zahlungsverhalten einrechnen“ unten auf der Seite ist ab Werk an; ändern darf ihn die Inhaberin oder der Inhaber. Haben nimmt je Kunde den Median der Tage über Fälligkeit aus den Rechnungen, die er in den letzten 12 Monaten ganz bezahlt hat (Rechnung wie unter [Auswertungen › Kunden](auswertungen.md#kunden)), ab drei Rechnungen. Offene Rechnungen und kommende Termine wiederkehrender Rechnungen stehen dann an Fälligkeit plus Median. Ein negativer Median (Skonto) rückt den Termin nach vorn, aber nicht vor heute; überfällige stehen frühestens am nächsten Werktag. Die Liste nennt beide Termine: „fällig 27.02.2026, Kunde zahlt im Schnitt 12 Tage später“.
 
 Lastschriften, Erstattungen und Kunden mit weniger als drei bezahlten Rechnungen bleiben bei der Fälligkeit. Bei Istversteuerung wandert die Umsatzsteuer einer Forderung mit dem Termin; bei Sollversteuerung bleibt sie. Ist der Schalter aus, rechnet die Vorschau wie zuvor mit der Fälligkeit.
+
+## Szenario: Kunde zahlt später
+
+Unter **Szenario: Kunde zahlt später** wählst du über der Kurve einen Kunden oder alle und dazu die Tage, 1 bis 365 (Vorschlag 14, 30 oder 60). Die Tage kommen auf den Termin der Vorschau obendrauf, auch auf den erwarteten Zahltag aus dem [Zahlungsverhalten](#zahlungsverhalten); fällt der neue Termin auf ein Wochenende oder einen Feiertag, gilt der nächste Werktag. Verschoben werden offene und wiederkehrende Rechnungen und Abschläge, Lastschriften nicht. Bei Istversteuerung wandert die Umsatzsteuer mit, bei Sollversteuerung bleibt sie, außer bei Abschlägen: Dort wandert sie höchstens bis zum Ende der Leistung.
+
+Die Kurve zeigt beide Verläufe, Tiefpunkt und Stand am Ende stehen ohne und mit Szenario untereinander, die Tabelle zeigt den Verlauf im Szenario. Rutscht ein Eingang über das Ende des Horizonts hinaus, steht die Summe über der Kurve. Der Stand am Ende sinkt um weniger, wenn mit dem Eingang auch Umsatzsteuer hinter das Ende rutscht.
+
+Haben speichert das Szenario nicht: Es steht in der Adresse, ein Link öffnet dieselbe Ansicht. Die Warnung vor dem [Mindestbestand](#mindestbestand) in der Übersicht und der Fristen-Mail rechnet immer ohne Szenario.
 
 ## Abschläge aus Zahlungsplänen
 
@@ -153,7 +161,7 @@ Lohnsteuer und Beiträge folgen demselben Schalter und denselben Beträgen wie d
 Unten auf der Seite trägst du ein, wie viel mindestens auf den Konten bleiben soll; leer heißt keine Warnung, 0 € warnt vor einem Minus. Ändern kann ihn nur der Inhaber.
 
 - Die Kurve zeigt ihn als gestrichelte Linie.
-- Fällt der erwartete Stand im gewählten Horizont darunter, nennt ein Hinweis über den Kennzahlen den ersten solchen Tag mit Stand und Fehlbetrag.
+- Fällt der erwartete Stand im gewählten Horizont darunter, nennt ein Hinweis über den Kennzahlen den ersten solchen Tag mit Stand und Fehlbetrag. In der Tabelle steht nur beim Zeitraum dieses Tages „Unter Mindestbestand erstmals am …“, mit einem Szenario für den Stand im Szenario.
 - Liegt der Stand in den nächsten 13 Wochen an einem Tag darunter, steht unter **Zu erledigen** in der [Übersicht](einrichtung.md#die-übersicht) „Kontostand unterschreitet Mindestbestand am …“, und jede [Fristen-Mail](fristen.md#erinnerungen-per-e-mail) nennt es.
 - Kennt Haben außer für Kreditkarten für kein Konto einen Kontostand, warnt er nirgends.
 

@@ -44,6 +44,8 @@ const MM = (mm: number) => (mm / 25.4) * 72;
 const EMAIL = "buchhaltung@mustermannconsulting.de";
 const URL = "https://www.mustermann-consulting.de/kontakt/rechnungen";
 const LANG = "A".repeat(60);
+// Zwei volle Spalten: Erst wenn der Platz knapp ist, bricht ein Wort um, sonst bekäme seine Spalte die Breite (#1649)
+const VOLL = "B".repeat(60);
 
 const optionen = (footerColumns: string[]): LetterheadOptions => ({ ...DEFAULT_OPTIONS, footerColumns, footerCustom: true });
 
@@ -94,7 +96,7 @@ describe.skipIf(!hatPdftotext)("Fußzeile: lange Wörter an sinnvollen Stellen u
   describe.each(BELEGE)("%s", (_art, setzen) => {
     describe.each(FUSS_UNTEN)("%s", (_name, layout) => {
       it("bricht eine E-Mail-Adresse nach @ und Punkt um, nicht mitten in einem Teil", () => {
-        const alle = worte(setzen(layout, optionen(["{email}", "Sprechzeiten", "Termine", "{steuernummer}"])))!;
+        const alle = worte(setzen(layout, optionen(["{email}", "Sprechzeiten", VOLL, `${VOLL}\n{steuernummer}`])))!;
         const nachbar = alle.filter((wort) => wort.text === "Sprechzeiten").at(-1)!;
         const reihen = zeilen(alle, nachbar.yMin - 1).map((reihe) => reihe.filter((wort) => wort.xMax <= nachbar.xMin).map((wort) => wort.text));
         // Spalte 1 steht links von „Sprechzeiten“: erst „buchhaltung@“, darunter „mustermannconsulting.de“
@@ -107,7 +109,7 @@ describe.skipIf(!hatPdftotext)("Fußzeile: lange Wörter an sinnvollen Stellen u
       });
 
       it("bricht eine URL nur nach / oder Punkt um und eine IBAN nur an ihren Leerzeichen", () => {
-        const alle = worte(setzen(layout, optionen([`Web: ${URL}`, "{iban}", "Termine", "NACHBAR"])))!;
+        const alle = worte(setzen(layout, optionen([`Web: ${URL}`, "NACHBAR\n{iban}", VOLL, `${VOLL}\n{steuernummer}`])))!;
         const nachbar = alle.filter((wort) => wort.text === "NACHBAR").at(-1)!;
         const iban = alle.filter((wort) => /^(DE\d\d|\d{4}|\d\d)$/.test(wort.text) && wort.yMin >= nachbar.yMin - 1);
         // Die IBAN steht in Vierergruppen, in keiner Gruppe eine Umbruchstelle: Typst bricht am Leerzeichen
@@ -142,13 +144,14 @@ describe.skipIf(!hatPdftotext)("Fußzeile: lange Wörter an sinnvollen Stellen u
     });
   });
 
-  // Die Breiten gelten für die Schrift von Klar Klassisch (IBM Plex Sans) bei vier Spalten (104,2 pt)
+  // Die Breiten gelten für die Schrift von Klar Klassisch (IBM Plex Sans): „NACHBAR“ hat die Mindestbreite von 25 mm, die drei
+  // anderen Spalten teilen sich den Rest (115,3 pt)
   describe.each(BELEGE)("%s: Messung in den tatsächlichen Schnitten", (_art, setzen) => {
-    const vier = (spalte: string) => optionen([spalte, "NACHBAR", "Termine", "{steuernummer}"]);
+    const vier = (spalte: string) => optionen([spalte, "NACHBAR", VOLL, `${VOLL}\n{steuernummer}`]);
 
     it("ein Wort, das nur fett zu breit ist, bricht um und läuft nicht in die Nachbarspalte", () => {
-      // „buchhaltung@mustermannco.de“: normal 102,4 pt, fett 105,9 pt
-      const alle = worte(setzen(undefined, vier("*{email}*"), "buchhaltung@mustermannco.de"))!;
+      // „buchhaltung@mustermannconso.de“: normal 113,7 pt, fett 117,4 pt
+      const alle = worte(setzen(undefined, vier("*{email}*"), "buchhaltung@mustermannconso.de"))!;
       const nachbar = alle.filter((wort) => wort.text === "NACHBAR").at(-1)!;
       const adresse = alle.filter((wort) => /buchhaltung|mustermannco|^de$/.test(wort.text));
       expect(adresse.length).toBeGreaterThan(1);

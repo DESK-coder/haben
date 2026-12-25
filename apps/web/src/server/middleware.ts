@@ -12,6 +12,7 @@ import { ssoSitzungAbgelaufen } from "./sso-policy.ts";
 
 class UnauthorizedError extends Error {}
 class ForbiddenError extends Error {}
+const VERKAUF_GESPERRT = "Das darf dein Zugang nicht.";
 
 /**
  * Übersetzt jeden Fehler aus Validator, Handler oder Sitzungsprüfung für den Browser:
@@ -25,7 +26,9 @@ function toClientError(error: unknown): unknown {
   }
   if (error instanceof ForbiddenError || error instanceof ReadOnlyError) {
     setResponseStatus(403);
-    return clientError(nurLeseHinweis() ?? "Das darf nur der Inhaber. Die Steuerberatung hat nur Lesezugriff.");
+    return clientError(
+      nurLeseHinweis() ?? (error.message === VERKAUF_GESPERRT ? VERKAUF_GESPERRT : "Das darf nur der Inhaber. Die Steuerberatung hat nur Lesezugriff."),
+    );
   }
   const fachfehler = userClientError(error);
   if (fachfehler) return fachfehler;
@@ -33,7 +36,7 @@ function toClientError(error: unknown): unknown {
 }
 
 /**
- * Sitzung und Rolle prüfen, dann den Handler ausführen. Ohne Inhaber-Rolle oder bei gesperrter Instanz läuft er in `runReadOnly`: Jede Transaktion
+ * Sitzung und Rolle prüfen, dann den Handler ausführen. Für die Steuerberatung oder bei gesperrter Instanz läuft er in `runReadOnly`: Jede Transaktion
  * mit Audit-Akteur wird dann abgelehnt, auch wenn eine lesende Funktion aus Versehen etwas schreibt.
  */
 function withAccess(zugriff: Zugriff) {
@@ -47,12 +50,12 @@ function withAccess(zugriff: Zugriff) {
           if (ssoSitzungAbgelaufen(headers, false)) setResponseHeader(SSO_VORAB_HEADER, SSO_VORAB_VALUE);
           throw new UnauthorizedError();
         }
-        if (!darf(user.role, zugriff)) throw new ForbiddenError();
+        if (!darf(user.role, zugriff)) throw new ForbiddenError(user.role === "vertrieb" ? VERKAUF_GESPERRT : undefined);
         // Vor dem Handler stoppen, auch wenn er nur eine Mail verschickt oder eine Datei speichert.
         const gesperrt = nurLeseHinweis() !== null;
         if (gesperrt && method !== "GET") throw new ReadOnlyError();
         const run = () => next({ context: { user } });
-        return await (user.role === "inhaber" && !gesperrt ? run() : runReadOnly(run));
+        return await (user.role !== "steuerberatung" && !gesperrt ? run() : runReadOnly(run));
       } catch (error) {
         throw toClientError(error);
       }
@@ -71,3 +74,9 @@ export const authMiddleware = withAccess("inhaber");
  * Export). `rollen.test.ts` prüft, dass sie nur an GET hängt, und führt die Liste dieser Funktionen.
  */
 export const readMiddleware = withAccess("lesen");
+
+/** Angebote, Rechnungsentwürfe, Kunden, Artikel, Zeiteinträge: Inhaber und „vertrieb“ (#607), auch schreibend */
+export const verkaufMiddleware = withAccess("verkauf");
+
+/** Wie `readMiddleware`, dazu „vertrieb“: nur GET. Der Handler muss Zahlungsdaten für „vertrieb“ selbst weglassen. */
+export const verkaufLesenMiddleware = withAccess("verkauf-lesen");

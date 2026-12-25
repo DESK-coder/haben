@@ -1,8 +1,11 @@
 import {
+  type Belegart,
+  belegartWorte,
   computeInvoice,
   correctionCalculation,
   formatEuro,
   formatRate,
+  type InvoiceDocumentType,
   TAX_TREATMENTS,
   type PriceMode,
   type TaxBreakdown,
@@ -22,7 +25,14 @@ import type { RebuiltInvoice } from "./positionen-nachbilden.ts";
  * aus dem Fremdsystem und die eigene Korrektur, #2014); die Steuer je Satz rechnet sie aus dem Gesamtstand der Rechnung und ihrer Korrekturen (#2079).
  */
 
-export type KorrigierteRechnung = { number: string; issueDate: string; taxTreatment: TaxTreatment; rates: number[] };
+export type KorrigierteRechnung = {
+  number: string;
+  issueDate: string;
+  /** Erhaltene Gutschrift: Die Meldungen nennen sie so (#3744) */
+  documentType?: InvoiceDocumentType | null;
+  taxTreatment: TaxTreatment;
+  rates: number[];
+};
 
 /** Welche Behandlungen eine Steuerkategorie meint, in der kurzen Form */
 const behandlungenDer = (category: string) => (TREATMENTS_OF_CATEGORY[category] ?? []).map((t) => TAX_TREATMENTS[t].kurz).join(" oder ") || "unbekannt";
@@ -33,16 +43,17 @@ export function korrekturMismatch(xml: IncomingInvoice, rechnung: KorrigierteRec
   if (xml.currency !== "EUR") return `sie lautet auf ${xml.currency}`;
   if (input && xml.number !== input.number) return `Nummer ${xml.number} statt ${input.number}`;
   if (input && xml.issueDate !== input.issueDate) return `Datum ${formatDate(xml.issueDate)} statt ${formatDate(input.issueDate)}`;
+  const { wort } = belegartWorte(rechnung.documentType);
   const ref = (xml.precedingInvoices ?? []).find((r) => r.number === rechnung.number);
-  if (!ref) return `sie nennt die Rechnung ${rechnung.number} nicht (BT-25)`;
+  if (!ref) return `sie nennt die ${wort} ${rechnung.number} nicht (BT-25)`;
   if (ref.issueDate && ref.issueDate !== rechnung.issueDate)
-    return `sie nennt die Rechnung ${rechnung.number} vom ${formatDate(ref.issueDate)} statt vom ${formatDate(rechnung.issueDate)} (BT-26)`;
-  if (xml.issueDate < rechnung.issueDate) return `sie ist älter als die Rechnung ${rechnung.number}`;
+    return `sie nennt die ${wort} ${rechnung.number} vom ${formatDate(ref.issueDate)} statt vom ${formatDate(rechnung.issueDate)} (BT-26)`;
+  if (xml.issueDate < rechnung.issueDate) return `sie ist älter als die ${wort} ${rechnung.number}`;
   const fremd = xml.taxes.find((t) => !TREATMENTS_OF_CATEGORY[t.category]?.includes(rechnung.taxTreatment));
   if (fremd)
-    return `sie trägt Steuerkategorie ${fremd.category} zu ${formatRate(fremd.rate)} (${behandlungenDer(fremd.category)}), die Rechnung ${rechnung.number} ist „${TAX_TREATMENTS[rechnung.taxTreatment].kurz}“. Die Korrektur folgt der Behandlung der Rechnung; lass sie im Fremdsystem so schreiben`;
+    return `sie trägt Steuerkategorie ${fremd.category} zu ${formatRate(fremd.rate)} (${behandlungenDer(fremd.category)}), die ${wort} ${rechnung.number} ist „${TAX_TREATMENTS[rechnung.taxTreatment].kurz}“. Die Korrektur folgt der Behandlung der ${wort}; lass sie im Fremdsystem so schreiben`;
   const satz = xml.taxes.find((t) => !rechnung.rates.includes(t.rate) && (t.base !== 0 || t.tax !== 0));
-  if (satz) return `sie mindert ${formatRate(satz.rate)}, die Rechnung ${rechnung.number} hat diesen Steuersatz nicht`;
+  if (satz) return `sie mindert ${formatRate(satz.rate)}, die ${wort} ${rechnung.number} hat diesen Steuersatz nicht`;
   if (xml.taxes.some((t) => t.base > 0 || t.tax > 0) || xml.gross >= 0) return "sie erhöht einen Betrag; eine Nachberechnung ist eine neue Rechnung";
   if (xml.taxes.every((t) => t.base === 0 && t.tax === 0)) return "sie nennt keine Beträge je Steuersatz (BG-23)";
   const summe = xml.taxes.reduce((n, t) => n + t.base + t.tax, 0);
@@ -70,6 +81,7 @@ export function korrekturZeilen(
   priceMode: PriceMode,
   versiegelt: TaxBreakdown[],
   number: string,
+  art?: Belegart,
 ): ({ ok: true } & RebuiltInvoice) | { ok: false; problem: string } {
   const saetze = jeSatz(xml);
   const lines = saetze.map((t, i) => ({
@@ -86,12 +98,12 @@ export function korrekturZeilen(
     if (haben.tax !== t.tax)
       return {
         ok: false,
-        problem: `die Steuer passt nicht zum Gesamtstand der Rechnung: zu ${formatRate(t.rate)} laut Datei ${formatEuro(t.tax)}, aus dem Gesamtstand ${formatEuro(haben.tax)}`,
+        problem: `die Steuer passt nicht zum Gesamtstand der ${belegartWorte(art).wort}: zu ${formatRate(t.rate)} laut Datei ${formatEuro(t.tax)}, aus dem Gesamtstand ${formatEuro(haben.tax)}`,
       };
     if (haben.base !== t.base)
       return {
         ok: false,
-        problem: `das Netto passt nicht zum Gesamtstand der Rechnung: zu ${formatRate(t.rate)} laut Datei ${formatEuro(t.base)}, aus dem Gesamtstand ${formatEuro(haben.base)}`,
+        problem: `das Netto passt nicht zum Gesamtstand der ${belegartWorte(art).wort}: zu ${formatRate(t.rate)} laut Datei ${formatEuro(t.base)}, aus dem Gesamtstand ${formatEuro(haben.base)}`,
       };
   }
   return { ok: true, priceMode, totals: adjusted.totals, lines: lines.map((l, i) => ({ ...l, net: adjusted.lineNets[i]! })) };

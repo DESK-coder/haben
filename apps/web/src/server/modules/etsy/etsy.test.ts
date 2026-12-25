@@ -148,8 +148,8 @@ describe.skipIf(!testDatabaseUrl)("Etsy-Zahlungsverlauf (Postgres)", () => {
     const stand = await etsy.etsySummary();
     expect(stand).toMatchObject({ configured: true, connected: false, keystring: "abc", fetchFrom: "2023-06", sammelzeilen: true, rhythmus: "taeglich" });
     expect(JSON.stringify(stand)).not.toContain("geheim");
-    const [row] = await sql`select ciphertext::text as c from etsy_connections`;
-    expect(row!.c).not.toContain("geheim");
+    const [row] = await sql`select ciphertext from etsy_connections`;
+    expect(Buffer.from(row!.ciphertext).toString("utf8")).not.toContain("geheim");
     expect(await etsy.etsyConnected()).toBe(false);
     // Ohne gewählten Shop gibt es für die Kontokarte keinen Zugang (#3138)
     expect(await etsy.etsyAbrufStand()).toBeNull();
@@ -374,8 +374,8 @@ describe.skipIf(!testDatabaseUrl)("Etsy-Zahlungsverlauf (Postgres)", () => {
     expect(await etsy.etsyAbrufStand()).toBeNull();
     const stand = await etsy.etsySummary();
     expect(stand).toMatchObject({ configured: true, connected: false, keystring: "abc", shopId: "" });
-    const [row] = await sql`select ciphertext::text as c from etsy_connections`;
-    expect(row!.c).not.toContain("geheim");
+    const [row] = await sql`select ciphertext from etsy_connections`;
+    expect(Buffer.from(row!.ciphertext).toString("utf8")).not.toContain("geheim");
     expect(await etsy.etsyConnected()).toBe(false);
   });
 

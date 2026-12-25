@@ -26,6 +26,8 @@ describe.skipIf(!testDatabaseUrl)("ELSTER-Zertifikat hochladen (Postgres, #1366)
     expect(await upload(TEST_PIN, "2027-01-01")).toEqual({ validUntil: TEST_GUELTIG_BIS, readFromFile: true });
     const [row] = await sql`select valid_until::text, pin_ciphertext from elster_certificates where active`;
     expect(row).toEqual({ valid_until: TEST_GUELTIG_BIS, pin_ciphertext: null });
+    const [datei] = await sql`select ciphertext from elster_certificates where active`;
+    expect(Buffer.from(datei!.ciphertext).includes(testZertifikatsdatei("rc2-40"))).toBe(false);
     const audit =
       await sql`select coalesce(old_value::text, '') || coalesce(new_value::text, '') as data from audit_log where table_name = 'elster_certificates'`;
     expect(audit.length).toBeGreaterThan(0);

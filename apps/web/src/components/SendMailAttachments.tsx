@@ -1,3 +1,4 @@
+import { type Belegart, belegartWorte } from "@haben/core";
 import { formatSize } from "../lib/format.ts";
 import { UploadButton } from "./UploadButton.tsx";
 
@@ -31,6 +32,7 @@ export async function uploadPendingAttachments(
 
 /** Zusätzliche Anhänge des Belegs zur Auswahl (#272, #415); bei Rechnungen lassen sich hier auch neue PDFs nachreichen */
 export function ZusatzAnhaenge({
+  art,
   anhaenge,
   gewaehlt,
   onGewaehlt,
@@ -40,6 +42,7 @@ export function ZusatzAnhaenge({
   onRemovePending,
   busy,
 }: {
+  art?: Belegart;
   anhaenge: { id: string; filename: string }[];
   gewaehlt: string[];
   onGewaehlt: (ids: string[]) => void;
@@ -99,7 +102,7 @@ export function ZusatzAnhaenge({
             </UploadButton>
           </div>
           <p className="small muted" style={{ margin: 0 }}>
-            Neu ausgewählte PDFs werden beim Senden dauerhaft an der Rechnung gespeichert.
+            Neu ausgewählte PDFs werden beim Senden dauerhaft an der {belegartWorte(art).wort} gespeichert.
           </p>
         </>
       )}

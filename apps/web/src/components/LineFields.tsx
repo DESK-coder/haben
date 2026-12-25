@@ -89,13 +89,15 @@ export function QuantityUnitField(props: {
   unit: string;
   units: readonly string[];
   error: string | undefined;
+  /** Id eines Hinweises zur Menge */
+  describedBy?: string | undefined;
   cell?: boolean;
   onQuantity: (quantity: string) => void;
   onUnit: (unit: string) => void;
 }) {
   const { lineNumber } = props;
   return (
-    <Field className={props.cell ? "line-cell" : undefined} label="Menge" error={props.error}>
+    <Field className={props.cell ? "line-cell" : undefined} label="Menge" error={props.error} describedBy={props.describedBy}>
       {(control) => (
         <ComboField name={`Menge und Einheit Position ${lineNumber}`}>
           <input

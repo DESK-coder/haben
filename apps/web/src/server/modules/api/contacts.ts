@@ -12,6 +12,7 @@ import {
   type ContactReference,
 } from "../stammdaten/index.ts";
 import { tagsOfContacts } from "../tags/index.ts";
+import { repeatWhenDraftChanged } from "./draft-changed.ts";
 import { fail, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { CONTACT_DEFAULTS, contactCreateSchema, contactPatchSchema, contactQuerySchema, type contactSchema } from "./contacts-schemas.ts";
 
@@ -145,7 +146,9 @@ export async function createContactHandler(request: ApiRequest): Promise<ApiResu
   return ok(await contactWithTags(contact, request.baseUrl), created ? 201 : 200, { Location: `/api/v1/kontakte/${contact.id}` });
 }
 
-export async function updateContactHandler(request: ApiRequest): Promise<ApiResult> {
+export const updateContactHandler = repeatWhenDraftChanged(update, "Der Kontakt");
+
+async function update(request: ApiRequest): Promise<ApiResult | null> {
   const shape = validate(contactPatchSchema, request.body);
   if ("failure" in shape) return shape.failure;
   const found = await getContact(request.params.id!);
@@ -155,5 +158,11 @@ export async function updateContactHandler(request: ApiRequest): Promise<ApiResu
   const reference = referenceOf(shape.data);
   const owner = reference ? await findContactByReference(reference) : null;
   if (owner && owner.id !== found.contact.id) return fail("conflict", `Diese Referenz trägt schon der Kontakt „${owner.name}“.`, { existingId: owner.id });
-  return ok(await contactWithTags(await updateContact(request.actor, found.contact.id, input.data, reference), request.baseUrl));
+  const { id, version } = found.contact;
+  const saved = await updateContact(request.actor, id, input.data, reference, [], version).catch(async (error: unknown) => {
+    // Inzwischen geändert oder gelöscht: von vorn am neuen Stand, sonst kämen die alten Werte der übrigen Felder zurück (#3989)
+    if ((await getContact(id))?.contact.version !== version) return null;
+    throw error;
+  });
+  return saved && ok(await contactWithTags(saved, request.baseUrl));
 }

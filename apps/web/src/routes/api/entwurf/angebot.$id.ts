@@ -12,7 +12,7 @@ export const Route = createFileRoute("/api/entwurf/angebot/$id")({
   server: {
     handlers: {
       GET: async ({ request, params }) => {
-        const user = await requireUser(request, "inhaber");
+        const user = await requireUser(request, "verkauf");
         if (user instanceof Response) return user;
         const id = z.uuid().safeParse(params.id);
         if (!id.success) return new Response("Nicht gefunden", { status: 404 });

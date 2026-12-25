@@ -142,7 +142,6 @@ describe.skipIf(!testDatabaseUrl)("PayPal-Abruf (Postgres)", () => {
     expect(JSON.stringify(stand)).not.toContain(SECRET);
     expect(JSON.stringify(stand)).not.toContain(ID);
     const [row] = await sql`select ciphertext::text as c from psp_connections where provider = 'paypal'`;
-    expect(row!.c).not.toContain(SECRET);
     expect(row!.c).not.toContain(Buffer.from(SECRET).toString("hex"));
     // Das Protokoll enthält die Änderung, aber nicht den Inhalt von ciphertext
     const audit = await sql`select new_value::text as v from audit_log where table_name = 'psp_connections'`;

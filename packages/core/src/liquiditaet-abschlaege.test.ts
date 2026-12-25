@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { abschlagPosten, type AbschlagEntwurf, type AbschlagPlan, type AbschlagRegeln, type AbschlagZeile } from "./liquiditaet-abschlaege.ts";
+import { ALLE_KUNDEN, verschiebePosten } from "./liquiditaet-szenario.ts";
 
 // Freitag, 20.11.2026
 const HEUTE = "2026-11-20";
@@ -63,7 +64,7 @@ describe("Abschläge aus dem Zahlungsplan", () => {
         text: "1. Anzahlung 30\u00a0% · AN-2026-004 · Muster GmbH",
         quelle: { art: "abschlag", id: "angebot-1" },
         sicherheit: "geschaetzt",
-        steuer: { betrag: 57_000, datum: "2026-12-04" },
+        steuer: { betrag: 57_000, datum: "2026-12-04", mitZahlung: true },
       },
       {
         // Ende der Leistung 29.01.2027 + 14 Tage
@@ -73,7 +74,7 @@ describe("Abschläge aus dem Zahlungsplan", () => {
         text: "2. Abschlag 40\u00a0% · AN-2026-004 · Muster GmbH",
         quelle: { art: "abschlag", id: "angebot-1" },
         sicherheit: "geschaetzt",
-        steuer: { betrag: 76_000, datum: "2027-02-12" },
+        steuer: { betrag: 76_000, datum: "2027-02-12", mitZahlung: true },
       },
     ]);
   });
@@ -146,6 +147,15 @@ describe("Abschläge aus dem Zahlungsplan", () => {
     expect(abschlagPosten(plan(zeilen), regeln()).posten[0]).toMatchObject({ text: "1. Anzahlung · AN-2026-004 · Muster GmbH", betrag: 119_000 });
   });
 
+  it.each([
+    ["per Lastschrift: bleibt", true, "2026-12-01"],
+    ["per Überweisung: 30 Tage später", false, "2026-12-31"],
+  ])("Szenario „Kunde zahlt später“ (#2539), Abschlag %s", (_, lastschrift, erwartet) => {
+    const zeilen = [zeile("Anzahlung", 30, { status: "entwurf", entwurf: entwurf({ lastschrift }) })];
+    const { posten } = abschlagPosten(plan(zeilen, { kundeId: "k1" }), regeln());
+    expect(verschiebePosten(posten, { kunde: ALLE_KUNDEN, tage: 30 }, null).map((p) => p.datum)).toEqual([erwartet]);
+  });
+
   describe("Umsatzsteuer", () => {
     const zeilen = [
       zeile("Anzahlung", 30, { status: "entwurf", entwurf: entwurf({ teilleistung: true, serviceTo: "2026-11-30" }) }),
@@ -157,31 +167,46 @@ describe("Abschläge aus dem Zahlungsplan", () => {
       const ist = abschlagPosten(plan(zeilen), regeln()).posten;
       const soll = abschlagPosten(plan(zeilen), regeln({ versteuerung: () => "soll" })).posten;
       expect(ist.map((p) => p.steuer)).toEqual([
-        { betrag: 76_000, datum: "2026-12-01" },
-        { betrag: 76_000, datum: "2027-02-12" },
+        { betrag: 76_000, datum: "2026-12-01", mitZahlung: true },
+        { betrag: 76_000, datum: "2027-02-12", mitZahlung: true },
       ]);
       // Teilleistung bis 30.11. (Buchst. a Satz 2); die weitere Zeile ist erst nach dem Ende der Leistung am 29.01.2027
       // fällig, keine Anzahlung: Die Steuer entsteht im Monat der Leistung (Buchst. a Satz 1), nicht am Zahltag
       expect(soll.map((p) => p.steuer)).toEqual([
-        { betrag: 76_000, datum: "2026-11-30" },
-        { betrag: 76_000, datum: "2027-01-29" },
+        { betrag: 76_000, datum: "2026-11-30", mitZahlung: true, spaetestens: "2026-11-30" },
+        { betrag: 76_000, datum: "2027-01-29", mitZahlung: true, spaetestens: "2027-01-29" },
       ]);
     });
 
     it("zählt bei Soll am Zahltag, solange er vor dem Ende der Leistung liegt (Anzahlung, Buchst. a Satz 4)", () => {
       const vorher = [zeile("Anzahlung", 30, { status: "entwurf", entwurf: entwurf({ teilleistung: true, serviceTo: "2026-12-20" }) }), rest()];
-      expect(abschlagPosten(plan(vorher), regeln({ versteuerung: () => "soll" })).posten[0]!.steuer).toEqual({ betrag: 76_000, datum: "2026-12-01" });
+      expect(abschlagPosten(plan(vorher), regeln({ versteuerung: () => "soll" })).posten[0]!.steuer).toEqual({
+        betrag: 76_000,
+        datum: "2026-12-01",
+        mitZahlung: true,
+        spaetestens: "2026-12-20",
+      });
     });
 
     it("nimmt bei Soll für einen Entwurf ohne Teilleistung sein Ende der Leistung, wenn er erst danach fällig ist", () => {
       const danach = [zeile("Anzahlung", 30, { status: "entwurf", entwurf: entwurf({ serviceTo: "2026-11-25" }) }), rest()];
-      expect(abschlagPosten(plan(danach), regeln({ versteuerung: () => "soll" })).posten[0]!.steuer).toEqual({ betrag: 76_000, datum: "2026-11-25" });
-      expect(abschlagPosten(plan(danach), regeln()).posten[0]!.steuer).toEqual({ betrag: 76_000, datum: "2026-12-01" });
+      expect(abschlagPosten(plan(danach), regeln({ versteuerung: () => "soll" })).posten[0]!.steuer).toEqual({
+        betrag: 76_000,
+        datum: "2026-11-25",
+        mitZahlung: true,
+        spaetestens: "2026-11-25",
+      });
+      expect(abschlagPosten(plan(danach), regeln()).posten[0]!.steuer).toEqual({ betrag: 76_000, datum: "2026-12-01", mitZahlung: true });
     });
 
     it("nimmt bei einer Teilleistung ohne Ende der Leistung den Zahltag", () => {
       const ohneEnde = [zeile("Anzahlung", 30, { status: "entwurf", entwurf: entwurf({ teilleistung: true }) }), rest()];
-      expect(abschlagPosten(plan(ohneEnde), regeln({ versteuerung: () => "soll" })).posten[0]!.steuer).toEqual({ betrag: 76_000, datum: "2026-12-01" });
+      expect(abschlagPosten(plan(ohneEnde), regeln({ versteuerung: () => "soll" })).posten[0]!.steuer).toEqual({
+        betrag: 76_000,
+        datum: "2026-12-01",
+        mitZahlung: true,
+        spaetestens: "2027-01-29",
+      });
     });
 
     it("hat als Kleinunternehmer keine", () => {

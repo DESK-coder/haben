@@ -207,14 +207,16 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Dauerbelege und wiederk
 
     const posten = await wiederkehrend.wiederkehrendPosten(await kontext.ladeKontext("2026-11-20", "13w"));
     const ist = versteuerung === "ist";
+    const mitZahlung = ist ? { mitZahlung: true } : {};
     // 15.12. + 14 = 29.12.; 15.01. + 14 = 29.01.; 15.02. + 14 = 01.03., nach dem Horizont (der Kern lässt ihn weg).
     // Soll: Leistungszeitraum „laufend“ ist der Rechnungsmonat, ausgeführt an seinem letzten Tag
     expect(posten.map((p) => [p.datum, p.betrag, p.richtung, p.sicherheit, p.quelle.id, p.steuer])).toEqual([
-      ["2026-12-29", 119_000, "ein", "erwartet", wartung, { betrag: 19_000, datum: ist ? "2026-12-29" : "2026-12-31" }],
-      ["2027-01-29", 119_000, "ein", "erwartet", wartung, { betrag: 19_000, datum: ist ? "2027-01-29" : "2027-01-31" }],
-      ["2027-03-01", 119_000, "ein", "erwartet", wartung, { betrag: 19_000, datum: ist ? "2027-03-01" : "2027-02-28" }],
+      ["2026-12-29", 119_000, "ein", "erwartet", wartung, { betrag: 19_000, datum: ist ? "2026-12-29" : "2026-12-31", ...mitZahlung }],
+      ["2027-01-29", 119_000, "ein", "erwartet", wartung, { betrag: 19_000, datum: ist ? "2027-01-29" : "2027-01-31", ...mitZahlung }],
+      ["2027-03-01", 119_000, "ein", "erwartet", wartung, { betrag: 19_000, datum: ist ? "2027-03-01" : "2027-02-28", ...mitZahlung }],
     ]);
     expect(posten[0]?.text).toBe("Wartung · Nordwerk Software GmbH");
+    expect(posten[0]?.kunde).toEqual({ id: contactId, name: "Nordwerk Software GmbH" });
   });
 
   it.each([
@@ -255,6 +257,7 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Dauerbelege und wiederk
       const lastschrift = await vorlage("Lastschrift", "lastschrift");
 
       const posten = await wiederkehrend.wiederkehrendPosten(await kontext.ladeKontext("2026-11-20", "13w"));
+      expect(posten.filter((p) => p.kunde).every((p) => p.quelle.id === wartung)).toBe(true);
       const eigene = (id: string) => posten.filter((p) => p.quelle.id === id);
       expect(eigene(wartung).map((p) => [p.datum, p.zahlungsverhalten])).toEqual([
         ["2027-01-10", { faellig: "2026-12-29", tage: 12 }],

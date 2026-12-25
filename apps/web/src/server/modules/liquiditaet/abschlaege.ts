@@ -43,7 +43,15 @@ export async function abschlaegePosten(k: Kontext): Promise<{ posten: Liquiditae
     }
     const median = plan.contactId ? verhalten.mediane.get(plan.contactId) : undefined;
     return abschlagPosten(
-      { id: plan.id, nummer: plan.number ?? "", kunde: plan.customer, angenommenAm: plan.decidedOn, leistungBis: plan.serviceTo, zeilen },
+      {
+        id: plan.id,
+        nummer: plan.number ?? "",
+        kunde: plan.customer,
+        kundeId: plan.contactId,
+        angenommenAm: plan.decidedOn,
+        leistungBis: plan.serviceTo,
+        zeilen,
+      },
       {
         heute: k.heute,
         zahlungsziel: plan.customerTermDays ?? k.zahlungsziel,

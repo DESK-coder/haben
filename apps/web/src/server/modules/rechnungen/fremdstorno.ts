@@ -1,3 +1,4 @@
+import { belegartWorte } from "@haben/core";
 import { readEInvoice, type IncomingInvoice } from "@haben/dokumente";
 import { cancellationMismatch, hebtGanzAuf } from "./fremdstorno-pruefung.ts";
 import { and, eq, inArray } from "drizzle-orm";
@@ -78,9 +79,14 @@ export async function cancellationProposal(xml: IncomingInvoice, q: Db | Tx = db
   const taxes = await taxesOf(q, invoice.id);
   // Hebt die Datei die Rechnung nur teilweise auf, ist sie eine Korrektur (#3108, correctionProposal)
   if (!hebtGanzAuf(xml.taxes, taxes)) return null;
-  const problem = cancellationMismatch(xml, { number: invoice.number!, issueDate: invoice.issueDate, taxes }, { number: xml.number, issueDate: xml.issueDate });
+  const problem = cancellationMismatch(
+    xml,
+    { number: invoice.number!, issueDate: invoice.issueDate, documentType: invoice.documentType, taxes },
+    { number: xml.number, issueDate: xml.issueDate },
+  );
   return {
     invoiceId: invoice.id,
+    documentType: invoice.documentType,
     number: invoice.number!,
     issueDate: invoice.issueDate,
     gross: invoice.gross,
@@ -96,6 +102,7 @@ async function cancellableOriginal(tx: Tx, id: string, issueDate: string, sperre
   const original = data?.invoice;
   if (!data || !original || original.externalSource !== schema.FREMDSYSTEM || original.kind !== "rechnung" || original.status !== "final")
     throw new InvoiceError("Das Storno bezieht sich auf keine aus dem Fremdsystem übernommene Rechnung.");
+  const { wort, mehrzahl } = belegartWorte(original.documentType);
   const problem = await originalProblem(original, tx);
   if (problem) throw new InvoiceError(`${problem}.`);
   const [correction] = await tx
@@ -105,10 +112,10 @@ async function cancellableOriginal(tx: Tx, id: string, issueDate: string, sperre
     .limit(1);
   if (correction)
     throw new InvoiceError(
-      `Die Rechnung ${original.number} hat eine Korrektur (${correction.number}). Ein Storno aus dem Fremdsystem übernimmt Haben nur für Rechnungen ohne Korrektur.`,
+      `Die ${wort} ${original.number} hat eine Korrektur (${correction.number}). Ein Storno aus dem Fremdsystem übernimmt Haben nur für ${mehrzahl} ohne Korrektur.`,
     );
-  await assertNichtAusgebucht(tx, [id]);
-  if (issueDate < original.issueDate) throw new InvoiceError(`Das Storno ist älter als die Rechnung ${original.number}.`);
+  await assertNichtAusgebucht(tx, [id], original.documentType);
+  if (issueDate < original.issueDate) throw new InvoiceError(`Das Storno ist älter als die ${wort} ${original.number}.`);
   return { original, lines: data.lines, taxes: await taxesOf(tx, id) };
 }
 
@@ -130,12 +137,16 @@ export async function bereiteStornoVor(
 ) {
   const company = await openBooks(tx);
   const { original, lines, taxes } = await cancellableOriginal(tx, input.invoiceId, input.issueDate, sperren);
-  const problem = cancellationMismatch(read.invoice, { number: original.number!, issueDate: original.issueDate, taxes }, input);
+  const problem = cancellationMismatch(
+    read.invoice,
+    { number: original.number!, issueDate: original.issueDate, documentType: original.documentType, taxes },
+    input,
+  );
   if (problem) throw new InvoiceError(`Die E-Rechnung in der Datei passt nicht: ${problem}.`);
   const issues = await versteuerungIssues(company, input.issueDate, tx);
   if (issues.length > 0) throw new InvoiceError(`Noch nicht bereit: ${issues.join(", ")}.`);
   const [contact] = await tx.select().from(schema.contacts).where(eq(schema.contacts.id, original.contactId!));
-  if (!contact) throw new InvoiceError("Der Kunde der Rechnung fehlt.");
+  if (!contact) throw new InvoiceError(`Der Kunde der ${belegartWorte(original.documentType).wort} fehlt.`);
   // Das Storno erbt die Kostenstellen der Rechnung, auch archivierte (#3806)
   // Nicht entfernen: sperrt sie vor dem ersten Audit-Eintrag, sonst Deadlock mit dem, der eine gerade ändert (#1978)
   if (sperren) await prepareCostCenterCodes(tx, lines);
@@ -159,7 +170,7 @@ export async function bereiteStornoVor(
     taxTreatment: original.taxTreatment,
     exemptionReason: original.exemptionReason,
     taxDetails: original.taxDetails,
-    note: `Storno der Rechnung ${original.number} aus dem Fremdsystem übernommen; das PDF ist das Original.`,
+    note: `Storno der ${belegartWorte(original.documentType).wort} ${original.number} aus dem Fremdsystem übernommen; das PDF ist das Original.`,
     // Dieselbe Bestellung wie die Rechnung, wie beim Storno in Haben (#389): Die Erstattung beim Zahlungsdienstleister
     // nennt die Bestellnummer. Der Verwendungszweck gehört zur Zahlung der Rechnung und wird nicht geerbt (#2554).
     referenzen: {

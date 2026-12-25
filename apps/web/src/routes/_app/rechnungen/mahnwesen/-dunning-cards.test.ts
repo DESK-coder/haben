@@ -14,7 +14,8 @@ const text = (markup: string) =>
     .replace(/<\/th>/g, ": ")
     .replace(/<[^>]+>/g, "")
     .replace(/ /g, " ");
-const totals = (a: ReturnType<typeof amounts>) => text(renderToStaticMarkup(createElement(ClaimTotals, { amounts: a })));
+const totals = (a: ReturnType<typeof amounts>, documentType: "gutschrift" | null = null) =>
+  text(renderToStaticMarkup(createElement(ClaimTotals, { amounts: a, documentType })));
 
 describe("Auswahlen des Mahnungseditors", () => {
   it("stellt Stufen vor der nächsten ausgegraut mit Grund ans Ende", () => {
@@ -38,6 +39,10 @@ describe("Forderung im Mahnungseditor", () => {
   it("zeigt nur, was gefordert wird", () => {
     expect(totals(amounts({ fee: 0 }))).toBe("Offener Rechnungsbetrag: 1.000,00 €|Zu zahlen: 1.000,00 €|");
     expect(totals(amounts())).toBe("Offener Rechnungsbetrag: 1.000,00 €|Mahngebühr: 5,00 €|Zu zahlen: 1.005,00 €|");
+  });
+
+  it("nennt den offenen Betrag einer erhaltenen Gutschrift beim Namen (#3744)", () => {
+    expect(totals(amounts({ fee: 0 }), "gutschrift")).toBe("Offener Gutschriftbetrag: 1.000,00 €|Zu zahlen: 1.000,00 €|");
   });
 
   it("rechnet die Gebühr auf die Pauschale an und zählt die Zinstage, einen Tag in der Einzahl", () => {

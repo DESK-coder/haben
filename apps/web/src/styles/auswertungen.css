@@ -106,6 +106,12 @@
 .chart .line-series { fill: none; stroke: var(--series-in); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .chart .crosshair { stroke: var(--line-strong); stroke-width: 1; }
 .chart .marker { fill: var(--series-in); stroke: var(--surface); stroke-width: 2; }
+/* Vergleichskurve (#2539): breiter und unter der ersten, damit gleiche Strecken beide zeigen */
+.chart .line-vergleich { fill: none; stroke: var(--series-out); stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; }
+.chart .marker-vergleich { fill: var(--series-out); }
+.tt-key.tt-vergleich { height: 5px; background: var(--series-out); }
+.tt-text { max-width: 260px; white-space: normal; }
+.saldo-legende { flex-wrap: wrap; margin-bottom: 8px; }
 /* Mindestbestand der Liquiditätsvorschau (#1381): gestrichelt in der Farbe der Warnung, die Beschriftung über oder unter der Linie (BalanceChart) */
 .chart .grenze { stroke: var(--warn-dot); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .chart .grenze-label { fill: var(--warn-ink); }
@@ -289,20 +295,6 @@
 /* Am Handy steht der Vergleich in eigener Zeile, CSV und PDF füllen die Zeile darunter; neben den Knöpfen würde
    „Vorjahreszeitraum“ abgeschnitten (#1635) */
 @media (max-width: 720px) { .page-head .actions > .field.bwa-vergleich { flex: 1 1 100%; } }
-
-/* Liquiditätsvorschau (#1381): Zeitraum mit dem Tiefpunkt auf weicher Warnfläche, negative Stände in der Farbe für Gefahr */
-.liq-wahl { align-items: end; flex-wrap: wrap; }
-/* Am Handy scrollt die Kopfzeile sonst seitlich und schneidet den Schalter ab: Horizont und Schalter brechen um */
-.page-head .actions.liq-wahl { flex-wrap: wrap; overflow: visible; }
-.liq-table .liq-tief > th, .liq-table .liq-tief > td { background: var(--warn-soft); }
-.liq-umschalter { display: inline-flex; align-items: center; gap: 4px; }
-.liq-umschalter .small { margin-left: 4px; }
-.liq-ohne { padding-left: 20px; }
-.liq-aufgeklappt > td { padding: 0 0 12px 20px; }
-.liq-posten { font-size: 13px; }
-.liq-hinweise { margin: 0; padding-left: 20px; }
-.form-row.liq-mindestbestand,
-.form-row.liq-lohn { grid-template-columns: minmax(0, 240px); }
 
 /* Gesamtumsatz nach § 19: lange Dateinamen als Quelle (DATEV-Stapel ohne Leerzeichen) brechen um, statt die Spalte so
    breit zu machen, dass die Begründung der Einordnung in einer schmalen Spalte viele Zeilen hoch wird */

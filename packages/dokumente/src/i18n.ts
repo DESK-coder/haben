@@ -7,6 +7,7 @@ import {
   TAX_TREATMENTS,
   treatmentNote,
   type Cents,
+  type InvoiceDocumentType,
   type Millis,
   type TaxTreatment,
   type UnitLabel,
@@ -51,6 +52,15 @@ export const TEXTS = {
   de: {
     titles: { rechnung: "Rechnung", storno: "Stornorechnung", korrektur: "Rechnungskorrektur", angebot: "Angebot" } as Record<InvoiceKind | "angebot", string>,
     variants: { abschlag: "Abschlagsrechnung", schluss: "Schlussrechnung" },
+    /** Belegarten, die anders heißen als „Rechnung“: eigener Titel und wie Storno und Korrektur den Beleg nennen (#3744) */
+    documentTypes: {
+      gutschrift: {
+        title: "Gutschrift",
+        reference: (number: string, date: string) => `zur Gutschrift ${number} vom ${date}`,
+        cancellation: "Die ursprüngliche Gutschrift wird storniert.",
+        correction: "Die ursprüngliche Gutschrift wird um den ausgewiesenen Betrag korrigiert.",
+      },
+    },
     confirmation: "Auftragsbestätigung",
     confirmationNumber: "Bestätigungsnummer",
     deliveryNote: "Lieferschein",
@@ -184,6 +194,14 @@ export const TEXTS = {
       string
     >,
     variants: { abschlag: "Partial invoice", schluss: "Final invoice" },
+    documentTypes: {
+      gutschrift: {
+        title: "Self-billed invoice",
+        reference: (number: string, date: string) => `relating to self-billed invoice ${number} of ${date}`,
+        cancellation: "The original self-billed invoice is cancelled.",
+        correction: "The original self-billed invoice is adjusted by the amount shown.",
+      },
+    },
     confirmation: "Order confirmation",
     confirmationNumber: "Confirmation number",
     deliveryNote: "Delivery note",
@@ -316,10 +334,19 @@ export const TEXTS = {
 
 export type Texts = (typeof TEXTS)[Language];
 
-/** Belegart einer Rechnung wie im Kopf des PDFs: Abschlags- und Schlussrechnung vor der Art */
-export function invoiceKindTitle(t: Pick<Texts, "titles" | "variants">, doc: { kind: InvoiceKind; variant?: InvoiceVariant | null }): string {
-  return doc.kind === "rechnung" && doc.variant ? t.variants[doc.variant] : t.titles[doc.kind];
+/** Belegart einer Rechnung wie im Kopf des PDFs: erhaltene Gutschrift, Abschlags- und Schlussrechnung vor der Art */
+export function invoiceKindTitle(
+  t: Pick<Texts, "titles" | "variants" | "documentTypes">,
+  doc: { kind: InvoiceKind; variant?: InvoiceVariant | null; documentType?: InvoiceDocumentType | null },
+): string {
+  if (doc.kind !== "rechnung") return t.titles[doc.kind];
+  if (doc.documentType) return t.documentTypes[doc.documentType].title;
+  return doc.variant ? t.variants[doc.variant] : t.titles.rechnung;
 }
+
+/** Bezug und Sätze von Storno und Korrektur; zu einer erhaltenen Gutschrift nennen sie diese statt der Rechnung */
+export const correctedTexts = (t: Texts, corrects: { documentType?: InvoiceDocumentType | null } | undefined) =>
+  corrects?.documentType ? t.documentTypes[corrects.documentType] : t;
 
 /**
  * Texte einer Sprache; mit einer Fremdwährung formatiert money Beträge in dieser Währung („1.234,56 USD“),

@@ -161,6 +161,8 @@ describe.skipIf(!testDatabaseUrl)("Verwaiste Dateien aufräumen (Postgres)", () 
         const [sperre] = await tx`select pg_backend_pid() as pid, pg_advisory_xact_lock(hashtext('haben.audit_chain'))`;
         upload = uploadDocument("test", { filename: "test.jpg", bytes });
         const schreiber = await wartetAuf(tx, sperre!.pid);
+        // gobd-kern verjüngt eine vorhandene Datei beim erneuten Speichern; für das Aufräumen muss sie wieder alt sein
+        await utimes(join(process.env.DOCUMENTS_DIR!, sha256.slice(0, 2), sha256), ALT, ALT);
         if (fall === "Aufräumen") {
           // Auch bei anderem Datenbankstandard muss die Abfrage nach der Sperre den Commit sehen.
           const url = new URL(process.env.DATABASE_URL!);

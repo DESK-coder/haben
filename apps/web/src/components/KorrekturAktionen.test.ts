@@ -1,11 +1,13 @@
+import type { Belegart } from "@haben/core";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { KorrekturAktionen } from "./KorrekturAktionen.tsx";
 
-const render = ({ busy = false, schlussrechnung = false, problem = "" } = {}) =>
+const render = ({ busy = false, schlussrechnung = false, problem = "", art = null as Belegart } = {}) =>
   renderToStaticMarkup(
     createElement(KorrekturAktionen, {
+      art,
       busy,
       positionen: [],
       waehrung: "EUR",
@@ -37,6 +39,12 @@ describe("Korrigieren einer festgeschriebenen Rechnung", () => {
     // Das Papierstorno einer Schlussrechnung im Bilanzverfahren und einer Anzahlungsanforderung bucht nichts (advance-invoice.ts)
     expect(knopf(html, "Stornieren").text).not.toMatch(/gebucht/);
     expect(knopf(html, "Rechnungskorrektur anlegen").text).toMatch(/^Mindert den Betrag.*unbezahlte Rechnung ganz aufzuheben.*Storno/);
+  });
+
+  it("nennt eine erhaltene Gutschrift auch in den Erklärungen (#3744)", () => {
+    const html = render({ art: "gutschrift" });
+    expect(knopf(html, "Stornieren").text).toMatch(/^Hebt die Gutschrift ganz auf: Es entsteht eine Stornorechnung/);
+    expect(knopf(html, "Rechnungskorrektur anlegen").text).toContain("eine unbezahlte Gutschrift ganz aufzuheben");
   });
 
   it("erklärt vor einer Korrektur der Schlussrechnung den Rest und die Abschläge", () => {

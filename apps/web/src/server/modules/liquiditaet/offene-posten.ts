@@ -29,10 +29,14 @@ async function steuerJeRechnung(ids: string[]): Promise<Map<string, { tax: numbe
   return new Map(rows.map((r) => [r.id, r]));
 }
 
-async function kontaktJeRechnung(ids: string[]): Promise<Map<string, string>> {
+/** Kontakt je Rechnung und ob sie per Lastschrift eingezogen wird */
+async function kontaktJeRechnung(ids: string[]): Promise<Map<string, { id: string; lastschrift: boolean }>> {
   if (ids.length === 0) return new Map();
-  const rows = await db.select({ id: schema.invoices.id, contactId: schema.invoices.contactId }).from(schema.invoices).where(inArray(schema.invoices.id, ids));
-  return new Map(rows.flatMap((r) => (r.contactId ? [[r.id, r.contactId] as const] : [])));
+  const rows = await db
+    .select({ id: schema.invoices.id, contactId: schema.invoices.contactId, art: schema.invoices.paymentMethod })
+    .from(schema.invoices)
+    .where(inArray(schema.invoices.id, ids));
+  return new Map(rows.flatMap((r) => (r.contactId ? [[r.id, { id: r.contactId, lastschrift: r.art === "lastschrift" }] as const] : [])));
 }
 
 /**
@@ -54,7 +58,7 @@ async function forderungen(k: Kontext, receivables: OpenPosition[], ueberfaellig
     if (ueberfaellig && !ueberfaellige && r.open > 0) return [];
     // Eine Erstattung (open < 0) und Lastschriften behalten ihren Termin; sonst zählt, wann der Kunde erfahrungsgemäß zahlt (#2759)
     const kontakt = kontakte.get(r.id);
-    const erwartet = r.open > 0 && kontakt && !verhalten.lastschrift.has(r.id) ? erwartung(k, r.dueDate, verhalten.mediane.get(kontakt)) : null;
+    const erwartet = r.open > 0 && kontakt && !verhalten.lastschrift.has(r.id) ? erwartung(k, r.dueDate, verhalten.mediane.get(kontakt.id)) : null;
     const datum = erwartet?.datum ?? (ueberfaellig ? naechsterTag : r.dueDate);
     const rechnung = steuern.get(r.id);
     const steuer =
@@ -68,7 +72,8 @@ async function forderungen(k: Kontext, receivables: OpenPosition[], ueberfaellig
       sicherheit: ueberfaellig ? "geschaetzt" : "erwartet",
       ...(ueberfaellig ? { ueberfaellig: true, faellig: r.dueDate } : {}),
       ...(erwartet ? { zahlungsverhalten: erwartet.zahlungsverhalten } : {}),
-      ...(steuer !== 0 ? { steuer: { betrag: steuer, datum } } : {}),
+      ...(steuer !== 0 ? { steuer: { betrag: steuer, datum, mitZahlung: true as const } } : {}),
+      ...(r.open > 0 && kontakt && !kontakt.lastschrift ? { kunde: { id: kontakt.id, name: r.party ?? text(r) } } : {}),
     });
   });
 }

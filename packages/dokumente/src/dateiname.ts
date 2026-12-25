@@ -1,3 +1,4 @@
+import type { InvoiceDocumentType } from "@haben/core";
 import { invoiceKindTitle, texts, type Language } from "./i18n.ts";
 import type { InvoiceFormat, InvoiceKind, InvoiceVariant, Seller } from "./types.ts";
 
@@ -51,6 +52,8 @@ export function companyFilename(stem: string, company: string | null | undefined
 export interface InvoiceFileFacts {
   kind: InvoiceKind;
   variant?: InvoiceVariant | null;
+  /** Erhaltene Gutschrift: heißt auch in der Datei so (#3744) */
+  documentType?: InvoiceDocumentType | null;
   number: string;
   language: Language;
   format: InvoiceFormat;

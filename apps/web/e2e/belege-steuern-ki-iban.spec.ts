@@ -206,6 +206,50 @@ test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {
   await kontrasteInThemes(page, [kiIbanBeleg, umsatzBeleg]);
 });
 
+test("Buchen und zuordnen scheitert: Der Fokus steht wieder auf dem Knopf (#3876)", async () => {
+  await go(umsatzBeleg);
+  const knopf = page.locator(".beleg-umsaetze").getByRole("button", { name: /^Buchen und zuordnen/ });
+  await expect(knopf).toBeEnabled();
+  await knopf.press("Enter");
+  const rueckfrage = page.getByRole("dialog", { name: "Beleg buchen?" });
+  await expect(rueckfrage).toBeVisible();
+  // Ohne Verbindung zum Server
+  await page.route("**/*", (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
+  await rueckfrage.getByRole("button", { name: "Buchen und zuordnen" }).press("Enter");
+  await expect(page.locator(".banner-danger")).toBeVisible();
+  await page.unroute("**/*");
+  await expect(knopf).toBeFocused();
+});
+
+test("Buchen und zuordnen: Rückfrage nennt den Umsatz, danach ist der Beleg gebucht und bezahlt (#3876)", async () => {
+  await go(umsatzBeleg);
+  const hinweis = page.locator(".beleg-umsaetze");
+  const knopf = hinweis.getByRole("button", { name: /^Buchen und zuordnen: .*Kartenzahlung Marktplatz, Geschäftskonto$/ });
+  const rueckfrage = page.getByRole("dialog", { name: "Beleg buchen?" });
+  await expect(knopf).toBeEnabled();
+
+  // Eine noch nicht gespeicherte Änderung geht mit
+  const nummer = page.getByLabel("Rechnungsnummer");
+  await nummer.fill("F-2001-A");
+  await knopf.click();
+  await expect(rueckfrage).toContainText("Kartenzahlung Marktplatz, Geschäftskonto");
+  await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
+  // Der Umsatz galt nur für diese Rückfrage
+  await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
+  await expect(rueckfrage).toBeVisible();
+  await expect(rueckfrage).not.toContainText("Kartenzahlung Marktplatz");
+  await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
+
+  // Speichert die geänderte Nummer mit, bucht und bleibt auf dem Beleg
+  await knopf.click();
+  await rueckfrage.getByRole("button", { name: "Buchen und zuordnen" }).click();
+  await expect(page.getByRole("region", { name: "Zahlungen" }).locator('a[href*="umsatz="]')).toHaveCount(1);
+  await expect(page).toHaveURL(new RegExp(umsatzBeleg));
+  await expect(nummer).toHaveValue("F-2001-A");
+  await expect(nummer).toBeDisabled();
+  await expect(hinweis).toBeEmpty();
+});
+
 test("Keine Fehler im Browser", async () => {
   expect(pageErrors).toEqual([]);
 });

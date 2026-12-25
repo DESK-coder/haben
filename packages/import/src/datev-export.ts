@@ -1,15 +1,15 @@
 /**
- * DATEV-Buchungsstapel (EXTF, Formatkategorie 21, Version 13) aus dem Journal von Haben, für die
- * Steuerberatung. Jede Buchung mit mehreren Zeilen wird in Buchungssätze Konto an Gegenkonto
- * zerlegt; die Summe je Konto bleibt exakt wie in den übergebenen Zeilen, außer bei der Bruttozeile
- * (datev-brutto.ts, #2347) und beim Verrechnungskonto einer Umlage (#3680), das zusätzlich gleich viel
- * Soll und Haben bekommt. Auf DATEV-Automatikkonten setzt der
- * Export den BU-Schlüssel 40 (Aufhebung der Automatik), weil die Umsatzsteuer schon als eigene
- * Zeile im Journal steht und DATEV sie sonst ein zweites Mal herausrechnen würde.
+ * DATEV-Buchungsstapel (EXTF, Formatkategorie 21, Version 13) aus dem Journal von Haben, für die Steuerberatung. Jede
+ * Buchung mit mehreren Zeilen wird in Buchungssätze Konto an Gegenkonto zerlegt; die Summe je Konto bleibt exakt wie in
+ * den übergebenen Zeilen, außer bei der Bruttozeile (datev-brutto.ts, #2347) und beim Verrechnungskonto, über das eine
+ * Umlage (#3680) und wegen der Kennung geteilte Sätze (#3991) laufen: Es bekommt zusätzlich gleich viel Soll
+ * und Haben. Auf DATEV-Automatikkonten setzt der Export den BU-Schlüssel 40 (Aufhebung der Automatik), weil die
+ * Umsatzsteuer schon als eigene Zeile im Journal steht und DATEV sie sonst ein zweites Mal herausrechnen würde.
  */
 
 import { ACCOUNTS, voucherField, type Cents } from "@haben/core";
-import { bruttoZeilen } from "./datev-brutto.ts";
+import { type BruttoZeile, bruttoZeilen } from "./datev-brutto.ts";
+import { bekaemeFremdeKennung, kostenstellencode } from "./datev-kost.ts";
 
 export interface DatevExportLine {
   account: string;
@@ -34,6 +34,8 @@ export interface DatevExportEntry {
   locked: boolean;
   /** Direkt als sonstiger betrieblicher Ertrag gebucht: Bruttozeile mit Steuerschlüssel (#2347) */
   sonstigerErtrag?: boolean;
+  /** Buchung einer Anlage (Eröffnung, Abschreibung, Abgang, Entnahme): Das GWG-Konto ist dort Bestand */
+  anlage?: boolean;
 }
 
 export interface DatevExportHeader {
@@ -84,18 +86,6 @@ export const DATEV_AUTOMATIC_ACCOUNTS: Record<DatevExportHeader["kontenrahmen"],
   SKR04: new Set(["4400", "4300", "4620", "4610", "4630", "4645", "4845", "6885"]),
 };
 
-/** DATEV-Buchungsstapel, Felder 37 und 38: je eine Kennung pro Satz mit bis zu 36 Wortzeichen oder Leerzeichen. */
-function kostenstellencode(dimension: "KOST1" | "KOST2", soll: string | null | undefined, haben: string | null | undefined, beschreibung: string) {
-  if (soll && haben && soll !== haben) {
-    throw new Error(`Buchung „${beschreibung}“: Verschiedene ${dimension}-Kennungen auf Konto und Gegenkonto passen nicht in denselben DATEV-Satz.`);
-  }
-  const code = soll || haben || null;
-  if (code && (code.length > 36 || /[^\w ]/.test(code))) {
-    throw new Error(`Buchung „${beschreibung}“: ${dimension} „${code}“ ist keine gültige DATEV-Kennung.`);
-  }
-  return code;
-}
-
 /** Mindestens so viel vom Buchungstext bleibt vor einer Notiz stehen */
 const BESCHREIBUNG_MINDESTENS = 30;
 
@@ -108,6 +98,34 @@ function buchungstext(description: string, note: string | null | undefined): str
   const trenner = " · ";
   const platz = BUCHUNGSTEXT_LENGTH - trenner.length - note.length;
   return `${description.slice(0, Math.max(BESCHREIBUNG_MINDESTENS, platz))}${trenner}${note}`.slice(0, BUCHUNGSTEXT_LENGTH);
+}
+
+type Satzseite = Pick<BruttoZeile, "account" | "kost1" | "kost2" | "buKey">;
+
+function buchungssatz(
+  entry: DatevExportEntry,
+  kontenrahmen: DatevExportHeader["kontenrahmen"],
+  debit: Satzseite,
+  credit: Satzseite,
+  amount: Cents,
+): DatevBookingRow {
+  const automatic = DATEV_AUTOMATIC_ACCOUNTS[kontenrahmen];
+  // Der Steuerschlüssel gilt dem Gegenkonto: Steht der Ertrag im Soll (Erstattung, Gegenbuchung), tauschen die Seiten
+  const tauschen = debit.buKey !== undefined;
+  return {
+    amount,
+    side: tauschen ? "H" : "S",
+    account: tauschen ? credit.account : debit.account,
+    contraAccount: tauschen ? debit.account : credit.account,
+    buKey: automatic.has(debit.account) || automatic.has(credit.account) ? "40" : (debit.buKey ?? credit.buKey ?? ""),
+    kost1: kostenstellencode("KOST1", debit.kost1, credit.kost1, entry.description),
+    kost2: kostenstellencode("KOST2", debit.kost2, credit.kost2, entry.description),
+    date: entry.date,
+    voucher: entry.voucher,
+    text: buchungstext(entry.description, entry.note),
+    locked: entry.locked,
+    generalReversal: entry.reversesId != null,
+  };
 }
 
 /**
@@ -133,7 +151,7 @@ export function splitEntry(entry: DatevExportEntry, kontenrahmen: DatevExportHea
     b.rest - a.rest || (a.kost1 ?? "").localeCompare(b.kost1 ?? "") || (a.kost2 ?? "").localeCompare(b.kost2 ?? "");
   debits.sort(reihenfolge);
   credits.sort(reihenfolge);
-  const automatic = DATEV_AUTOMATIC_ACCOUNTS[kontenrahmen];
+  const verrechnung: Satzseite = { account: ACCOUNTS[kontenrahmen].verrechnung };
   const rows: DatevBookingRow[] = [];
   let d = 0;
   let c = 0;
@@ -141,22 +159,10 @@ export function splitEntry(entry: DatevExportEntry, kontenrahmen: DatevExportHea
     const debit = debits[d]!;
     const credit = credits[c]!;
     const amount = Math.min(debit.rest, credit.rest);
-    // Der Steuerschlüssel gilt dem Gegenkonto: Steht der Ertrag im Soll (Erstattung, Gegenbuchung), tauschen die Seiten
-    const tauschen = debit.buKey !== undefined;
-    rows.push({
-      amount,
-      side: tauschen ? "H" : "S",
-      account: tauschen ? credit.account : debit.account,
-      contraAccount: tauschen ? debit.account : credit.account,
-      buKey: automatic.has(debit.account) || automatic.has(credit.account) ? "40" : (debit.buKey ?? credit.buKey ?? ""),
-      kost1: kostenstellencode("KOST1", debit.kost1, credit.kost1, entry.description),
-      kost2: kostenstellencode("KOST2", debit.kost2, credit.kost2, entry.description),
-      date: entry.date,
-      voucher: entry.voucher,
-      text: buchungstext(entry.description, entry.note),
-      locked: entry.locked,
-      generalReversal: entry.reversesId != null,
-    });
+    const satz = (soll: Satzseite, haben: Satzseite) => buchungssatz(entry, kontenrahmen, soll, haben, amount);
+    // Zuerst als ein Satz: Zwei verschiedene Kennungen lehnt er ab, auch wenn die andere Dimension geteilt werden müsste.
+    const gemeinsam = satz(debit, credit);
+    rows.push(...(bekaemeFremdeKennung(kontenrahmen, entry, debit, credit) ? [satz(debit, verrechnung), satz(verrechnung, credit)] : [gemeinsam]));
     debit.rest -= amount;
     credit.rest -= amount;
     if (debit.rest === 0) d++;
@@ -375,13 +381,10 @@ const CP1252: Record<string, number> = {
 };
 
 export function encodeCp1252(value: string): Uint8Array {
-  const out = new Uint8Array(value.length);
-  let i = 0;
-  for (const ch of value) {
+  return Uint8Array.from(value, (ch) => {
     const code = ch.codePointAt(0)!;
-    out[i++] = CP1252[ch] ?? (code < 0x80 || (code >= 0xa0 && code <= 0xff) ? code : 0x3f);
-  }
-  return out.subarray(0, i);
+    return CP1252[ch] ?? (code < 0x80 || (code >= 0xa0 && code <= 0xff) ? code : 0x3f);
+  });
 }
 
 /** `warnings`: Nummern, die nach dem Bereinigen dasselbe Belegfeld 1 ergeben */

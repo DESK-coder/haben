@@ -1,4 +1,4 @@
-import { outgoingTaxClassification, type Cents } from "@haben/core";
+import { belegartWorte, type InvoiceDocumentType, outgoingTaxClassification, type Cents } from "@haben/core";
 import type { UmsatzgrenzeBestaetigung } from "../../../lib/kleinunternehmer.ts";
 import type { Tx } from "../../db/index.ts";
 import { today } from "../../today.ts";
@@ -12,11 +12,13 @@ export class UmsatzgrenzeError extends InvoiceError {
     readonly rechnung: Cents,
     readonly grenze: Cents,
     readonly vorjahresumsatz?: Cents,
+    documentType?: InvoiceDocumentType | null,
   ) {
+    const { wort } = belegartWorte(documentType);
     super(
       vorjahresumsatz === undefined
-        ? "Bei Zahlung dieser Rechnung könnte die Kleinunternehmergrenze überschritten werden. Prüfe den Umsatz und schreibe die Rechnung von Hand fest."
-        : "Der erfasste Vorjahresumsatz liegt über der Kleinunternehmergrenze. Prüfe die Besteuerung und schreibe die Rechnung von Hand fest.",
+        ? `Bei Zahlung dieser ${wort} könnte die Kleinunternehmergrenze überschritten werden. Prüfe den Umsatz und schreibe die ${wort} von Hand fest.`
+        : `Der erfasste Vorjahresumsatz liegt über der Kleinunternehmergrenze. Prüfe die Besteuerung und schreibe die ${wort} von Hand fest.`,
     );
   }
 }
@@ -46,7 +48,7 @@ export const OHNE_UMSATZSTAND: UmsatzStand = () => {
  */
 export async function pruefeUmsatzgrenze(
   tx: Tx,
-  invoice: Pick<Invoice, "kind" | "issueDate" | "taxTreatment" | "taxDetails">,
+  invoice: Pick<Invoice, "kind" | "issueDate" | "taxTreatment" | "taxDetails"> & Partial<Pick<Invoice, "documentType">>,
   rechnung: number,
   firma: { foundedOn: string | null; kleinunternehmer: boolean },
   umsatzStand: UmsatzStand,
@@ -69,5 +71,5 @@ export async function pruefeUmsatzgrenze(
     bestaetigt.vorjahresumsatz === vorjahresumsatz
   )
     return;
-  throw new UmsatzgrenzeError(aktuell.netto, zaehltZurGrenze, jahresgrenze, vorjahresumsatz);
+  throw new UmsatzgrenzeError(aktuell.netto, zaehltZurGrenze, jahresgrenze, vorjahresumsatz, invoice.documentType);
 }

@@ -30,8 +30,8 @@ export async function wiederkehrendPosten(k: Kontext): Promise<LiquiditaetsPoste
       const erwartet = gross > 0 && vorlage.paymentMethod !== "lastschrift" ? erwartung(k, faellig, verhalten.mediane.get(vorlage.contactId)) : null;
       const datum = erwartet?.datum ?? faellig;
       const { period: zeitraum, nextDate } = schedule;
-      const steuerAm =
-        k.versteuerung(termin) === "ist" ? datum : leistungsdatum({ belegdatum: termin, leistungVon: zeitraum?.from, leistungBis: zeitraum?.to });
+      const ist = k.versteuerung(termin) === "ist";
+      const steuerAm = ist ? datum : leistungsdatum({ belegdatum: termin, leistungVon: zeitraum?.from, leistungBis: zeitraum?.to });
       posten.push({
         datum,
         betrag: Math.abs(gross),
@@ -40,7 +40,8 @@ export async function wiederkehrendPosten(k: Kontext): Promise<LiquiditaetsPoste
         quelle: { art: "wiederkehrend", id: vorlage.id },
         sicherheit: "erwartet",
         ...(erwartet ? { zahlungsverhalten: erwartet.zahlungsverhalten } : {}),
-        ...(tax !== 0 && !k.kleinunternehmer(termin) ? { steuer: { betrag: tax, datum: steuerAm } } : {}),
+        ...(tax !== 0 && !k.kleinunternehmer(termin) ? { steuer: { betrag: tax, datum: steuerAm, ...(ist ? { mitZahlung: true as const } : {}) } } : {}),
+        ...(gross > 0 && vorlage.paymentMethod !== "lastschrift" ? { kunde: { id: vorlage.contactId, name: contactName ?? vorlage.name } } : {}),
       });
       termin = nextDate;
     }

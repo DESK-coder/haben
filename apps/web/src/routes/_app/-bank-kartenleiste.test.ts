@@ -30,7 +30,9 @@ const karte = (k: Partial<Kontokarte> = {}): Kontokarte => ({
 });
 const abruf = (a: Partial<KontoAbruf> = {}) =>
   ({
-    beschaeftigt: false,
+    alleGesperrt: false,
+    alleGrund: null,
+    zugangGesperrt: () => false,
     abrufbar: () => ({ geht: true, grund: null }),
     laeuft: () => false,
     abrufen: vi.fn(),
@@ -115,6 +117,20 @@ describe("Aktionen des gewählten Kontos im Seitenkopf", () => {
     const html = kopf(karte({ zugang: { art: "enablebanking", verbindungId: "v" } }), gesperrt);
     expect(html).toContain('<span id="grund">Erst morgen wieder.</span>');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-describedby="grund"/);
+  });
+
+  it("gesperrtes „Alle abrufen“ nennt seinen Grund am Knopf (#3863)", () => {
+    const html = kopf(null, abruf({ alleGesperrt: true, alleGrund: { id: "alle", text: "Erst das Formular." } }));
+    expect(html).toContain('<span id="alle">Erst das Formular.</span>');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-describedby="alle"[^>]*>.*?Alle abrufen/);
+  });
+
+  it("„Verbindung bearbeiten“ ist gesperrt wie „Jetzt abrufen“ und zeigt auf denselben Grund (#3863)", () => {
+    const zugang = { art: "fints", verbindungId: "v" } as const;
+    const punkt = (a: KontoAbruf) => punkte(karte({ zugang }), a, true).find((p) => p.label === "Verbindung bearbeiten");
+    const gesperrt = { zugangGesperrt: () => true, abrufbar: () => ({ geht: false, grund: { id: "grund", text: "„Alle abrufen“ läuft." } }) };
+    expect(punkt(abruf(gesperrt))).toMatchObject({ disabled: true, beschreibung: "grund" });
+    expect(punkt(abruf())).toMatchObject({ disabled: false, beschreibung: undefined });
   });
 
   it("alle Konten ohne Verbindung: nur das Menü", () => {

@@ -12,7 +12,7 @@ import { versteuerungIssues } from "./versteuerung-pruefung.ts";
 export async function assertAdoptable(tx: Tx, company: Company, contact: Contact, input: AdoptInput, totals: { taxes: { rate: number }[] }): Promise<void> {
   const issues = [
     ...sellerIssues(company, true).map((issue) => `Firmendaten: ${issue}`),
-    ...(await versteuerungIssues(company, input.issueDate, tx)),
+    ...(await versteuerungIssues(company, input.issueDate, tx, input.art)),
     ...outgoingTaxIssues(
       input.taxTreatment,
       input.taxDetails,

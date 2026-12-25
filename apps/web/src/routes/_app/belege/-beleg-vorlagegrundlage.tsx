@@ -1,4 +1,4 @@
-import { type BasisPoints, type Cents, formatEuro, taxOf } from "@haben/core";
+import { type BasisPoints, belegartWorte, type Cents, formatEuro, taxOf } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { EinklappAbschnitt } from "../../../components/firma/EinklappAbschnitt.tsx";
@@ -53,10 +53,11 @@ function VorlageBanner({ vorlagen, hinweis }: { vorlagen: Detail["vorlagen"]; hi
 
 /** Was mit einem abgelegten Beleg ist, mit Weg zur Rechnung aus derselben Datei; nach deren Storno darf er wieder gebucht werden (#3543) */
 function AbgelegtText({ data, rueckgaengig }: { data: Detail; rueckgaengig: boolean }) {
+  const { wort } = belegartWorte(data.rechnungDocumentType);
   return (
     <>
       {data.rechnungStorniert
-        ? `Die Rechnung ist inzwischen storniert.${rueckgaengig ? " Ist der Beleg doch eine Ausgabe, mach das Ablegen rückgängig." : ""}`
+        ? `Die ${wort} ist inzwischen storniert.${rueckgaengig ? " Ist der Beleg doch eine Ausgabe, mach das Ablegen rückgängig." : ""}`
         : data.rechnungId
           ? "Der Beleg bleibt als Original erhalten; gebucht ist die übernommene Ausgangsrechnung."
           : "Der Beleg bleibt im Archiv und als Anlage erhalten."}
@@ -64,7 +65,7 @@ function AbgelegtText({ data, rueckgaengig }: { data: Detail; rueckgaengig: bool
         <>
           {" "}
           <Link to="/rechnungen/$id" params={{ id: data.rechnungId }}>
-            Zur Rechnung
+            Zur {wort}
           </Link>
         </>
       )}

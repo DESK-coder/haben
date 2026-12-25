@@ -142,6 +142,7 @@ async function verifiedUserInfo(tokens: OidcTokens) {
     claim: config.OIDC_GROUPS_CLAIM,
     inhaber: config.OIDC_GROUP_INHABER!,
     steuerberatung: config.OIDC_GROUP_STEUERBERATUNG!,
+    vertrieb: config.OIDC_GROUP_VERTRIEB,
   });
   const base = { issuer, subject, accountId: identityKey(issuer, subject), checkedAt: new Date(checkedAt) };
   if (!decision.ok) {

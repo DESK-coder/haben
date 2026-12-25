@@ -12,7 +12,7 @@ import { appStatus, statusAus } from "./status.ts";
 const SUMMEN = "PRUEFSUMMEN.txt";
 
 /** Außerhalb der Instanz, auch bei einem verlinkten Elternverzeichnis. Ein Doppelpunkt würde den -v-Aufruf ändern. */
-async function exportZiel(i: Instanz, pfad: string): Promise<string> {
+export async function exportZiel(i: Instanz, pfad: string): Promise<string> {
   const absolut = resolve(pfad);
   const ziel = join(await realpath(dirname(absolut)), basename(absolut));
   const weg = relative(await realpath(i.dir), ziel);
@@ -45,7 +45,7 @@ async function archivPruefen(k: Kontext, ziel: string, datei: string, summe: str
 }
 
 /** Die Liste schreibt haben export zuletzt. Nur Jahresarchive dieses Laufs, keine Links, Reste oder fehlenden Jahre. */
-async function pruefen(k: Kontext, ziel: string): Promise<string> {
+export async function pruefen(k: Kontext, ziel: string): Promise<string> {
   if (!(await lstat(ziel)).isDirectory()) abbrechen("Das Exportziel muss ein eigenes Verzeichnis sein.");
   const datei = join(ziel, SUMMEN);
   if ((await regulaereDatei(datei)).size > 64 * 1024) abbrechen(`${SUMMEN} ist zu groß.`);
@@ -73,7 +73,7 @@ async function stand(k: Kontext, i: Instanz): Promise<string | null> {
     .digest("hex");
 }
 
-function nachweis(ziel: string, zustand: string, summen: string) {
+export function nachweis(ziel: string, zustand: string, summen: string) {
   return JSON.stringify({
     ziel,
     pruefwert: createHmac("sha256", zustand)
@@ -103,7 +103,8 @@ export async function exportieren(k: Kontext, angaben: string[]): Promise<void> 
   k.aus(`${name}: Alle Jahresarchive in ${ziel} geprüft.`);
 }
 
-export async function exportPruefen(k: Kontext, i: Instanz): Promise<void> {
+/** `zustandVon` nennt den Stand der gesperrten Instanz, null, wenn sie nicht gesperrt ist */
+export async function exportPruefen(k: Kontext, i: Instanz, zustandVon = stand): Promise<void> {
   const fehler = `${i.name}: Kein gültiger Vollexport. Erst sperren und mit export alle Jahre in ein leeres Verzeichnis schreiben.`;
   const merker = join(i.dir, NACHWEIS);
   if (!(await lstat(merker).catch(() => null))?.isFile()) abbrechen(fehler);
@@ -112,6 +113,6 @@ export async function exportPruefen(k: Kontext, i: Instanz): Promise<void> {
   if (typeof pfad !== "string") abbrechen(fehler);
   const ziel = await exportZiel(i, pfad);
   const summen = await pruefen(k, ziel);
-  const zustand = await stand(k, i);
+  const zustand = await zustandVon(k, i);
   if (!zustand || nachweis(ziel, zustand, summen) !== inhalt) abbrechen(fehler);
 }

@@ -1,6 +1,6 @@
 import { deliveredPeriod, type Delivery, LINE_DETAIL_MAX, type UnitLabel, zahlungsVorgabe } from "@haben/core";
 import { texts } from "@haben/dokumente";
-import { and, eq, isNotNull, or, sql } from "drizzle-orm";
+import { and, eq, isNotNull, ne, or, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { contactPersonProblem, loadCompany, standardTexte } from "../stammdaten/index.ts";
@@ -12,6 +12,7 @@ import { deliveriesOfConfirmation, orderState, withDetail } from "./delivery-not
 import type { DraftInput } from "./draft-schema.ts";
 import type { ExternalReference } from "./external-reference.ts";
 import { insertDraft } from "./invoice-drafts.ts";
+import { correctedQuantities } from "./korrektur-menge.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import type { Invoice } from "./invoices.ts";
 import { firstCreated, firstIssueDate } from "./predecessors.ts";
@@ -22,8 +23,9 @@ import { LineDetailError } from "./quote-line-details.ts";
  * Rechnung zur Auftragsbestätigung (#2828): ein Entwurf mit den Positionen der Bestätigung und der Menge, die noch nicht
  * berechnet ist, wahlweise nur der gelieferten. Einzelpreis, Rabatt und Steuersatz bleiben, der Betrag folgt der Menge.
  * Mehrere Rechnungen je Bestätigung sind möglich; je Zeile hält invoice_lines.confirmation_position die Position fest.
- * Berechnet ist, was auf Rechnungen (nicht Storno oder Korrektur) zur Bestätigung steht, die nicht festgeschrieben
- * storniert sind. Mehr als bestätigt ist ein Hinweis, keine Sperre, wie beim Lieferschein.
+ * Berechnet ist, was auf Rechnungen zur Bestätigung steht, die nicht festgeschrieben storniert sind, abzüglich der Mengen,
+ * die ihre festgeschriebenen Korrekturen zurücknehmen (#3845). Mehr als bestätigt ist ein Hinweis, keine Sperre, wie beim
+ * Lieferschein.
  */
 
 export class ConfirmationInvoiceError extends InvoiceError {}
@@ -45,11 +47,12 @@ export async function invoicesOfConfirmation(confirmationId: string, quoteId: st
 }
 
 /** Berechnete Menge je Position: auf festgeschriebenen Rechnungen und in Entwürfen getrennt, in `perInvoice` je Rechnung mit ihrer Leistung */
-export async function invoicedByPosition(q: Db | Tx, confirmationId: string) {
+export async function invoicedByPosition(q: Db | Tx, confirmationId: string, exceptInvoiceId?: string) {
   const l = schema.invoiceLines;
   const inv = schema.invoices;
   const rows = await q
     .select({
+      invoiceId: inv.id,
       position: sql<number>`${l.confirmationPosition}`,
       status: inv.status,
       quantity: sql<string>`sum(${l.quantity})`,
@@ -60,17 +63,41 @@ export async function invoicedByPosition(q: Db | Tx, confirmationId: string) {
     .from(l)
     .innerJoin(inv, eq(inv.id, l.invoiceId))
     .where(
-      and(eq(inv.orderConfirmationId, confirmationId), eq(inv.kind, "rechnung"), isNotNull(l.confirmationPosition), sql`${inv.id} not in (${cancelledIds})`),
+      and(
+        eq(inv.orderConfirmationId, confirmationId),
+        eq(inv.kind, "rechnung"),
+        isNotNull(l.confirmationPosition),
+        sql`${inv.id} not in (${cancelledIds})`,
+        exceptInvoiceId ? ne(inv.id, exceptInvoiceId) : undefined,
+      ),
     )
     .groupBy(l.confirmationPosition, inv.id);
-  const perInvoice = rows.map(({ status: _, quantity, ...row }) => ({ ...row, quantity: Number(quantity) }));
+  const corrected = await correctedQuantities(q, confirmationId);
+  const perInvoice = rows.map(({ invoiceId, status: _, quantity, ...row }) => {
+    const change = corrected.filter((c) => c.invoiceId === invoiceId && c.position === row.position).reduce((sum, c) => sum + c.quantity, 0);
+    return { ...row, quantity: Math.max(0, Number(quantity) + change) };
+  });
   const final = new Map<number, number>();
   const drafts = new Map<number, number>();
-  for (const { position, status, quantity } of rows) {
+  rows.forEach(({ position, status }, i) => {
     const sums = status === "draft" ? drafts : final;
-    sums.set(position, (sums.get(position) ?? 0) + Number(quantity));
-  }
+    sums.set(position, (sums.get(position) ?? 0) + perInvoice[i]!.quantity);
+  });
   return { final, drafts, perInvoice };
+}
+
+/** Rahmen eines Rechnungsentwurfs zur Bestätigung: je Position bestätigt und von den übrigen Rechnungen und Entwürfen berechnet */
+export async function confirmationFrame(invoiceId: string) {
+  const inv = schema.invoices;
+  const [invoice] = await db.select({ confirmationId: inv.orderConfirmationId, kind: inv.kind, status: inv.status }).from(inv).where(eq(inv.id, invoiceId));
+  if (!invoice?.confirmationId || invoice.kind !== "rechnung" || invoice.status !== "draft") return [];
+  const [{ order }, { final, drafts }] = await Promise.all([orderState(db, invoice.confirmationId), invoicedByPosition(db, invoice.confirmationId, invoiceId)]);
+  return order.map((line) => ({
+    position: line.position,
+    unit: line.unit,
+    confirmed: line.quantity,
+    others: (final.get(line.position) ?? 0) + (drafts.get(line.position) ?? 0),
+  }));
 }
 
 export interface ConfirmationInvoiceOptions {
@@ -212,7 +239,8 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
       );
     }
     const doc = confirmation.document;
-    const firstInvoice = invoiced.final.size === 0 && invoiced.drafts.size === 0;
+    // Eine ganz zurückgenommene Rechnung steht mit Menge 0 da
+    const firstInvoice = [...invoiced.final.values(), ...invoiced.drafts.values()].every((quantity) => quantity === 0);
     const discountProblem = fixedDiscountProblem(order, chosen, doc, firstInvoice);
     if (discountProblem) throw new ConfirmationInvoiceError(discountProblem);
 

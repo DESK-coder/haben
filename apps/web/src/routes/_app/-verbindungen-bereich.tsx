@@ -144,6 +144,7 @@ export function VerbindungenBereich({ data, search }: { data: Daten; search: Ver
         <NoticeBanner notice={hinweis} />
       </section>
 
+      {abruf.ansage}
       <span className="visually-hidden" role="status">
         {ausschlussLaeuft ? AUSSCHLUSS_HINWEIS : ""}
       </span>
@@ -260,27 +261,35 @@ function VerbindungsListen({
   );
 }
 
-/** Überschrift des Abschnitts mit der Auswahl zum Hinzufügen und dem gemeinsamen Abruf */
+/** Überschrift des Abschnitts mit der Auswahl zum Hinzufügen und dem gemeinsamen Abruf, darunter der Grund, solange er wartet */
 function VerbindungenKopf({ abruf, ...props }: ComponentProps<typeof KontoVerbindenKopf> & { abruf: ReturnType<typeof useKontoAbruf> }) {
   return (
-    <div className="verbindungen-kopf verbindungen-bereich-kopf">
-      <h2 id="verbindungen-heading">Verbindungen</h2>
-      <KontoVerbindenKopf
-        {...props}
-        text="Konten hinzufügen"
-        davor={
-          <button
-            type="button"
-            className="btn btn-icon"
-            aria-label="Alle abrufen"
-            title="Alle abrufen"
-            disabled={abruf.beschaeftigt}
-            onClick={() => void abruf.alleAbrufen()}
-          >
-            <Icon name="refresh" size={18} />
-          </button>
-        }
-      />
+    <div className="stack" style={{ gap: 8 }}>
+      <div className="verbindungen-kopf verbindungen-bereich-kopf">
+        <h2 id="verbindungen-heading">Verbindungen</h2>
+        <KontoVerbindenKopf
+          {...props}
+          text="Konten hinzufügen"
+          davor={
+            <button
+              type="button"
+              className="btn btn-icon"
+              aria-label="Alle abrufen"
+              title="Alle abrufen"
+              disabled={abruf.alleGesperrt}
+              aria-describedby={abruf.alleGrund?.id}
+              onClick={() => void abruf.alleAbrufen()}
+            >
+              <Icon name="refresh" size={18} />
+            </button>
+          }
+        />
+      </div>
+      {abruf.alleGrund && (
+        <span id={abruf.alleGrund.id} className="small muted">
+          {abruf.alleGrund.text}
+        </span>
+      )}
     </div>
   );
 }

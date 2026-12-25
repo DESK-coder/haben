@@ -36,6 +36,7 @@
  * @property {string} oidcGroupsClaim
  * @property {string} oidcGroupInhaber
  * @property {string} oidcGroupSteuerberatung
+ * @property {string} [oidcGroupVertrieb]
  */
 
 /** @typedef {{ titel: string, variablen: [string, string][] }} EnvBlock */
@@ -116,6 +117,7 @@ const oidcVariables = (cfg) => {
     ["OIDC_GROUPS_CLAIM", sso(cfg.oidcGroupsClaim)],
     ["OIDC_GROUP_INHABER", sso(cfg.oidcGroupInhaber)],
     ["OIDC_GROUP_STEUERBERATUNG", sso(cfg.oidcGroupSteuerberatung)],
+    ["OIDC_GROUP_VERTRIEB", sso(cfg.oidcGroupVertrieb ?? "")],
     ["HABEN_FIRMENPORTAL_URL", ""],
   ];
 };

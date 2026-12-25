@@ -88,6 +88,13 @@ describe("Beleg-Menü: Als Vorlage anlegen (#3298)", () => {
     expect(punkte(angaben({ document: { recurringDocumentId: "vorlage-1" } })).some((i) => i.key === "vorlage")).toBe(false);
   });
 
+  it("führt zur übernommenen Rechnung oder Gutschrift aus derselben Datei (#3744)", () => {
+    const label = (rechnungDocumentType: string | null) =>
+      punkte(angaben({ rest: { zustand: "abgelegt", rechnungId: "r-1", rechnungDocumentType } })).find((i) => i.key === "rechnung")?.label;
+    expect(label("gutschrift")).toBe("Zur Gutschrift");
+    expect(label(null)).toBe("Zur Rechnung");
+  });
+
   it("zeigt ihn nicht, wer nicht buchen darf", () => {
     expect(punkte(angaben(), kopf(false)).some((i) => i.key === "vorlage")).toBe(false);
   });

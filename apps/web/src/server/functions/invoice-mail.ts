@@ -10,7 +10,8 @@ import {
   sendInvoiceMail,
   sendQuoteMail,
 } from "../modules/rechnungen/index.ts";
-import { authMiddleware } from "../middleware.ts";
+import { UserError } from "../errors.ts";
+import { verkaufMiddleware } from "../middleware.ts";
 
 const target = z.object({ kind: z.enum(["rechnung", "mahnung", "angebot"]), id: z.uuid() });
 
@@ -21,11 +22,17 @@ const outgoing = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("angebot"), id: z.uuid(), mail: invoiceMailSchema }),
 ]);
 
+/** „vertrieb“ versendet Angebote, keine Rechnungen und Mahnungen (#607) */
+function nurAngebot(role: string, kind: string) {
+  if (role === "vertrieb" && kind !== "angebot") throw new UserError("Rechnungen und Mahnungen versendet der Inhaber.");
+}
+
 /** Vorschlag für Empfänger, Betreff und Text samt Anhängen */
 export const getMailDraft = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
+  .middleware([verkaufMiddleware])
   .validator(target)
   .handler(({ data, context }) => {
+    nurAngebot(context.user.role, data.kind);
     const { name } = context.user;
     if (data.kind === "rechnung") return invoiceMailDraft(data.id, name);
     if (data.kind === "angebot") return quoteMailDraft(data.id, name);
@@ -33,12 +40,13 @@ export const getMailDraft = createServerFn({ method: "GET" })
   });
 
 export const sendDocumentMail = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
+  .middleware([verkaufMiddleware])
   .validator(outgoing)
-  .handler(({ data, context }) =>
-    data.kind === "rechnung"
+  .handler(({ data, context }) => {
+    nurAngebot(context.user.role, data.kind);
+    return data.kind === "rechnung"
       ? sendInvoiceMail(context.user.id, data.id, data.mail)
       : data.kind === "angebot"
         ? sendQuoteMail(context.user.id, data.id, data.mail)
-        : sendDunningMail(context.user.id, data.id, data.mail),
-  );
+        : sendDunningMail(context.user.id, data.id, data.mail);
+  });

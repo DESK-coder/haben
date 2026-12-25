@@ -8,6 +8,7 @@
 
 import { z } from "zod";
 import { BELEG_PLATZHALTER } from "./beleg-platzhalter.ts";
+import { type Belegart, belegartWorte } from "./belegart.ts";
 import type { PlaceholderCatalog } from "./placeholders.ts";
 
 export type MailLanguage = "de" | "en";
@@ -102,6 +103,19 @@ export const mailTemplateMapSchema = z
   )
   .transform((templates): MailTemplates => Object.fromEntries(Object.entries(templates).filter(([, t]) => t.subject || t.body)));
 
+/** Standardtext der Mahnung; zu einer erhaltenen Gutschrift nennt er diese (#3744) */
+const mahnungVorlage = (art: Belegart): MailTemplate => ({
+  subject: `{stufe} zur ${belegartWorte(art).wort} {nummer}`,
+  body: `Guten Tag,
+
+anbei erhalten Sie unsere {stufe} zur ${belegartWorte(art).wort} {nummer} vom {datum}. Bitte überweisen Sie den offenen Betrag von {betrag} bis zum {frist}.
+
+Sollten Sie inzwischen bezahlt haben, betrachten Sie dieses Schreiben bitte als gegenstandslos.
+
+Mit freundlichen Grüßen
+{firma}`,
+});
+
 /** Eingebaute Standardtexte je Gruppe und Sprache; {art} nennt die genaue Art („Abschlagsrechnung“, „Corrective invoice“) */
 export const DEFAULT_MAIL_TEMPLATES: Record<"rechnung" | "angebot" | "mahnung", Partial<Record<MailLanguage, MailTemplate>>> = {
   rechnung: {
@@ -148,19 +162,7 @@ Kind regards
 {firma}`,
     },
   },
-  mahnung: {
-    de: {
-      subject: "{stufe} zur Rechnung {nummer}",
-      body: `Guten Tag,
-
-anbei erhalten Sie unsere {stufe} zur Rechnung {nummer} vom {datum}. Bitte überweisen Sie den offenen Betrag von {betrag} bis zum {frist}.
-
-Sollten Sie inzwischen bezahlt haben, betrachten Sie dieses Schreiben bitte als gegenstandslos.
-
-Mit freundlichen Grüßen
-{firma}`,
-    },
-  },
+  mahnung: { de: mahnungVorlage("rechnung") },
 };
 
 /**
@@ -215,10 +217,11 @@ export function mailTemplateChoices(
   kind: MailTemplateKind,
   language: MailLanguage,
   marke?: MailTemplates | null,
+  art?: Belegart,
 ): MailTemplateChoice[] {
   const entry = MAIL_TEMPLATE_KINDS[kind];
   const lang: MailLanguage = (entry.languages as readonly MailLanguage[]).includes(language) ? language : "de";
-  const standard = resolveMailTemplate(templates, kind, lang, marke);
+  const standard = resolveMailTemplate(templates, kind, lang, marke, art);
   const kinds: MailTemplateKind[] = entry.general ? [kind, entry.general] : [kind];
   const own = (named ?? [])
     .filter((t) => t.language === lang && kinds.includes(t.kind))
@@ -233,18 +236,20 @@ export type MailTemplateSource = { kind: MailTemplateKind; marke?: true } | "sta
 /**
  * Wirksame Vorlage für Art und Sprache: eigene Vorlage der Art, sonst die allgemeine der Gruppe in derselben Sprache,
  * sonst der Standardtext. Gibt es die Art in der Sprache nicht (Mahnung auf Englisch), gilt die deutsche. `marke`: Vorlagen
- * des Markenprofils (#245), erst deren Art, dann deren allgemeine, danach die der Firma.
+ * des Markenprofils (#245), erst deren Art, dann deren allgemeine, danach die der Firma. `art` ist die Belegart der gemahnten
+ * Rechnung: Zu einer erhaltenen Gutschrift nennt der Standardtext diese (#3744); eigene Vorlagen bleiben.
  */
 export function resolveMailTemplate(
   templates: MailTemplates | null | undefined,
   kind: MailTemplateKind,
   language: MailLanguage,
   marke?: MailTemplates | null,
+  art?: Belegart,
 ): MailTemplate {
   const entry = MAIL_TEMPLATE_KINDS[kind];
   const lang: MailLanguage = (entry.languages as readonly MailLanguage[]).includes(language) ? language : "de";
   const chain: MailTemplateKind[] = entry.general ? [kind, entry.general] : [kind];
-  const fallback = DEFAULT_MAIL_TEMPLATES[entry.group][lang] ?? DEFAULT_MAIL_TEMPLATES[entry.group].de!;
+  const fallback = entry.group === "mahnung" ? mahnungVorlage(art) : (DEFAULT_MAIL_TEMPLATES[entry.group][lang] ?? DEFAULT_MAIL_TEMPLATES[entry.group].de!);
   const pick = (field: keyof MailTemplate) =>
     [marke, templates].flatMap((own) => chain.map((k) => own?.[mailTemplateKey(k, lang)]?.[field]?.trim())).find((value) => value) ?? fallback[field];
   return { subject: pick("subject"), body: pick("body") };

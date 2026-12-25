@@ -2,7 +2,7 @@
 title: "Lesezugang für die Steuerberatung"
 description: >-
   Der Steuerberatung einen eigenen Lesezugang geben: Auswertungen, Journal, Kontenblätter, Belege
-  und Rechnungen direkt einsehen und exportieren.
+  und Rechnungen direkt einsehen und exportieren. Mitarbeiter bereiten mit einem eigenen Zugang Angebote und Rechnungsentwürfe vor.
 ---
 
 # Zugang für die Steuerberatung
@@ -14,11 +14,12 @@ Deine Steuerberatung kann mit einem eigenen Zugang direkt in Haben nachsehen, st
 | Rolle | Wer | Was |
 | --- | --- | --- |
 | **Inhaber** | Das Konto aus der [Einrichtung](einrichtung.md#konto-anlegen), genau eines; im SSO-Modus jedes Mitglied der Inhaber-Gruppe | Alles |
-| **Steuerberatung** | Jedes weitere Konto, nur per Einladung; im SSO-Modus jedes Mitglied der Steuerberatungs-Gruppe | Nur lesen |
+| **Steuerberatung** | Weitere Konten, nur per Einladung; im SSO-Modus jedes Mitglied der Steuerberatungs-Gruppe | Nur lesen |
+| **Angebote und Rechnungen** | Weitere Konten, nur per Einladung; im SSO-Modus jedes Mitglied der optionalen Gruppe `OIDC_GROUP_VERTRIEB` | [Angebote und Rechnungsentwürfe](#angebote-und-rechnungen) |
 
 Die Steuerberatung sieht:
 
-- **Auswertungen** (EÜR, BWA, Kostenstellen, Sphären, Betriebe, offene Posten, Monatsverlauf) sowie die CSV-Dateien von EÜR und BWA
+- **Auswertungen** (EÜR, BWA, Kunden, Liquiditätsvorschau, Kostenstellen, Sphären, Betriebe, offene Posten, Monatsverlauf) sowie die CSV-Dateien von EÜR und BWA
 - **Buchungen** (Journal) und **Konten** (Saldenliste, Kontenblätter) mit CSV
 - **Belege** mit Originaldatei
 - **Rechnungen**, nur festgeschriebene, mit PDF, XML und Anhängen, dazu ihre Mahnungen
@@ -33,13 +34,25 @@ Nicht für die Steuerberatung sind:
 
 Die Namen der Konten aus **Bank** sieht sie trotzdem, hinter der Kontobezeichnung in [Buchungen und Konten](buchhaltung.md#die-seite-buchungen) und in der Schnellsuche. Am ungebuchten Beleg sieht sie außerdem den Hinweis auf [passende Bankumsätze](belege-bezahlen.md#passende-bankumsätze-vor-dem-buchen), ohne Link in die Bank und ohne Umsätze privater Konten.
 
+## Angebote und Rechnungen
+
+Für Mitarbeiter, die Projekte eigenständig bearbeiten und die Abrechnung vorbereiten. Eingeladen wird wie die Steuerberatung ([Einladen](#einladen)), mit der Rolle **Angebote und Rechnungen**.
+
+- **Angebote** anlegen, ändern, festschreiben, per E-Mail versenden, als angenommen oder abgelehnt markieren.
+- **Rechnungen** nur als Entwurf: neu, aus Angebot oder Zeiteinträgen, ändern, löschen, auch Entwürfe anderer. Festschreiben und versenden kann nur der Inhaber; festgeschriebene Rechnungen öffnet die Rolle nicht, am Angebot stehen von ihnen nur Nummer, Datum, Betrag und Stand.
+- **Zeiteinträge** sehen und abrechnen, nicht anlegen oder ändern.
+- Kunden, Ansprechpartner und Artikel sind in den Formularen wählbar, aber nicht anzulegen oder zu ändern.
+- **Passkeys und Authenticator** verwaltet der Zugang unter **Mein Zugang**.
+
+Auftragsbestätigungen, Lieferscheine, Zahlungen, Bank, Belege, Buchhaltung, Lohn, Steuern, Einstellungen, Schnellsuche und API-Tokens sind gesperrt. Der Server prüft das bei jeder Anfrage.
+
 ## Einladen
 
 Einladungen gibt es im Standardmodus. Im SSO-Modus entsteht der Zugang ohne Einladung, siehe [Im SSO-Modus](#im-sso-modus).
 
-1. Unter **Einstellungen › Sicherheit › Zugänge** eine Bezeichnung eintragen, etwa den Namen der Kanzlei, und **Einladungslink erzeugen**.
-2. Den Link kopieren und der Steuerberatung auf einem sicheren Weg schicken. Haben zeigt ihn nur dieses eine Mal; gespeichert ist nur ein Hash.
-3. Die Steuerberatung öffnet den Link, trägt Name, E-Mail und ein Passwort mit mindestens 12 Zeichen ein und legt den Zugang an. Danach kann sie einen Passkey hinzufügen und meldet sich künftig damit an. Ist im Browser noch jemand angemeldet, etwa du beim Ausprobieren des Links, bietet die Seite erst **Abmelden** an.
+1. Unter **Einstellungen › Sicherheit › Zugänge** die Rolle wählen, eine Bezeichnung eintragen, etwa den Namen der Kanzlei, und **Einladungslink erzeugen**.
+2. Den Link kopieren und der eingeladenen Person auf einem sicheren Weg schicken. Haben zeigt ihn nur dieses eine Mal; gespeichert ist nur ein Hash.
+3. Die eingeladene Person öffnet den Link, trägt Name, E-Mail und ein Passwort mit mindestens 12 Zeichen ein und legt den Zugang an. Danach kann sie einen Passkey hinzufügen und meldet sich künftig damit an. Ist im Browser noch jemand angemeldet, etwa du beim Ausprobieren des Links, bietet die Seite erst **Abmelden** an.
 
 Ein Link gilt **einmal** und **72 Stunden**. Ist er abgelaufen oder verloren, erzeugst du einen neuen; einen offenen Link ziehst du mit **Zurückziehen** zurück. Wer den Link hat, kann damit den Zugang anlegen. Ohne Einladung legt niemand ein Konto an: Der Einrichtungscode gilt nur für das erste Konto, und Haben lehnt jede Registrierung ohne gültige Einladung ab.
 
@@ -53,22 +66,22 @@ Als Inhaber siehst du dieselbe Seite unter `/steuerberatung`, um zu prüfen, was
 
 ## Sperren und entfernen
 
-In der Liste der Zugänge steht bei jedem Konto die Rolle und die letzte Anmeldung. Die Aktionen für einen Zugang der Steuerberatung stehen im Menü **⋯** am Ende seiner Zeile.
+In der Liste der Zugänge steht bei jedem Konto die Rolle und die letzte Anmeldung. Die Aktionen für einen eingeladenen Zugang (Steuerberatung oder Angebote und Rechnungen) stehen im Menü **⋯** am Ende seiner Zeile.
 
 - **Sperren** beendet alle Sitzungen des Zugangs sofort, zieht einen offenen [Link für ein neues Passwort](#neues-passwort) zurück und verhindert jede weitere Anmeldung, auch per Passkey. **Freigeben** hebt die Sperre auf.
 - **Passwort zulassen** steht bei einem Zugang, der sich nur mit Passkey anmeldet (**nur Passkey**, [Konto anlegen](einrichtung.md#konto-anlegen)), und schaltet die Anmeldung mit Passwort wieder ein, etwa nach verlorenen Geräten.
-- **Link für neues Passwort** erzeugt einen Link, mit dem die Steuerberatung ein neues Passwort setzt, siehe [Neues Passwort](#neues-passwort).
+- **Link für neues Passwort** erzeugt einen Link, mit dem die eingeladene Person ein neues Passwort setzt, siehe [Neues Passwort](#neues-passwort).
 - **Entfernen** löscht den Zugang mit Passwort, Passkeys, Authenticator und Sitzungen. Name, E-Mail und Rolle bleiben im Änderungsprotokoll, ebenso jede frühere Anmeldung.
 
 Den Zugang des Inhabers kann man weder sperren noch entfernen.
 
 ## Neues Passwort
 
-Hat die Steuerberatung ihr Passwort vergessen, behält sie ihren Zugang samt Protokoll: Du schickst ihr einen Link, mit dem sie ein neues Passwort setzt. Das geht nur im Standardmodus und nur für einen Zugang der Steuerberatung, der nicht gesperrt ist; dein eigenes Passwort setzt der Betreiber mit `local-owner.ts` neu ([Kein Passkey geht mehr](installation-probleme.md#kein-passkey-geht-mehr)).
+Hat die eingeladene Person ihr Passwort vergessen, behält sie ihren Zugang samt Protokoll: Du schickst ihr einen Link, mit dem sie ein neues Passwort setzt. Das geht nur im Standardmodus und nur für einen eingeladenen Zugang, der nicht gesperrt ist; dein eigenes Passwort setzt der Betreiber mit `local-owner.ts` neu ([Kein Passkey geht mehr](installation-probleme.md#kein-passkey-geht-mehr)).
 
 1. Unter **Einstellungen › Sicherheit › Zugänge** im Menü **⋯** des Zugangs **Link für neues Passwort** wählen.
 2. Den Link kopieren und auf einem sicheren Weg schicken. Haben zeigt ihn nur dieses eine Mal; gespeichert ist nur ein Hash.
-3. Die Steuerberatung öffnet den Link, setzt ein Passwort mit mindestens 12 Zeichen und meldet sich danach damit an.
+3. Die eingeladene Person öffnet den Link, setzt ein Passwort mit mindestens 12 Zeichen und meldet sich danach damit an.
 
 Der Link gilt **einmal** und **72 Stunden**. Ein neuer Link macht den vorigen ungültig, **Zurückziehen** den offenen. Mit dem neuen Passwort endet jede Sitzung des Zugangs, und die Anmeldung mit Passwort geht wieder, auch wenn vorher **nur Passkey** galt; Passkeys und Authenticator bleiben. **Sperren** zieht einen offenen Link zurück; nach dem Freigeben brauchst du einen neuen. Haben verschickt keine E-Mail, und auf der Anmeldeseite gibt es kein „Passwort vergessen“.
 
@@ -85,7 +98,7 @@ Läuft Haben mit `OIDC_ONLY=true`, entscheiden die Gruppen im Anmeldedienst (etw
 - **Einstellungen › Zugänge** zeigt statt „Sicherheit“ die schon angemeldeten Konten mit ihrer zuletzt bestätigten Rolle. Einladen, Sperren und Entfernen gibt es dort nicht; das geschieht über die Gruppen.
 - Wer aus der Gruppe genommen wird, verliert den Zugang spätestens nach 15 Minuten ([Höchstens 15 Minuten alte Berechtigungen](installation-sso.md#höchstens-15-minuten-alte-berechtigungen)).
 - Die Steuerberatung kann eine neue Instanz nicht erstmals einrichten; das macht ein Inhaber.
-- Wird ein Inhaber zur Steuerberatung herabgestuft, deaktiviert Haben die Tokens, für die er verantwortlich ist; die Steuerberatung kann sie nicht reaktivieren, siehe [Tokens nach Gruppenentzug](installation-sso.md#tokens-nach-gruppenentzug).
+- Verliert ein Inhaber diese Rolle, deaktiviert Haben die Tokens, für die er verantwortlich ist; er selbst kann sie dann nicht reaktivieren, siehe [Tokens nach Gruppenentzug](installation-sso.md#tokens-nach-gruppenentzug).
 
 Einrichtung, Authelia-Beispiel und Umstellung bestehender Konten: [Single Sign-on mit OpenID Connect](installation-sso.md).
 

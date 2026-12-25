@@ -1,4 +1,4 @@
-import { DUNNING_LEVELS, formatEuro, positionNumbers, type DunningLevel } from "@haben/core";
+import { belegartWorte, DUNNING_LEVELS, formatEuro, positionNumbers, type DunningLevel } from "@haben/core";
 import { Link, useNavigate, useRouter, getRouteApi } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -61,11 +61,11 @@ export function FinalInvoice({ data }: { data: Detail }) {
       <NoticeBanner notice={notice} />
 
       <div className="grid-main">
-        <PdfVorschau src={`/api/rechnung/${invoice.id}/pdf`} title={`PDF der Rechnung ${invoice.number}`} />
+        <PdfVorschau src={`/api/rechnung/${invoice.id}/pdf`} title={`PDF der ${belegartWorte(invoice.documentType).wort} ${invoice.number}`} />
         <div className="stack">
           <RechnungAngaben data={data} cancelled={cancelled} />
 
-          <InvoiceAttachments ownerId={invoice.id} attachments={data.attachments} editable={false} canAdd={inhaber} />
+          <InvoiceAttachments art={invoice.documentType} ownerId={invoice.id} attachments={data.attachments} editable={false} canAdd={inhaber} />
 
           <MailKarte
             data={data}
@@ -101,11 +101,13 @@ export function FinalInvoice({ data }: { data: Detail }) {
             <WriteOffs invoiceId={invoice.id} open={data.open} ausbuchbar={data.ausbuchbar} writeOffs={data.writeOffs} />
           )}
 
-          {invoice.status === "final" && invoice.kind !== "storno" && <RechnungVerrechnung invoiceId={invoice.id} readOnly={!inhaber} />}
+          {invoice.status === "final" && invoice.kind !== "storno" && (
+            <RechnungVerrechnung invoiceId={invoice.id} art={invoice.documentType ?? data.corrects?.documentType} readOnly={!inhaber} />
+          )}
 
           {/* Lieferscheine aus der Rechnung (#2995), nur für den Inhaber wie die Seiten der Lieferscheine */}
           {inhaber && invoice.kind === "rechnung" && (lieferscheine || data.deliveryNotes.length > 0) && (
-            <DeliveryNotesCard notes={data.deliveryNotes} quelle={{ invoiceId: invoice.id }} canCreate={lieferscheine} />
+            <DeliveryNotesCard notes={data.deliveryNotes} quelle={{ invoiceId: invoice.id, art: invoice.documentType }} canCreate={lieferscheine} />
           )}
 
           {correctedBy.length > 0 && <Korrekturen correctedBy={correctedBy} />}
@@ -166,7 +168,7 @@ function MailKarte({
         </div>
       )}
       {!inhaber ? null : formOffen ? (
-        <SendMailForm kind="rechnung" id={invoice.id} onDone={onDone} />
+        <SendMailForm kind="rechnung" art={invoice.documentType} id={invoice.id} onDone={onDone} />
       ) : (
         <div className="actions">
           <button type="button" className={primaer ? "btn btn-primary" : "btn"} onClick={onSend}>
@@ -181,6 +183,7 @@ function MailKarte({
 /** Storno oder Rechnungskorrektur; das Storno erst nach der Rückfrage mit Nummer, Kunde und Betrag. Danach geht es zum neuen Beleg */
 function Korrigieren({ data, action }: { data: Detail; action: Pick<ReturnType<typeof useAction>, "busy" | "run"> }) {
   const { invoice, correctedBy } = data;
+  const { wort, mehrzahl } = belegartWorte(invoice.documentType);
   const router = useRouter();
   const navigate = useNavigate();
   const cancel = useServerFn(cancelFinalInvoice);
@@ -205,11 +208,11 @@ function Korrigieren({ data, action }: { data: Detail; action: Pick<ReturnType<t
     <section className="card" aria-labelledby="amend-heading">
       <h2 id="amend-heading">Korrigieren</h2>
       <p className="small muted" style={{ margin: 0 }}>
-        Festgeschriebene Rechnungen bleiben unverändert.
+        Festgeschriebene {mehrzahl} bleiben unverändert.
       </p>
       <ConfirmDialog
         open={confirming}
-        title="Rechnung stornieren?"
+        title={`${wort} stornieren?`}
         facts={[
           { label: "Nummer", value: invoice.number ?? "–" },
           ...(buyer ? [{ label: "Kunde", value: buyer.name }] : []),
@@ -226,6 +229,7 @@ function Korrigieren({ data, action }: { data: Detail; action: Pick<ReturnType<t
         </p>
       </ConfirmDialog>
       <KorrekturAktionen
+        art={invoice.documentType}
         busy={action.busy}
         positionen={data.lines.flatMap((line, i) => (line.deductionOf ? [] : [{ ...line, nummer: nummern[i]! }]))}
         waehrung={invoice.currency}

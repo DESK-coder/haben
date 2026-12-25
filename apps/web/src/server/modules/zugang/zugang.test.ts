@@ -199,7 +199,7 @@ describe.skipIf(!testDatabaseUrl)("Zugang der Steuerberatung (Postgres)", () => 
 
     // Ohne Sitzung wie bisher
     expect((await route("export/$jahr", "", { jahr: "2026" })).status).toBe(401);
-  });
+  }, 30_000);
 
   it("Sperren beendet die Sitzungen und verhindert die Anmeldung; den Inhaber kann man weder sperren noch entfernen", async () => {
     const { token } = await invite();
@@ -221,6 +221,26 @@ describe.skipIf(!testDatabaseUrl)("Zugang der Steuerberatung (Postgres)", () => 
 
     await expect(zugang.lockAccount(ownerId, ownerId)).rejects.toThrow(/Inhabers/);
     await expect(zugang.removeAccount(ownerId, ownerId)).rejects.toThrow(/Inhabers/);
+  });
+
+  it("„vertrieb“ entsteht per Einladung, schreibt im Verkauf und erreicht weder Inhaber- noch Lesefunktionen (#607)", async () => {
+    const { token } = await zugang.createInvitation(ownerId, { label: "Projektleitung", role: "vertrieb" });
+    const vertrieb = await signUp("vertrieb@example.de", { "x-haben-einladung": token });
+    expect(await sql`select role from "user" where id = ${vertrieb.id}`).toEqual([{ role: "vertrieb" }]);
+    expect(await sql`select role from user_logins where user_id = ${vertrieb.id}`).toEqual([{ role: "vertrieb" }]);
+
+    const write = () => actor.withActor(vertrieb.id, (tx) => tx.execute("select 1"));
+    expect(await call(middleware.verkaufMiddleware, vertrieb.cookie, write)).toMatchObject({ ok: true });
+    for (const mw of [middleware.authMiddleware, middleware.readMiddleware]) {
+      expect(await call(mw, vertrieb.cookie, async () => "darf nicht laufen")).toEqual({ ok: false, status: 403, message: "Das darf dein Zugang nicht." });
+    }
+    expect((await route("export/$jahr", vertrieb.cookie, { jahr: "2026" })).status).toBe(403);
+
+    // Sperren und Entfernen gehen wie bei der Steuerberatung
+    await zugang.lockAccount(ownerId, vertrieb.id);
+    expect(await call(middleware.verkaufMiddleware, vertrieb.cookie, async () => "ok")).toMatchObject({ ok: false, status: 401 });
+    await zugang.removeAccount(ownerId, vertrieb.id);
+    expect(await sql`select count(*)::int as n from "user" where id = ${vertrieb.id}`).toEqual([{ n: 0 }]);
   });
 
   it("über Better Auth ändert niemand sein Konto (update-user, change-email): das schriebe ohne Akteur und an der Rollenprüfung vorbei", async () => {

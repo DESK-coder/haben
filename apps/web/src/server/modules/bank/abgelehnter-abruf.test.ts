@@ -55,7 +55,7 @@ describe.skipIf(!testDatabaseUrl)("Abgelehnter Abruf in Kontoübersicht und Date
       if (url.pathname === "/sessions" && method === "POST")
         return json({
           session_id: "sess-1",
-          access: { valid_until: "2027-12-31T00:00:00Z" },
+          access: { valid_until: new Date(Date.now() + 365 * 86_400_000).toISOString() },
           accounts: [
             { uid: "uid-a", account_id: { iban: IBAN_A }, identification_hash: "hash-a", name: "Konto A", currency: "EUR" },
             { uid: "uid-b", account_id: { iban: IBAN_B }, identification_hash: "hash-b", name: "Konto B", currency: "EUR" },

@@ -40,6 +40,8 @@ interface UmsatzAmBeleg {
   counterpartyName: string;
   kontoId: string;
   konto: string;
+  /** Umsatz auf einem privaten Konto: Die Zuordnung bucht eine Einlage */
+  privat: boolean;
 }
 
 const KEINE: BelegUmsaetze<UmsatzAmBeleg> = { treffer: [], belegdatum: null };
@@ -99,6 +101,7 @@ export async function umsaetzeZumBeleg(
         counterpartyName: umsatz.counterpartyName,
         kontoId: umsatz.bankAccountId,
         konto: konten.get(umsatz.bankAccountId)!.name,
+        privat: konten.get(umsatz.bankAccountId)!.purpose === "privat",
       },
     })),
   };

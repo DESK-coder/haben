@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildPageSection, buildRemoteSections, statusMessage } from "./befehlspalette.ts";
 import { NAV_GROUPS, sichtbareNavSeiten } from "./navigation.ts";
@@ -20,6 +21,7 @@ describe("Befehlspalette-Ergebnisse (#617)", () => {
           gross: 17850,
           status: "final" as const,
           kind: "rechnung" as const,
+          documentType: null,
           issueDate: "2026-10-05",
           listStatus: "offen" as const,
           dunning: null,
@@ -92,6 +94,27 @@ describe("Befehlspalette-Ergebnisse (#617)", () => {
     postfachDocuments: { hits: [], more: false },
     archive: { hits: [], more: false },
   };
+
+  it("kennt jede Seite unter Auswertungen", () => {
+    const routen = readdirSync(new URL("../routes/_app", import.meta.url)).flatMap((datei) => /^auswertungen_\.([a-z-]+)\.tsx$/.exec(datei)?.[1] ?? []);
+    const alle = sichtbareNavSeiten({ inhaber: true, modus: null, gesellschaft: false, bilanz: false, hatMitarbeiter: false, eigeneSeiten: [] });
+    expect(routen.length).toBeGreaterThan(0);
+    expect(alle.map((s) => s.to)).toEqual(expect.arrayContaining(routen.map((r) => `/auswertungen/${r}`)));
+  });
+
+  it("findet die Seiten unter Auswertungen nach Namen und Fachwort, auch für die Steuerberatung", () => {
+    const rolle = { modus: null, gesellschaft: false, bilanz: false, hatMitarbeiter: false, eigeneSeiten: [] } as const;
+    for (const inhaber of [true, false]) {
+      const alle = sichtbareNavSeiten({ ...rolle, inhaber });
+      const ziele = (suche: string) => buildPageSection(alle, suche)?.items.map((item) => (item.kind === "page" ? item.page.to : null));
+      for (const suche of ["Liquidität", "liquid", "Mindestbestand", "Kontostand"]) expect(ziele(suche), suche).toEqual(["/auswertungen/liquiditaet"]);
+      for (const suche of ["BWA", "betriebswirtschaftliche"]) expect(ziele(suche), suche).toEqual(["/auswertungen/bwa"]);
+      expect(ziele("Umsatz je Kunde")).toEqual(["/auswertungen/kunden"]);
+      // Die Seite des Menüs bleibt vorn
+      expect(ziele("Auswertungen")).toEqual(["/auswertungen", "/auswertungen/bwa", "/auswertungen/kunden", "/auswertungen/liquiditaet"]);
+    }
+    expect(buildPageSection(sichtbareNavSeiten({ ...rolle, inhaber: true, ausgeblendet: ["/auswertungen"] }), "Liquidität")).toBeNull();
+  });
 
   it("filtert Seiten nach Suchbegriff und begrenzt ohne Suchbegriff auf 5", () => {
     expect(buildPageSection(seiten, "")?.items).toHaveLength(5);
@@ -205,6 +228,16 @@ describe("Befehlspalette-Ergebnisse (#617)", () => {
     expect(meta.rechnungen).toBe("Bergblick Software GmbH · 05.10.2026 · Position: Wartung Objekt Nord");
     expect(meta.angebote).toBe("Bergblick Software GmbH · 05.10.2026 · Einleitung: Sanierung im Objekt Nord");
     expect(meta.belege).toBe("BLG-99 · 04.10.2026 · Notiz: für Objekt Nord");
+  });
+
+  it("nennt eine erhaltene Gutschrift im Treffer Gutschrift (#3744)", () => {
+    const titel = (over: object) =>
+      buildRemoteSections({ ...sampleResult, invoices: { hits: [{ ...sampleResult.invoices.hits[0]!, ...over }], more: false } }, true).find(
+        (s) => s.id === "rechnungen",
+      )?.items[0]?.title;
+    expect(titel({ number: "GS-2026-12", documentType: "gutschrift" })).toBe("Gutschrift GS-2026-12");
+    expect(titel({})).toBe("Rechnung RE-2026-004");
+    expect(titel({ number: "ST-1", kind: "storno" })).toBe("Storno ST-1");
   });
 
   it("blendet für die Steuerberatung Kontakte und Angebote aus", () => {

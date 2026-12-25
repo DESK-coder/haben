@@ -6,10 +6,11 @@ import { BELEG_BUCHEN_GRUPPE } from "../../../lib/tastenkuerzel.ts";
 import { useTastenkuerzel } from "../../../lib/use-tastenkuerzel.ts";
 import { alsGutschriftUebernehmenFn } from "../../../server/functions/beleg-gutschrift.ts";
 import { ablegenDocumentFn, ablegenZuruecknehmenFn } from "../../../server/functions/beleg-vorlage.ts";
-import { bookDocumentFn, deleteDocumentFn, reextractDocument } from "../../../server/functions/documents.ts";
+import { bookDocumentFn, bookDocumentWithTransactionFn, deleteDocumentFn, reextractDocument } from "../../../server/functions/documents.ts";
 import { belegVerlangtGesellschafter } from "./-beleg-gesellschafter.ts";
 import type { Detail } from "./-beleg-vorschau.tsx";
 import type { DocumentFormState } from "./-beleg-zustand.ts";
+import { useBuchenRueckfrage } from "./-beleg-umsatz.ts";
 import { eintragenWort, type WortZiel } from "./-beleg-wort.ts";
 
 // Buchen, Löschen und neu Auslesen eines Belegs: Abläufe und Tastenkürzel; die Knöpfe stehen im Seitenkopf (-beleg-head.tsx)
@@ -21,12 +22,14 @@ export function useBelegAktionen(f: DocumentFormState, data: Detail) {
   const router = useRouter();
   const navigate = useNavigate();
   const book = useServerFn(bookDocumentFn);
+  const bookMitUmsatz = useServerFn(bookDocumentWithTransactionFn);
   const remove = useServerFn(deleteDocumentFn);
   const reextract = useServerFn(reextractDocument);
   const ablegen = useServerFn(ablegenDocumentFn);
   const zuruecknehmen = useServerFn(ablegenZuruecknehmenFn);
   const vorlage = istVorlagegrundlage(data.zustand);
-  const [confirming, setConfirming] = useState(false);
+  const rueckfrage = useBuchenRueckfrage(pruefen);
+  const { umsatz } = rueckfrage;
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [ablegenOffen, setAblegenOffen] = useState(false);
   // GbR (#2540): Privat bezahlt oder mit Privatanteil gehört die Einlage bzw. Entnahme einem Gesellschafter
@@ -49,7 +52,8 @@ export function useBelegAktionen(f: DocumentFormState, data: Detail) {
     void run(async () => {
       await mitFeldfehlern(async () => {
         if (dirty) await persist();
-        await book({ data: { id: doc.id, version: version.current, gbrPartnerNumber: gesellschafterNoetig ? partnerNumber : undefined } });
+        const beleg = { id: doc.id, version: version.current, gbrPartnerNumber: gesellschafterNoetig ? partnerNumber : undefined };
+        await (umsatz ? bookMitUmsatz({ data: { ...beleg, transactionId: umsatz.id } }) : book({ data: beleg }));
       });
       // Weiter zum nächsten Beleg „Zu prüfen“; der gebuchte rückt in der Liste zu den gebuchten nach hinten
       if (weiter && navigation.nextOpenId) {
@@ -102,7 +106,7 @@ export function useBelegAktionen(f: DocumentFormState, data: Detail) {
     BELEG_BUCHEN_GRUPPE,
     {
       buchen: () => {
-        if (!busy && !running && pruefen()) setConfirming(true);
+        if (!busy && !running && pruefen()) rueckfrage.setConfirming(true);
       },
     },
     { aktiv: !readOnly && !vorlage },
@@ -123,8 +127,7 @@ export function useBelegAktionen(f: DocumentFormState, data: Detail) {
       }
     : null;
   return {
-    confirming,
-    setConfirming,
+    ...rueckfrage,
     confirmingDelete,
     setConfirmingDelete,
     ablegenOffen,

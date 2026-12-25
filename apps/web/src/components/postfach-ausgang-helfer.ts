@@ -1,7 +1,12 @@
+import { belegartWorte, type InvoiceDocumentType } from "@haben/core";
 import { readInboxOutgoing } from "../server/functions/inbox.ts";
 
-/** „Rechnung-DE-2026090026.pdf“ → „DE-2026090026“: die Nummer steht im Dateinamen */
-export const nummerOf = (dateiname: string) => dateiname.replace(/\.pdf$/i, "").replace(/^rechnung[-_ ]*/i, "") || dateiname;
+/** „Rechnung-DE-2026090026.pdf“ → „DE-2026090026“, „Gutschrift-GS-2026-12.pdf“ → „GS-2026-12“: die Nummer steht im Dateinamen */
+export const nummerOf = (dateiname: string) => dateiname.replace(/\.pdf$/i, "").replace(/^(rechnung|gutschrift)[-_ ]*/i, "") || dateiname;
+
+/** Name der Zeile und ihrer Knöpfe: „DE-2026090026“, bei einer mitgeschickten Belegart „Gutschrift GS-2026-12“ (#3744) */
+export const nameOf = (eintrag: { filename: string; documentType: InvoiceDocumentType | null }) =>
+  eintrag.documentType ? `${belegartWorte(eintrag.documentType).wort} ${nummerOf(eintrag.filename)}` : nummerOf(eintrag.filename);
 
 /** „JABA e.K. <info@jaba.hosting>“ → „JABA e.K.“ */
 export const absenderOf = (absender: string) => absender.replace(/\s*<[^>]*>\s*$/, "").trim() || absender;

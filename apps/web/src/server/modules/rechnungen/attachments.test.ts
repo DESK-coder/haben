@@ -109,6 +109,17 @@ describe.skipIf(!testDatabaseUrl)("Zusätzliche Anhänge an Rechnungen (Postgres
     await expect(attachments.removeInvoiceAttachment(actor, id, second.id)).rejects.toThrow("Anhang nicht gefunden.");
   });
 
+  it("ohne Zugang zu festgeschriebenen Rechnungen (#607) sind nur die Anhänge von Entwürfen erreichbar", async () => {
+    const { id } = await draft();
+    const { id: attachmentId } = await attachments.addInvoiceAttachment(actor, id, { bytes: pdf("Stundenzettel"), filename: "stundenzettel.pdf" });
+    await expect(attachments.nurEntwurf(id)).resolves.toBeUndefined();
+    expect(await attachments.loadInvoiceAttachment(attachmentId, { nurEntwuerfe: true })).not.toBeNull();
+    await invoices.finalizeInvoice(actor, id, kleinunternehmerStand);
+    await expect(attachments.nurEntwurf(id)).rejects.toThrow("Nur an Entwürfen.");
+    expect(await attachments.loadInvoiceAttachment(attachmentId, { nurEntwuerfe: true })).toBeNull();
+    expect(await attachments.loadInvoiceAttachment(attachmentId)).not.toBeNull();
+  });
+
   it("prüft Typ am Inhalt und Größe: nur PDF, nicht leer, höchstens 20 MB", async () => {
     const { id } = await draft();
     await expect(attachments.addInvoiceAttachment(actor, id, { bytes: PNG, filename: "foto.pdf" })).rejects.toThrow(

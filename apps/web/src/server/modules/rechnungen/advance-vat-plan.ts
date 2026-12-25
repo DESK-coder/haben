@@ -16,7 +16,7 @@ import {
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { advancePayments } from "./advance-payments.ts";
-import { nettoErloesPositionen, schlussAbschlagKostenstellen } from "./rechnungs-kostenstellen.ts";
+import { kettenErloese, schlussAbschlagKostenstellen } from "./rechnungs-kostenstellen.ts";
 import { kette, type NeuerBeleg } from "./advance-vat-kette.ts";
 import { invoiceTaxReader, korrekturVorStart } from "./invoice-tax.ts";
 import { UserError } from "../../errors.ts";
@@ -132,6 +132,8 @@ export interface ManagedAdvancePlan {
   /** Sonderumsätze: normale Ausbuchungsbasis abziehen, damit deren Neutralisierung nicht doppelt gemeldet wird. */
   postingChanges: AdvanceVatChange[];
   balanceChanges: AdvanceBalanceChange[];
+  /** Die Leistung zählt, auch vordatiert; ein Storno vor der Leistung hebt das auf (planPerformance) */
+  mitLeistung?: boolean;
   /** Bei Alt-EÜR-Ketten nur Differenzen ab diesem Jahr buchen; frühere Werte stecken in der geprüften Eröffnung. */
   transitionYear?: number;
   /** Erster Tag des Wirtschaftsjahres `transitionYear` */
@@ -231,7 +233,10 @@ async function refundPlan(
   return { original, kind: "refund", invoiceIds: new Set(), changes: held, postingChanges: held, balanceChanges: [] };
 }
 
-/** Gegenprobe aus den Nebenbüchern, ausdrücklich ohne Journalzeilen zu lesen. */
+/**
+ * Gegenprobe aus den Nebenbüchern, ausdrücklich ohne Journalzeilen zu lesen. Nur auf welchen Kostenstellen ein Beleg mit
+ * Gesamtrabatt steht, sagt seine Buchung (kettenErloese).
+ */
 export async function loadAdvanceVatPlan(
   reference: Pick<Invoice, "id">,
   q: Db | Tx = db,
@@ -259,11 +264,9 @@ export async function loadAdvanceVatPlan(
   const bilanz = original.advanceAccounting === "deferred" && gewinnermittlungAmTag(company!, original.issueDate) === "bilanz";
   const normal = original.variant === null && original.advanceAccounting === "deferred";
   const performance = await planPerformance(original, invoices, corrections, q, taxes, transition, bilanz);
-  const correctionsById = new Map(corrections.map((invoice) => [invoice.id, invoice]));
-  const erloese = (invoice: Invoice) => nettoErloesPositionen(q, invoice, totals.get(invoice.id)!, neu?.invoice.id === invoice.id ? neu.lines : undefined);
+  const erloese = bilanz && normal ? await kettenErloese(q, original.id, invoices, totals, neu) : undefined;
   for (const { invoiceId, ...event } of correctionEvents(original, corrections, totals)) {
-    const erloesPositionen = bilanz && normal ? await erloese(correctionsById.get(invoiceId)!) : undefined;
-    events.push({ ...event, erloesPositionen });
+    events.push({ ...event, erloesPositionen: erloese?.get(invoiceId) });
   }
   const special = sonderumsatzNachLeistung(original);
   const changes = advanceUsesPayments(original.taxTreatment)
@@ -277,6 +280,7 @@ export async function loadAdvanceVatPlan(
   return {
     original,
     kind: "advance",
+    mitLeistung: performance.balance.length > 0,
     invoiceIds: new Set(invoices.map((i) => i.id)),
     changes,
     postingChanges: special ? advanceVatDifference(normalWriteOffs, changes) : changes,
@@ -305,7 +309,7 @@ export async function loadAdvanceVatPlan(
             company!.kontenrahmen,
             original.taxTreatment,
             original.taxDetails?.assetDisposal ?? false,
-            normal ? await erloese(original) : undefined,
+            erloese?.get(original.id),
           )
         : [],
   };

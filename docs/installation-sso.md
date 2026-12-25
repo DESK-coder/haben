@@ -19,7 +19,7 @@ Einen gemischten Modus gibt es nicht. Vorhandene `OIDC_*`-Werte allein schalten 
 
 So richtest du den SSO-Modus ein:
 
-1. **Anbieter:** einen vertraulichen Client und die beiden Gruppen anlegen ([Authelia](#authelia-konfigurieren), [andere Anbieter](#scopes-und-andere-anbieter)).
+1. **Anbieter:** einen vertraulichen Client und die Gruppen für Inhaber und Steuerberatung, auf Wunsch eine für Angebote und Rechnungen, anlegen ([Authelia](#authelia-konfigurieren), [andere Anbieter](#scopes-und-andere-anbieter)).
 2. **Haben:** `OIDC_ONLY=true` und die `OIDC_*`-Werte setzen ([Haben konfigurieren](#haben-konfigurieren)).
 3. **Anmelden:** Eine neue Instanz richtet die erste Anmeldung eines Inhabers ein ([Einrichten und anmelden](#einrichten-und-anmelden)); bei einer bestehenden ordnest du vorher die Konten zu, die weiterverwendet werden sollen ([Bestehende Instanz umstellen](#bestehende-instanz-umstellen)).
 
@@ -38,9 +38,10 @@ OIDC_DISPLAY_NAME=Authelia
 OIDC_GROUPS_CLAIM=groups
 OIDC_GROUP_INHABER=haben-inhaber
 OIDC_GROUP_STEUERBERATUNG=haben-steuerberatung
+OIDC_GROUP_VERTRIEB=haben-vertrieb
 ```
 
-- **Pflicht:** Mit `OIDC_ONLY=true` sind Issuer, Client-ID, Clientsecret und beide Gruppen Pflicht; fehlt etwas, startet Haben nicht.
+- **Pflicht:** Mit `OIDC_ONLY=true` sind Issuer, Client-ID, Clientsecret und die Gruppen für Inhaber und Steuerberatung Pflicht (`OIDC_GROUP_VERTRIEB` ist optional); fehlt etwas, startet Haben nicht.
 - **Gruppen:** Sie müssen verschieden sein und werden exakt verglichen (Groß-/Kleinschreibung zählt, keine Leerzeichen am Rand).
 - `OIDC_GROUPS_CLAIM` nennt einen einzelnen Claim auf oberster Ebene, etwa `groups`, `roles` oder `https://haben.example.de/groups`. Haben liest den Namen wörtlich und wertet keine Pfade oder Ausdrücke aus.
 - **Adresse:** `BETTER_AUTH_URL` muss der öffentlichen Adresse im Browser entsprechen, einschließlich eines Ports.
@@ -91,7 +92,7 @@ Alle Anbieter verwenden einen vertraulichen Client, Code-Flow, PKCE S256, `clien
 
 ## Authelia konfigurieren
 
-Authelia muss bereits als OIDC-Anbieter eingerichtet sein (Signaturschlüssel, HMAC-Secret und die übrige Pflichtkonfiguration). Für Haben die beiden Gruppen anlegen, Benutzer jeweils **genau einer** davon zuordnen und diesen vertraulichen Client ergänzen:
+Authelia muss bereits als OIDC-Anbieter eingerichtet sein (Signaturschlüssel, HMAC-Secret und die übrige Pflichtkonfiguration). Für Haben diese Gruppen anlegen, Benutzer jeweils **genau einer** davon zuordnen und diesen vertraulichen Client ergänzen:
 
 ```yaml
 authentication_backend:
@@ -150,12 +151,12 @@ Siehe auch [Authelia: OIDC-Clients](https://www.authelia.com/configuration/ident
 
 ## Einrichten und anmelden
 
-Bei einer **neuen Instanz** zeigt `/setup` nur **Mit Authelia einrichten**, ohne Einrichtungscode, Passwort oder Passkey. Die erste erfolgreiche Anmeldung eines Mitglieds der Inhaber-Gruppe richtet Haben für diesen Issuer ein. Mitglieder der Steuerberatungs-Gruppe können eine Instanz nicht erstmals einrichten.
+Bei einer **neuen Instanz** zeigt `/setup` nur **Mit Authelia einrichten**, ohne Einrichtungscode, Passwort oder Passkey. Die erste erfolgreiche Anmeldung eines Mitglieds der Inhaber-Gruppe richtet Haben für diesen Issuer ein. Mitglieder der anderen Gruppen können eine Instanz nicht erstmals einrichten.
 
 Danach:
 
 - **Neue Konten:** Jedes Konto mit genau einer passenden Gruppe entsteht automatisch bei der ersten Anmeldung, ohne Einladung. Mehrere Inhaber sind möglich.
-- **Abgewiesen** wird, wer keiner oder beiden Haben-Gruppen angehört oder einen fehlenden oder ungültigen Gruppen-Claim hat (erwartet ist ein Array aus Zeichenketten); andere Gruppen spielen keine Rolle.
+- **Abgewiesen** wird, wer keiner oder mehr als einer Haben-Gruppe angehört oder einen fehlenden oder ungültigen Gruppen-Claim hat (erwartet ist ein Array aus Zeichenketten); andere Gruppen spielen keine Rolle.
 - **Rolle:** Bei **jeder** Anmeldung bestimmt Haben sie neu. Ändert sie sich (Beförderung oder Herabstufung), enden alle bisherigen Sitzungen dieses Kontos. Wird eine bekannte Identität wegen ihrer Gruppen abgewiesen, enden ihre SSO-Sitzungen ebenfalls.
 - **Sperren:** Lokale Sperren gibt es im SSO-Modus nicht; den Zugang regelt die Gruppenzuordnung.
 
@@ -248,7 +249,7 @@ docker compose run --rm --no-deps -T --entrypoint bun app apps/web/src/server/db
 
 - **Passwort:** Die nur für dich lesbare Eingabedatei enthält ein Passwort mit mindestens 12 Zeichen. Kein Passwort in Kommandozeilenargumente, Shell-Historie oder Logs schreiben.
 - **Vorhandener Zugang:** Sind Passwort oder Passkey vorhanden, reicht `--uebernehmen` ohne Passworteingabe; ein übergebenes Passwort ersetzt ein vorhandenes und schaltet **Nur mit Passkey anmelden** ab ([Kein Passkey geht mehr](installation-probleme.md#kein-passkey-geht-mehr)).
-- **Grenzen:** Konten der Steuerberatung werden nicht zum Inhaber. Ein anderer vorhandener lokaler Inhaber wird nicht ersetzt.
+- **Grenzen:** Konten der Steuerberatung und für Angebote und Rechnungen werden nicht zum Inhaber. Ein anderer vorhandener lokaler Inhaber wird nicht ersetzt.
 - **Was bleibt:** Das Werkzeug erhält Konto-ID, SSO-Zuordnungen und Buchhaltungsdaten, protokolliert die Vorbereitung und entwertet Sitzungen.
 
 Danach `OIDC_ONLY=false` setzen und neu starten. Bis zum Moduswechsel bleibt lokale Anmeldung gesperrt; eine öffentliche Notanmeldung gibt es nicht.

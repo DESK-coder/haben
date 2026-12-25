@@ -125,7 +125,7 @@ const gesperrt = (k: Knoten | undefined) => (k ? "disabled" in k.attributes : nu
 // So merkt sich @tanstack/redact den Handler am Element
 const klick = (k: Knoten) => act(async () => (k as unknown as { __h: { onClick: { c: () => void } } }).__h.onClick.c());
 
-async function formular(start: Partial<DocumentFormState> = {}) {
+async function formular(start: Partial<DocumentFormState> = {}, { gbr = false } = {}) {
   const container = knoten(1, "div");
   Object.assign(container, { nodeName: "DIV", namespaceURI: "http://www.w3.org/1999/xhtml", addEventListener: () => {}, removeEventListener: () => {} });
   Object.assign(container, { ownerDocument: globalThis.document });
@@ -138,10 +138,10 @@ async function formular(start: Partial<DocumentFormState> = {}) {
     ...{ touch: (fn: unknown) => fn, setDocumentDate },
     ...start,
   } as unknown as DocumentFormState;
-  const data = { document: { id: "b", status: "neu" }, zustand: "neu" } as unknown as Detail;
+  const data = { document: { id: "b", status: "neu" }, zustand: "neu", gbrPartners: gbr ? [] : null } as unknown as Detail;
   const tippe = async (neu: Partial<DocumentFormState> = {}) => {
     f = { ...f, ...neu };
-    await act(async () => root.render(createElement(BelegUmsaetze, { f, data })));
+    await act(async () => root.render(createElement(BelegUmsaetze, { f, data, onZuordnen: gbr ? () => {} : undefined })));
   };
   await tippe();
   return {
@@ -202,6 +202,16 @@ describe("Bankumsätze im Belegformular", () => {
     await klick(seite.knopf()!);
     expect(seite.setDocumentDate).toHaveBeenCalledWith("2026-12-03");
     expect(fokus).toHaveBeenCalledOnce();
+    await seite.ende();
+  });
+
+  it("GbR: kein „Buchen und zuordnen“ am Umsatz eines privaten Kontos", async () => {
+    const seite = await formular({}, { gbr: true });
+    await warte(0);
+    const vom = umsaetze("Marktplatz");
+    await antworte(0, { ...vom, treffer: vom.treffer.map((t) => ({ ...t, umsatz: { ...t.umsatz, privat: true } })) });
+    expect(seite.text()).toContain("Marktplatz");
+    expect(seite.knopf()).toBeUndefined();
     await seite.ende();
   });
 

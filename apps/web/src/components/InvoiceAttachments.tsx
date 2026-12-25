@@ -1,3 +1,4 @@
+import { type Belegart, belegartWorte } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type ReactNode, useId, useState } from "react";
@@ -29,10 +30,8 @@ const KINDS = {
     heading: "Anhänge",
     empty: "Keine zusätzlichen Anhänge.",
     href: "/api/rechnungsanhang",
-    owner: "dieser Rechnung",
     removeHint: ENTWURF_ENTFERNEN,
     examples: "Etwa Lieferscheine, Stundenzettel oder Leistungsnachweise",
-    locked: "Mit der Rechnung festgeschrieben.",
     lockHint:
       "Mit dem Festschreiben werden die Anhänge zusammen mit der Rechnung gesperrt. Das Rechnungsbild bleibt unverändert; ins XML kommen sie mit „Anhänge in die E-Rechnung“ unter „Rechnungsart, E-Rechnung und Sprache“.",
   },
@@ -68,6 +67,7 @@ const KINDS = {
  */
 export function InvoiceAttachments({
   kind = "rechnung",
+  art,
   ownerId,
   attachments,
   editable,
@@ -77,6 +77,8 @@ export function InvoiceAttachments({
   lieferschein = null,
 }: {
   kind?: AttachmentKind;
+  /** Belegart der Rechnung: Zu einer übernommenen Gutschrift heißen die Sätze nach ihr (#3744) */
+  art?: Belegart;
   /** Rechnung oder Angebot; leer bei den Standardanhängen */
   ownerId?: string;
   attachments: AttachmentRow[];
@@ -89,7 +91,8 @@ export function InvoiceAttachments({
   /** Nur im Entwurf einer Rechnung mit gewähltem Kunden: dann gibt es „Lieferschein anhängen“ */
   lieferschein?: LieferscheinBezug | null;
 }) {
-  const text = KINDS[kind];
+  const { wort } = belegartWorte(art);
+  const text = kind === "rechnung" ? { ...KINDS.rechnung, owner: `dieser ${wort}`, locked: `Mit der ${wort} festgeschrieben.` } : KINDS[kind];
   const router = useRouter();
   const upload = useServerFn(uploadInvoiceAttachments);
   const remove = useServerFn(removeInvoiceAttachmentFn);

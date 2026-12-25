@@ -68,6 +68,12 @@
         "description": "Eigene Gruppe für den Lesezugang.",
         "type": "string"
       },
+      "OIDC_GROUP_VERTRIEB": {
+        "ebene": "instanz",
+        "benoetigt": { "OIDC_ONLY": "true" },
+        "description": "Optionale Gruppe für Angebote und Rechnungsentwürfe.",
+        "type": "string"
+      },
       "BETTER_AUTH_SECRET": {
         "type": "string",
         "minLength": 32,

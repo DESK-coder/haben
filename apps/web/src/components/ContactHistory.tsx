@@ -19,7 +19,7 @@ const TEXT = {
     years: "Umsatz je Jahr",
     list: "Rechnungen",
     intro:
-      "Festgeschriebene Rechnungen aus Haben und aus dem Archiv des Umzugs, je Jahr nach Rechnungsdatum. Storno, Korrektur und Gutschrift mindern im Jahr ihres Datums. Eine Übersicht, keine EÜR.",
+      "Festgeschriebene Rechnungen aus Haben und aus dem Archiv des Umzugs, je Jahr nach Rechnungsdatum. Storno, Korrektur und Gutschriften an den Kunden mindern im Jahr ihres Datums; eine Gutschrift, die der Kunde ausgestellt hat, zählt wie eine Rechnung. Eine Übersicht, keine EÜR.",
     empty: "Noch keine festgeschriebenen Rechnungen an diesen Kontakt.",
     none: "Keine Rechnungen in",
   },
@@ -177,7 +177,11 @@ function Entries({ rows, label }: { rows: ContactHistoryRow[]; label: string }) 
       </div>
       {rows.map((row) => (
         <EntryLink key={row.id} row={row}>
-          <div className="small">{formatDate(row.date)}</div>
+          <div className="small">
+            {formatDate(row.date)}
+            {/* Am Handy fehlt die Spalte „Art“, eine Gutschrift (#3744) steht dort neben dem Datum */}
+            {row.kind === "rechnung" && row.documentType && <span className="contact-entry-art"> · {entryKind(row, kontenrahmen)}</span>}
+          </div>
           <div className="mono small ellipsis">{entryNumber(row)}</div>
           <div className="small ellipsis">{entryKind(row, kontenrahmen)}</div>
           <div className={row.counts ? "num" : "num muted"}>{formatEuro(row.net)}</div>
@@ -218,7 +222,7 @@ function entryNumber(row: ContactHistoryRow): string {
 }
 
 function entryKind(row: ContactHistoryRow, kontenrahmen: Kontenrahmen): string {
-  if (row.kind === "rechnung") return invoiceTitle(row.invoiceKind, row.variant);
+  if (row.kind === "rechnung") return invoiceTitle(row.invoiceKind, row.variant, row.documentType);
   if (row.kind === "archiv") return LEGACY_TYPES[row.type] ?? row.type;
   return belegArt(row, kontenrahmen);
 }

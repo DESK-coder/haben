@@ -1,3 +1,4 @@
+import { type Belegart, belegartWorte } from "@haben/core";
 import { Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -98,7 +99,18 @@ function useMailFormState(kind: "rechnung" | "mahnung" | "angebot", id: string) 
  * Formular zum Versand einer Rechnung, Mahnung oder eines Angebots per E-Mail. Empfänger, Betreff und Text kommen aus der
  * Vorlage und lassen sich vor dem Senden ändern. Gibt es mehrere Vorlagen für Art und Sprache (#2501), wählt man darunter.
  */
-export function SendMailForm({ kind, id, onDone }: { kind: "rechnung" | "mahnung" | "angebot"; id: string; onDone: (message: string) => void }) {
+export function SendMailForm({
+  kind,
+  art,
+  id,
+  onDone,
+}: {
+  kind: "rechnung" | "mahnung" | "angebot";
+  /** Belegart der Rechnung (#3744) */
+  art?: Belegart;
+  id: string;
+  onDone: (message: string) => void;
+}) {
   const send = useServerFn(sendDocumentMail);
   const state = useMailFormState(kind, id);
   const [busy, setBusy] = useState(false);
@@ -172,7 +184,7 @@ export function SendMailForm({ kind, id, onDone }: { kind: "rechnung" | "mahnung
       style={{ gap: 10 }}
       onSubmit={onSubmit}
       noValidate
-      aria-label={`${{ rechnung: "Rechnung", mahnung: "Mahnung", angebot: "Angebot" }[kind]} per E-Mail senden`}
+      aria-label={`${{ rechnung: belegartWorte(art).wort, mahnung: "Mahnung", angebot: "Angebot" }[kind]} per E-Mail senden`}
     >
       {state.draft.absender && (
         <p className="small muted" style={{ margin: 0, overflowWrap: "anywhere" }}>
@@ -195,6 +207,7 @@ export function SendMailForm({ kind, id, onDone }: { kind: "rechnung" | "mahnung
       )}
       <AttachmentNames names={state.draft.attachments} />
       <ZusatzAnhaenge
+        art={art}
         anhaenge={extraAttachmentsOf(state.draft)}
         gewaehlt={state.attachmentIds}
         onGewaehlt={state.setAttachmentIds}

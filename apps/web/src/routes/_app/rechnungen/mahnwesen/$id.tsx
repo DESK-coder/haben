@@ -1,5 +1,5 @@
 import { tabTitel } from "../../../../lib/tab-titel.ts";
-import { DUNNING_LEVELS } from "@haben/core";
+import { belegartWorte, DUNNING_LEVELS } from "@haben/core";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type FormEvent, useEffect, useState } from "react";
@@ -50,7 +50,7 @@ function NewDunningPage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">
-            <Link to="/rechnungen/mahnwesen">Mahnwesen</Link> › Rechnung {draft.invoice.number}
+            <Link to="/rechnungen/mahnwesen">Mahnwesen</Link> › {belegartWorte(draft.invoice.documentType).wort} {draft.invoice.number}
           </div>
           <h1>{label}</h1>
         </div>

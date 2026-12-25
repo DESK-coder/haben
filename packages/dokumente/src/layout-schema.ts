@@ -237,6 +237,10 @@ export const mahnungDatenSchema = z
     invoices: z
       .array(z.strictObject({ number: text("Rechnungsnummer"), date: text("Rechnungsdatum"), due: text("Fällig seit"), open: text("Offener Betrag") }))
       .describe("Gemahnte Rechnungen"),
+    invoiceLabels: z
+      .strictObject({ number: text("Rechnung oder Gutschrift"), date: text("Rechnungsdatum oder Gutschriftdatum") })
+      .optional()
+      .describe("Tabellenkopf über invoices[].number und invoices[].date; bei einer erhaltenen Gutschrift nennt er diese"),
     rows: z.array(row).describe("Forderung: offener Betrag, Gebühren, Pauschale, Zinsen"),
     total: row.describe("Zu zahlen"),
     paymentDetails: z

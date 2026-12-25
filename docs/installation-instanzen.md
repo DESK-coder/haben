@@ -9,11 +9,11 @@ description: >-
 
 Haben führt genau eine Buchhaltung: ein Unternehmen, im Standardmodus ein Inhaber (im [SSO-Modus](installation-sso.md) auch mehrere), auf Wunsch mit einem [Zugang für die Steuerberatung](steuerberatung.md). Für ein zweites Gewerbe, für Partner oder Familie betreibst du je eine eigene Instanz mit eigener Datenbank, eigenen Belegen, eigenen Schlüsseln und eigenem ELSTER-Zertifikat; sichern, umziehen und löschen lässt sich jede für sich. Eine Instanz mit mehreren Mandanten gibt es bewusst nicht: Ein Fehler in der Mandantentrennung legte fremde Buchhaltungsdaten offen.
 
-Am einfachsten geht das mit [Docker Compose](installation.md#docker-compose), je Instanz ein Verzeichnis, alle hinter einem gemeinsamen Reverse Proxy. Quadlets sind auf eine Instanz ausgelegt (feste Namen wie `haben-app`). Gib jeder Instanz ein eigenes [Zeichen in der Navigation](einrichtung.md#zeichen-in-der-navigation), etwa eine eigene Farbe, damit du sie auseinanderhältst.
+Am einfachsten geht das mit [Docker Compose](installation.md#docker-compose), je Instanz ein Verzeichnis, alle hinter einem gemeinsamen Reverse Proxy. Mit dem Werkzeug geht es auch mit [Podman Quadlets](#mit-podman-quadlets); die Dateien für eine [einzelne Installation](installation.md#podman-quadlets) haben feste Namen wie `haben-app` und taugen nur für eine Instanz. Gib jeder Instanz ein eigenes [Zeichen in der Navigation](einrichtung.md#zeichen-in-der-navigation), etwa eine eigene Farbe, damit du sie auseinanderhältst.
 
 ## Mit dem Werkzeug
 
-`deploy/instanzen/haben-instanzen.ts` verwaltet die Instanzen auf deinem Server. Es läuft mit [Bun](https://bun.com) direkt aus einem Checkout des Repositorys, ohne `bun install`, und braucht Docker mit Compose 2.23 oder neuer:
+`deploy/instanzen/haben-instanzen.ts` verwaltet die Instanzen auf deinem Server. Es läuft mit [Bun](https://bun.com) direkt aus einem Checkout des Repositorys, ohne `bun install`, und braucht Docker mit Compose 2.23 oder neuer (oder [Podman](#mit-podman-quadlets)):
 
 ```sh
 RELEASE=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/Speicherstadt/haben/releases/latest)
@@ -81,13 +81,42 @@ Jede Instanz hat ein eigenes Netz zum Proxy, damit keine App eine andere am Prox
 
 `update`, `status` und `liste` erfassen auch Instanzen, die du [von Hand](#von-hand) angelegt hast. `update` trägt auch bei ihnen die Version in `compose.override.yml` ein und legt die Datei an, wenn sie fehlt.
 
+### Mit Podman Quadlets
+
+Mit `--quadlets` bei der ersten Instanz laufen alle Instanzen dieser Basis rootless unter Podman und `systemd --user` statt unter Docker. Danach erkennt das Werkzeug das selbst; beides unter einer Basis geht nicht.
+
+```sh
+loginctl enable-linger
+bun deploy/instanzen/haben-instanzen.ts neu firma1 firma1.example.de --quadlets
+```
+
+Es braucht Podman 5.0 oder neuer und die Ports 80 und 443 für einen normalen Nutzer ([Freigabe](installation.md#voraussetzungen)). Läuft auf dem Server schon ein Caddy, etwa `haben-caddy` einer einzelnen Installation oder der einer anderen Basis, nimm `--eigener-proxy`. Die einzelne Installation bleibt unberührt, das Werkzeug übernimmt sie aber nicht.
+
+| Was | Wo |
+| --- | --- |
+| Einstellungen | `~/haben/firma1/haben.env` und `backup.env`. Werte ohne Anführungszeichen; danach `systemctl --user restart haben-firma1-app` |
+| Units | `haben-firma1-*` in `~/.config/containers/systemd`, der Timer des Backups in `~/.config/systemd/user` |
+| Schlüssel | Podman-Secrets `haben-firma1-*`, nicht in Dateien. Anzeigen: `podman secret inspect --showsecret haben-firma1-encryption-key` |
+| Protokoll | `journalctl --user -u haben-firma1-app` |
+
+Die Befehle sind dieselben, mit diesen Unterschieden:
+
+- `portal` gibt es nur mit Compose. Das [Firmenportal](#firmenportal) richtest du von Hand ein, ebenfalls mit Compose.
+- Ein Name darf nicht `app`, `db`, `backup`, `caddy`, `migration` oder `system` heißen, nicht darauf enden (`x-db`) und nicht mit `proxy-` beginnen.
+- `export` braucht weder root noch die Benutzer-ID 1000. Geänderte Units liest du vorher mit `systemctl --user daemon-reload` ein und startest die App neu.
+- `loeschen` lässt neben dem Backup auch das Secret `haben-<name>-restic-password` stehen, alle anderen Secrets der Instanz löscht es, auch selbst angelegte wie `haben-<name>-storage-key`. Das Backup nützt dir nur zusammen mit deiner Kopie der Schlüssel.
+- `backup-zeit` und `--backup-zeit` ändern den Timer, nicht `BACKUP_TIME`.
+- `update` ändert in den Units nur die Version. Neues aus den Vorlagen in `deploy/quadlet` überträgst du selbst.
+- In den übrigen Anleitungen für Quadlets, etwa zu [Backup](installation-backup.md), heißt `haben-…` hier `haben-<name>-…` und `~/.config/haben` hier `~/haben/<name>`. Statt `:latest` nimmst du in den Befehlen die Version aus `Image=` der Unit, statt `podman auto-update` den Befehl `update`.
+- [Von Hand](#von-hand) angelegte Quadlets erfasst das Werkzeug nicht.
+
 ### Ausgabe für Programme
 
 `neu`, `status` und `liste` liefern mit `--json` ein Objekt mit `schema: 1` auf der Standardausgabe. Meldungen gehen an die Fehlerausgabe. Prüfe den Exit-Code, bei Fehlern ist er ungleich 0.
 
-- `neu` liefert `name`, `domain`, `verzeichnis`, `version`, `gestartet` und `einrichtungscode` (ohne Code `null`). Halte den Code geheim. Ist die App gestartet, aber das Startprotokoll nicht lesbar, liefert das Werkzeug `gestartet: true`, `einrichtungscode: null` und Exit-Code 1. Prüfe dann im Instanzverzeichnis `docker compose logs app`.
+- `neu` liefert `name`, `domain`, `verzeichnis`, `version`, `gestartet` und `einrichtungscode` (ohne Code `null`). Halte den Code geheim. Ist die App gestartet, aber das Startprotokoll nicht lesbar, liefert das Werkzeug `gestartet: true`, `einrichtungscode: null` und Exit-Code 1. Prüfe dann im Instanzverzeichnis `docker compose logs app`, mit Quadlets `journalctl --user -u haben-<name>-app`.
 - `liste` liefert unter `instanzen` je Instanz `name`, `domain` und `verzeichnis`.
-- `status` ergänzt je Instanz `zustand` (`laeuft`, `gestoppt`, `neustart` oder `fehler`), die Version `eingetragen`, `erreichbar`, `httpStatus` und unter `app` die Antwort von `haben status --json`. Ohne Antwort steht dort `null`. Scheitert eine Abfrage bei Docker, bekommst du trotzdem die übrigen Ergebnisse.
+- `status` ergänzt je Instanz `zustand` (`laeuft`, `gestoppt`, `neustart` oder `fehler`), die Version `eingetragen`, `erreichbar`, `httpStatus` und unter `app` die Antwort von `haben status --json`. Ohne Antwort steht dort `null`. Scheitert eine Abfrage bei Docker oder Podman, bekommst du trotzdem die übrigen Ergebnisse.
 
 ### Export zur Übergabe
 
@@ -121,7 +150,7 @@ bun deploy/instanzen/haben-instanzen.ts update --caddy
 
 ### Mit SSO
 
-Jede Instanz ist ein eigener Client beim Anmeldedienst und bekommt eigene Gruppen, `haben-<name>-inhaber` und `haben-<name>-steuerberatung`. Teilten sich Instanzen dieselben Gruppennamen, wäre jedes Mitglied der Inhaber-Gruppe Inhaber in allen Firmen. Bei App-Rollen verwendest du die beiden Gruppennamen als Rollenwerte. Für das Firmenportal legst du in dessen App-Registrierung die Inhaber-Rollen der einzelnen Firmen mit denselben Werten an und weist sie den jeweiligen Inhabern zu.
+Jede Instanz ist ein eigener Client beim Anmeldedienst und bekommt eigene Gruppen, `haben-<name>-inhaber`, `haben-<name>-steuerberatung` und `haben-<name>-vertrieb` (nur nötig für [Angebote und Rechnungen](steuerberatung.md#angebote-und-rechnungen)). Teilten sich Instanzen dieselben Gruppennamen, wäre jedes Mitglied der Inhaber-Gruppe Inhaber in allen Firmen. Bei App-Rollen verwendest du die Gruppennamen als Rollenwerte. Für das Firmenportal legst du in dessen App-Registrierung die Inhaber-Rollen der einzelnen Firmen mit denselben Werten an und weist sie den jeweiligen Inhabern zu.
 
 Nach `neu` nennt das Werkzeug die Gruppen und die Redirect-URI `https://<domain>/api/auth/callback/oidc`. Richte für jede Instanz eine eigene `client_id` und ein eigenes Secret ein (siehe [Authelia konfigurieren](installation-sso.md#authelia-konfigurieren)). Mit `pass show haben/firma1 | bun … --oidc-client-secret-stdin` gibst du das Secret aus dem Passwortmanager weiter.
 
@@ -372,7 +401,7 @@ url = "https://hilfe.example.de"
 - Haben nimmt denselben Parameter beim Aufruf an, auch auf der Anmeldeseite: `https://haben.example.de/?modus=dunkel` speichert „Dunkel“ als Wahl im Browser und entfernt den Parameter aus der Adresse. Leitet Haben zuerst weiter, etwa ohne Anmeldung zur Anmeldeseite, geht der Modus mit. Andere Werte als `hell`, `dunkel` und `system` ignoriert Haben. Lass den Rücklink am besten auf die Startseite zeigen.
 - Für Name, Adresse und Rahmen gelten die Regeln für [eigene Seiten](eigene-seiten.md). Bei einem ungültigen Link bricht der Start ab. Die Meldung nennt die Datei, den Eintrag und den Grund. `links[2].url` meint die Adresse im zweiten Abschnitt `[[links]]`.
 
-Inhaber und Steuerberatung sehen diese Links nach der Anmeldung. Trage nur Adressen ein, die beide kennen dürfen. Die Links bleiben beim Instanzwechsel auf der jeweiligen Instanz.
+Alle Zugänge (Inhaber, Steuerberatung, Angebote und Rechnungen) sehen diese Links nach der Anmeldung. Trage nur Adressen ein, die alle kennen dürfen. Die Links bleiben beim Instanzwechsel auf der jeweiligen Instanz.
 
 ## Nur lesen und exportieren
 

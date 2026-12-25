@@ -1,4 +1,5 @@
 import {
+  belegartWorte,
   DUNNING_LEVELS,
   formatEuro,
   parseTextBlocks,
@@ -7,6 +8,7 @@ import {
   type Cents,
   type DunningAmounts,
   type DunningLevel,
+  type InvoiceDocumentType,
 } from "@haben/core";
 import { dunningLayoutData, dunningRate } from "./dunning-layout-data.ts";
 import { accountHolder, formatDate, formatIban } from "./format.ts";
@@ -24,8 +26,11 @@ export interface DunningDocument extends Letterhead {
   dueDate: string;
   seller: Seller;
   buyer: Buyer;
-  /** skontoExpired: Die Rechnung bot Skonto an; nach Fristablauf weist die Mahnung darauf hin, dass es entfallen ist */
-  invoice: { number: string; issueDate: string; dueDate: string; skontoExpired?: boolean; gross?: Cents };
+  /**
+   * skontoExpired: Die Rechnung bot Skonto an; nach Fristablauf weist die Mahnung darauf hin, dass es entfallen ist.
+   * documentType: Zu einer erhaltenen Gutschrift nennt die Mahnung diese statt der Rechnung (#3744).
+   */
+  invoice: { number: string; issueDate: string; dueDate: string; skontoExpired?: boolean; gross?: Cents; documentType?: InvoiceDocumentType | null };
   /** Zugeordnete Bank- und Barzahlungen; aufgehobene Originalzeilen bleiben gekennzeichnet erhalten. */
   payments?: { date: string; amount: Cents; via: "bank" | "bar"; text: string; reversed: boolean }[];
   amounts: DunningAmounts;
@@ -39,13 +44,15 @@ export function dunningPdfData(doc: DunningDocument) {
   const details = dunningLayoutData(doc);
   const { salutation, intro } = splitDunningSalutation(doc.intro.trim());
   const title = DUNNING_LEVELS[doc.level].title;
+  const { documentType } = doc.invoice;
+  const worte = belegartWorte(documentType);
   const meta = [
     { label: "Datum", value: formatDate(doc.date) },
-    { label: "Rechnungsnummer", value: doc.invoice.number },
+    { label: worte.nummer, value: doc.invoice.number },
   ];
   if (showsCustomerNumber(doc)) meta.push({ label: "Kundennummer", value: buyer.kundennummer! });
 
-  const rows = [{ label: "Offener Rechnungsbetrag", value: formatEuro(amounts.open) }];
+  const rows = [{ label: `Offener ${worte.betrag}`, value: formatEuro(amounts.open) }];
   // Mit Pauschale ist amounts.fee nur der Teil der Mahngebühr, der die Pauschale übersteigt (§ 288 Abs. 5 Satz 3 BGB)
   if (amounts.fee) rows.push({ label: amounts.flatFee ? "Mahngebühr, soweit über der Pauschale" : "Mahngebühr", value: formatEuro(amounts.fee) });
   if (amounts.flatFee) rows.push({ label: "Verzugspauschale (§ 288 Abs. 5 BGB)", value: formatEuro(amounts.flatFee) });
@@ -59,10 +66,10 @@ export function dunningPdfData(doc: DunningDocument) {
   const account = seller.iban ? ` auf das Konto IBAN ${formatIban(seller.iban)}${seller.bic ? ` (BIC ${seller.bic})` : ""}` : "";
   return {
     ...details,
-    docTitle: `${title} zur Rechnung ${doc.invoice.number}`,
+    docTitle: `${title} zur ${worte.wort} ${doc.invoice.number}`,
     ...authorData(seller),
     title,
-    reference: `zur Rechnung ${doc.invoice.number} vom ${formatDate(doc.invoice.issueDate)}`,
+    reference: `zur ${worte.wort} ${doc.invoice.number} vom ${formatDate(doc.invoice.issueDate)}`,
     senderLine: senderLine(seller),
     sender: senderData(seller),
     recipient: recipientLines(buyer, seller.land),
@@ -71,6 +78,7 @@ export function dunningPdfData(doc: DunningDocument) {
     intro,
     introFormatted: parseTextFormatting(intro),
     introBlocks: parseTextBlocks(intro),
+    invoiceLabels: { number: worte.wort, date: worte.datum },
     invoices: [
       {
         number: doc.invoice.number,
@@ -82,8 +90,8 @@ export function dunningPdfData(doc: DunningDocument) {
     rows,
     total: { label: "Zu zahlen", value: formatEuro(amounts.total) },
     payment: [
-      `Bitte überweisen Sie ${formatEuro(amounts.total)} bis zum ${formatDate(doc.dueDate)}${account} unter Angabe der Rechnungsnummer ${doc.invoice.number}.`,
-      ...(doc.invoice.skontoExpired ? ["Das Skonto aus der Rechnung ist mit Ablauf der Skontofrist entfallen."] : []),
+      `Bitte überweisen Sie ${formatEuro(amounts.total)} bis zum ${formatDate(doc.dueDate)}${account} unter Angabe der ${documentType ? worte.wort : worte.nummer} ${doc.invoice.number}.`,
+      ...(doc.invoice.skontoExpired ? [`Das Skonto aus der ${worte.wort} ist mit Ablauf der Skontofrist entfallen.`] : []),
     ].join(" "),
     qr:
       seller.iban && doc.options?.giroCode !== false

@@ -14,6 +14,7 @@ const encoder = new TextEncoder();
 
 const KIND_LABELS: Record<string, string> = {
   rechnung: "Rechnung",
+  gutschrift: "Gutschrift",
   storno: "Stornorechnung",
   korrektur: "Rechnungskorrektur",
   abschlag: "Abschlagsrechnung",
@@ -112,6 +113,7 @@ async function invoicesOfYear(year: number) {
       xmlSha256: schema.invoices.xmlSha256,
       correctsId: schema.invoices.correctsId,
       variant: schema.invoices.variant,
+      documentType: schema.invoices.documentType,
     })
     .from(schema.invoices)
     .where(and(eq(schema.invoices.status, "final"), gte(schema.invoices.issueDate, yearStart(year)), lte(schema.invoices.issueDate, yearEnd(year))))
@@ -127,7 +129,7 @@ function invoiceRow(
 ): CsvValue[] {
   return [
     invoice.number,
-    KIND_LABELS[invoice.variant ?? invoice.kind] ?? invoice.kind,
+    KIND_LABELS[invoice.documentType ?? invoice.variant ?? invoice.kind] ?? invoice.kind,
     invoice.issueDate,
     invoice.dueDate,
     invoice.serviceFrom,

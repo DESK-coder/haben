@@ -218,6 +218,8 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
 .verbindung-name > div { min-width: 0; }
 .verbindung-link { color: var(--ink); font-weight: 600; text-decoration: none; text-align: left; overflow-wrap: anywhere; }
 .verbindung-link:hover { color: var(--ink); text-decoration: underline; }
+/* Gesperrt bleibt der Name lesbar, er bezeichnet die Zeile; der Grund steht unter dem Abruf */
+.verbindung-link:disabled { text-decoration: none; cursor: not-allowed; }
 .verbindung-kachel { flex: none; width: 32px; height: 32px; border-radius: calc(var(--small-radius) * 2); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; background: var(--line-soft); color: var(--ink-2); }
 .verbindung-kennung { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .verbindung-aktionen { display: flex; gap: 4px; justify-content: flex-end; align-items: center; margin: -8px 0; padding-left: 12px; }

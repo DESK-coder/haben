@@ -1,7 +1,7 @@
 import { foreignToEuro } from "./currency.ts";
 import type { TaxBreakdown } from "./invoice.ts";
-import type { BasisPoints, Cents } from "./money.ts";
-import { distribute } from "./rabatt.ts";
+import { roundHalfAwayFromZero, type BasisPoints, type Cents } from "./money.ts";
+import { distribute, type DocumentDiscountShare } from "./rabatt.ts";
 
 type Kostenstellen = { kost1?: string | null; kost2?: string | null };
 export type KostenstellenBetrag = Kostenstellen & { betrag: Cents };
@@ -11,6 +11,8 @@ export interface InvoiceRevenuePosition extends Kostenstellen {
   taxRate: BasisPoints;
   net: Cents;
   deductionOf?: string | null;
+  /** Gesamtrabatt des Belegs (documentDiscountShare); fehlt er, folgt der Abzug allein dem Verhältnis der Positionen */
+  discount?: DocumentDiscountShare | undefined;
 }
 
 export interface Erloeswaehrung {
@@ -21,18 +23,21 @@ export interface Erloeswaehrung {
 interface Kostenstellenerloes extends Kostenstellen {
   net: Cents;
   rabattbasis: Cents;
+  discount?: DocumentDiscountShare | undefined;
 }
 
 function gruppiere(positionen: readonly InvoiceRevenuePosition[]) {
   const saetze = new Map<BasisPoints, Map<string, Kostenstellenerloes>>();
-  for (const { taxRate, net, deductionOf, kost1, kost2 } of positionen) {
+  for (const { taxRate, net, deductionOf, discount, kost1, kost2 } of positionen) {
     const teile = saetze.get(taxRate) ?? new Map<string, Kostenstellenerloes>();
     saetze.set(taxRate, teile);
     const key = JSON.stringify([kost1 ?? null, kost2 ?? null]);
-    const teil = teile.get(key) ?? { net: 0, rabattbasis: 0, ...(kost1 ? { kost1 } : {}), ...(kost2 ? { kost2 } : {}) };
+    const teil: Kostenstellenerloes = teile.get(key) ?? { net: 0, rabattbasis: 0, ...(kost1 ? { kost1 } : {}), ...(kost2 ? { kost2 } : {}) };
     teile.set(key, teil);
     teil.net += net;
-    if (!deductionOf) teil.rabattbasis += net;
+    if (deductionOf) continue;
+    teil.rabattbasis += net;
+    teil.discount = discount;
   }
   return saetze;
 }
@@ -64,6 +69,21 @@ function verteileGleichgerichtet(ziel: Cents, grundlagen: Cents[]): Cents[] {
   });
 }
 
+/**
+ * Gesamtrabatt eines Satzes je Kostenstelle. Heben sich die Grundlagen ganz oder fast auf (Umhängen in einer Korrektur),
+ * sagt ihre Summe nichts über den Rabatt der einzelnen Kostenstelle: Dann zählt der Anteil aus dem Beleg. Den Rundungsrest
+ * trägt die betragsmäßig größte Grundlage, wie bei `distribute`; negierte Eingaben ergeben negierte Anteile.
+ */
+function verteileGesamtrabatt(gesamt: Cents, gruppen: readonly Kostenstellenerloes[]): Cents[] {
+  const grundlagen = gruppen.map((teil) => teil.rabattbasis);
+  const anteil = gruppen.find((teil) => teil.discount)?.discount;
+  if (!anteil || !(grundlagen.some((basis) => basis > 0) && grundlagen.some((basis) => basis < 0))) return verteileErloesabzug(gesamt, grundlagen);
+  const abzuege = grundlagen.map((basis) => roundHalfAwayFromZero((basis * anteil.amount) / anteil.basis));
+  const rest = gesamt - abzuege.reduce((summe, abzug) => summe + abzug, 0);
+  const groesste = grundlagen.reduce((best, basis, i) => (Math.abs(basis) > Math.abs(grundlagen[best]!) ? i : best), 0);
+  return abzuege.map((abzug, i) => (i === groesste ? abzug + rest : abzug));
+}
+
 /** Teilt nur das gebuchte Netto auf. Bemessungsgrundlage und Steuer des Satzes kommen aus den Belegsummen. */
 export function invoiceRevenueShares(
   positionen: readonly InvoiceRevenuePosition[],
@@ -75,10 +95,7 @@ export function invoiceRevenueShares(
     const gruppen = [...(saetze.get(rate)?.values() ?? [])];
     saetze.delete(rate);
     const nettoVorRabatt = gruppen.reduce((sum, teil) => sum + teil.net, 0);
-    const rabatte = verteileErloesabzug(
-      nettoVorRabatt - base,
-      gruppen.map((teil) => teil.rabattbasis),
-    );
+    const rabatte = verteileGesamtrabatt(nettoVorRabatt - base, gruppen);
     const erloese = gruppen.flatMap(({ net, kost1, kost2 }, i) => {
       const betrag = net - rabatte[i]!;
       return betrag === 0 ? [] : [{ betrag, ...(kost1 ? { kost1 } : {}), ...(kost2 ? { kost2 } : {}) }];

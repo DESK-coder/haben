@@ -68,7 +68,7 @@ function lineRows(invoiceId: string, lines: LineInput[], lineNets: number[], wit
     ...discountColumns(line.discount),
     arbeitskosten: line.arbeitskosten ?? false,
     ...lineLayout(line),
-    // Nur eine Rechnung zur Bestätigung behält den Bezug; Kopie, Storno und Korrektur übernehmen die Zeile ohne ihn
+    // Den Bezug behalten die Rechnung zur Bestätigung und eine Korrektur, die ihn mindert (#3845); Kopie und Storno nicht
     confirmationPosition: withConfirmation ? (line.confirmationPosition ?? null) : null,
   }));
 }
@@ -102,14 +102,15 @@ export const lineInputOf = (line: InvoiceLine): LineInput => ({
 /** Positionen und Steuerzeilen eines Entwurfs speichern, wie sie draftValues berechnet hat */
 async function storeLines(
   tx: Tx,
-  invoice: Pick<Invoice, "id" | "orderConfirmationId">,
+  invoice: Pick<Invoice, "id" | "orderConfirmationId" | "kind">,
   lines: LineInput[],
   { lineNets }: InvoiceCalculation,
   taxes: ReturnType<typeof euroTaxes>,
 ) {
   const invoiceId = invoice.id;
   await tx.delete(schema.invoiceLines).where(eq(schema.invoiceLines.invoiceId, invoiceId));
-  if (lines.length > 0) await tx.insert(schema.invoiceLines).values(lineRows(invoiceId, lines, lineNets, invoice.orderConfirmationId !== null));
+  if (lines.length > 0)
+    await tx.insert(schema.invoiceLines).values(lineRows(invoiceId, lines, lineNets, invoice.kind === "korrektur" || invoice.orderConfirmationId !== null));
   await storeInvoiceTaxes(tx, invoiceId, taxes);
 }
 

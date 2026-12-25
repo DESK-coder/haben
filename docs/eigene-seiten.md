@@ -28,7 +28,7 @@ Mit **Bearbeiten** änderst du alle vier Angaben. **Entfernen** löscht nur den 
 
 ## Links des Betreibers
 
-[Links des Betreibers](installation-instanzen.md#links-des-betreibers) sehen auch die Steuerberaterinnen und Steuerberater. An jeder Position stehen sie in der vorgegebenen Reihenfolge vor deinen eigenen Seiten. In den Einstellungen erkennst du sie an **Vom Betreiber vorgegeben**. Nur der Betreiber kann sie ändern oder entfernen. Diese Links gehören zur Instanz und fehlen deshalb im Export.
+[Links des Betreibers](installation-instanzen.md#links-des-betreibers) sehen auch alle eingeladenen Zugänge. An jeder Position stehen sie in der vorgegebenen Reihenfolge vor deinen eigenen Seiten. In den Einstellungen erkennst du sie an **Vom Betreiber vorgegeben**. Nur der Betreiber kann sie ändern oder entfernen. Diese Links gehören zur Instanz und fehlen deshalb im Export.
 
 ## Was die Seite können muss
 

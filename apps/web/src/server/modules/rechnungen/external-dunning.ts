@@ -1,4 +1,4 @@
-import { addDays, DUNNING_LEVELS, type DunningLevel } from "@haben/core";
+import { addDays, belegartWorte, DUNNING_LEVELS, type DunningLevel } from "@haben/core";
 import { and, eq } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { formatDate } from "../../../lib/format.ts";
@@ -47,8 +47,8 @@ export interface ExternalDunningInput {
   eingangOffen: (rechnung: ZuMahnendeRechnung) => Promise<boolean>;
 }
 
-const EINGANG_OFFEN =
-  "Im Bankabgleich liegt ein noch nicht zugeordneter Zahlungseingang, der zu dieser Rechnung passt (Rechnungsnummer oder offener Betrag). Ordne ihn in Haben zu oder prüfe ihn, dann lässt sich mahnen.";
+const eingangOffen = ({ wort, nummer }: ReturnType<typeof belegartWorte>) =>
+  `Im Bankabgleich liegt ein noch nicht zugeordneter Zahlungseingang, der zu dieser ${wort} passt (${nummer} oder offener Betrag). Ordne ihn in Haben zu oder prüfe ihn, dann lässt sich mahnen.`;
 
 /** Die festgeschriebene Rechnung der Quelle, oder warum das Token sie nicht mahnen darf */
 async function rechnungDerQuelle(id: string, source: string): Promise<{ ok: true; invoice: Invoice } | Ablehnung> {
@@ -81,8 +81,8 @@ async function createOnce(actor: string, input: DunningInput, today: string): Pr
 }
 
 /** Eingabe wie das Formular sie vorschlägt: Frist, Gebühr der Stufe, Einleitung und Schluss aus den Einstellungen */
-async function vorgaben(invoiceId: string, { today, level, flatFee, interest }: ExternalDunningInput): Promise<DunningInput> {
-  const [{ dunning }, texts] = await Promise.all([loadCompany(), profilDerRechnung(invoiceId).then(mahnTexte)]);
+async function vorgaben({ id: invoiceId, documentType }: Invoice, { today, level, flatFee, interest }: ExternalDunningInput): Promise<DunningInput> {
+  const [{ dunning }, texts] = await Promise.all([loadCompany(), profilDerRechnung(invoiceId).then((profil) => mahnTexte(profil, documentType))]);
   const fee = dunning.fees[String(level) as "1" | "2" | "3"] ?? 0;
   return { invoiceId, level, dueDate: addDays(today, dunning.deadlineDays), fee, flatFee, interest, ...texts[level] };
 }
@@ -137,18 +137,19 @@ export async function dunExternalInvoice(
   // Eine vorhandene Stufe ohne neue Mail ist nur eine Antwort; alles andere mahnt und fragt vorher Zahlung und Bankabgleich
   if (before && (!input.senden || (await schonGesendet(before.id)))) return { ok: true, dunning: before, created: false, versand: await versenden(before) };
   const keine = before ? "Keine Mahnung gesendet." : "Keine Mahnung erstellt.";
-  const veraltet = before ? await nichtMehrZuSenden(before, input.today) : null;
-  if (veraltet) return abgelehnt("unprocessable", `${veraltet} ${keine}`);
   const { invoice } = checked;
+  const worte = belegartWorte(invoice.documentType);
+  const veraltet = before ? await nichtMehrZuSenden(before, input.today, worte.wort) : null;
+  if (veraltet) return abgelehnt("unprocessable", `${veraltet} ${keine}`);
   const problem = input.senden ? await mailProblem(invoice) : null;
   if (problem) return abgelehnt("unprocessable", `${problem} ${keine}`);
   const open = (await finalInvoice(id, input.today))?.open ?? 0;
-  if (before && open <= 0) return abgelehnt("unprocessable", `Für diese Rechnung ist nichts offen. ${keine}`);
+  if (before && open <= 0) return abgelehnt("unprocessable", `Für diese ${worte.wort} ist nichts offen. ${keine}`);
   if (open > 0 && (await input.eingangOffen({ number: invoice.number ?? "", paymentReference: invoice.paymentReference, open }))) {
-    return abgelehnt("unprocessable", `${EINGANG_OFFEN} ${keine}`);
+    return abgelehnt("unprocessable", `${eingangOffen(worte)} ${keine}`);
   }
   if (before) return { ok: true, dunning: before, created: false, versand: await versenden(before) };
-  const { dunning, created } = await createOnce(actor, await vorgaben(id, input), input.today);
+  const { dunning, created } = await createOnce(actor, await vorgaben(checked.invoice, input), input.today);
   return { ok: true, dunning, created, versand: await versenden(dunning) };
 }
 
@@ -156,10 +157,10 @@ export async function dunExternalInvoice(
  * Warum eine vorhandene Mahnung nicht mehr per Mail hinausgeht, sonst null: Es gibt schon eine höhere Stufe (wie in Haben
  * geht eine frühere nicht mehr), oder ihre Frist ist abgelaufen, dann ist die nächste Stufe dran.
  */
-async function nichtMehrZuSenden(dunning: Dunning, today: string): Promise<string | null> {
+async function nichtMehrZuSenden(dunning: Dunning, today: string, wort: string): Promise<string | null> {
   const [neueste] = await dunningsFor([dunning.invoiceId]);
   if (neueste && neueste.level > dunning.level) {
-    return `Zu dieser Rechnung gibt es schon die ${DUNNING_LEVELS[neueste.level as DunningLevel].label}; eine frühere Stufe geht nicht mehr hinaus.`;
+    return `Zu dieser ${wort} gibt es schon die ${DUNNING_LEVELS[neueste.level as DunningLevel].label}; eine frühere Stufe geht nicht mehr hinaus.`;
   }
   if (dunning.dueDate < today) return `Die Frist dieser Mahnung ist am ${formatDate(dunning.dueDate)} abgelaufen; dran ist die nächste Stufe.`;
   return null;

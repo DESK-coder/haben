@@ -23,6 +23,7 @@ export async function prepareLocalOwner(client: postgres.Sql, request: LocalOwne
     const [user] = await tx`select id, role from "user" where id=${request.userId} for update`;
     if (!user) throw new Error("Das ausgewählte Konto gibt es nicht.");
     if (user.role === "steuerberatung") throw new Error("Aus einem Konto der Steuerberatung wird kein Inhaber.");
+    if (user.role === "vertrieb") throw new Error("Aus einem Konto für Angebote und Rechnungen wird kein Inhaber.");
     const [other] = await tx`select id from "user" where role='inhaber' and id<>${request.userId}`;
     if (other) throw new Error("Es gibt bereits einen anderen lokalen Inhaber. Diesen verwenden oder ausdrücklich wiederherstellen.");
     const [credential] = await tx`select id from account where user_id=${request.userId} and provider_id='credential' and password is not null`;

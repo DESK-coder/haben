@@ -8,13 +8,13 @@ import { loadInvoiceAttachment } from "../../../server/modules/rechnungen/index.
 export const Route = createFileRoute("/api/rechnungsanhang/$id")({
   server: {
     handlers: {
-      GET: lesend<"id">(async ({ request, params }) => {
+      GET: lesend<"id">(async ({ request, params }, user) => {
         const id = z.uuid().safeParse(params.id);
         if (!id.success) return new Response("Nicht gefunden", { status: 404 });
-        const file = await loadInvoiceAttachment(id.data);
+        const file = await loadInvoiceAttachment(id.data, { nurEntwuerfe: user.role === "vertrieb" });
         if (!file) return new Response("Nicht gefunden", { status: 404 });
         return fileResponse(file.bytes, file, new URL(request.url).searchParams.has("download"));
-      }),
+      }, "verkauf-lesen"),
     },
   },
 });

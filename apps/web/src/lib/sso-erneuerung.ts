@@ -1,4 +1,4 @@
-import type { Rolle } from "./rollen.ts";
+import { isRolle, type Rolle } from "./rollen.ts";
 import { SSO_ERNEUERN_PATH, SsoErneuerungAusnahme, istSsoVorab } from "./sso-vorab.ts";
 
 export type SsoErneuerungFehler = "abgebrochen" | "anbieter" | "fehler" | "gedrosselt" | "gruppe" | "konto" | "nicht-angenommen" | "popup-blockiert" | "rolle";
@@ -156,7 +156,7 @@ async function erneuteSitzung(erwartet: SsoKonto): Promise<SsoErneuerungResult> 
     const { id } = state.user;
     const role = state.session.ssoRole;
     const expires = state.session.ssoExpiresAt;
-    if (typeof id !== "string" || (role !== "inhaber" && role !== "steuerberatung")) return { ok: false, grund: "nicht-angenommen" };
+    if (typeof id !== "string" || !isRolle(role)) return { ok: false, grund: "nicht-angenommen" };
     if (typeof expires !== "string" && typeof expires !== "number") return { ok: false, grund: "nicht-angenommen" };
     const expiresAt = new Date(expires).getTime();
     if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) return { ok: false, grund: "nicht-angenommen" };

@@ -169,7 +169,7 @@ Deutsche Nummern bestätigt das BZSt nicht. Mit `HABEN_EVATR=off` ([Umgebungsvar
 
 Unter dem Formular zeigt die Detailseite, was mit dem Kontakt gelaufen ist:
 
-- **Umsatz und Rechnungen** (Kunde): festgeschriebene Rechnungen aus Haben und die Einnahmen aus dem Archiv des Umzugs. Entwürfe zählen nicht. Storno, Korrektur und Gutschrift mindern im Jahr ihres eigenen Datums.
+- **Umsatz und Rechnungen** (Kunde): festgeschriebene Rechnungen aus Haben und die Einnahmen aus dem Archiv des Umzugs. Entwürfe zählen nicht. Storno, Korrektur und Gutschriften an den Kunden mindern im Jahr ihres eigenen Datums; eine [erhaltene Gutschrift](rechnungen.md#erhaltene-gutschrift) zählt wie eine Rechnung.
 - **Ausgaben und Belege** (Lieferant): gebuchte [Belege](belege.md), mit Kategorie und Konto, und die Ausgaben aus dem Archiv. Stornierte und ungebuchte Belege zählen nicht.
 
 Oben stehen die Summen je Jahr, netto und brutto; ein Klick auf ein Jahr zeigt seine Einträge.

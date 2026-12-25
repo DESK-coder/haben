@@ -9,6 +9,7 @@ import {
   belegOhneSphaere,
   betriebeDerPositionen,
   bookDocument,
+  bookDocumentWithTransaction,
   cancelDocument,
   cancellationInputSchema,
   cancellationIssues,
@@ -22,6 +23,7 @@ import {
   dauerbelegName,
   extractedAt,
   belegErkennung,
+  belegMitUmsatzSchema,
   extractionAvailable,
   extractionSettings,
   getDocument,
@@ -242,6 +244,15 @@ export const bookDocumentFn = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.uuid(), version: z.iso.datetime(), gbrPartnerNumber: gbrPartnerNumberSchema.optional() }))
   .handler(async ({ data, context }) => {
     await bookDocument(context.user.id, data.id, { gbrPartnerNumber: data.gbrPartnerNumber, version: data.version });
+    return { ok: true };
+  });
+
+/** Buchen und dem gewählten Bankumsatz zuordnen, in einer Transaktion (#3876) */
+export const bookDocumentWithTransactionFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(belegMitUmsatzSchema)
+  .handler(async ({ data, context }) => {
+    await bookDocumentWithTransaction(context.user.id, data);
     return { ok: true };
   });
 

@@ -215,6 +215,13 @@ describe.skipIf(!testDatabaseUrl)("Angebot mit Wahlpositionen und Zahlungsplan (
           overview = await plan.quotePlanOverview(quote.id, "2026-12-01");
           expect(overview!.rows[2]!.status).toBe("festgeschrieben");
           expect(overview!.progress).toMatchObject({ billed: 1_154_000, open: 0, percent: 10_000 });
+
+          // „vertrieb“ (#607): Ein ausgeglichener Abschlag heißt für ihn weiter nur „festgeschrieben“
+          const { writeOff } = await import("../bank/write-offs.ts");
+          await writeOff(actor, { kind: "forderungsausfall", invoiceId: first.id, date: "2026-12-02", amount: 346_200 });
+          const status = async (ohneZahlungsstand: boolean) => (await plan.quotePlanOverview(quote.id, "2026-12-02", { ohneZahlungsstand }))!.rows[0]!.status;
+          expect(await status(false)).toBe("bezahlt");
+          expect(await status(true)).toBe("festgeschrieben");
         }, 60_000);
       });
     }

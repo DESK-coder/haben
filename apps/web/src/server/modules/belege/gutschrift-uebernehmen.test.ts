@@ -86,6 +86,21 @@ describe.skipIf(!testDatabaseUrl)("Gutschrift aus dem Beleg übernehmen (Postgre
     });
   });
 
+  it("nennt unter „Zu übernehmen“ die Belegart: aus dem Beleg oder den Angaben, sonst keine (#3744)", async () => {
+    const { ablegenAusgang, documentTypeOf, einliefernAusgang, listOutgoing } = await import("./inbox-ausgang.ts");
+    await gutschrift.einliefernGutschrift(actor, await beleg());
+    const datei = (name: string) => ({ bytes: new TextEncoder().encode(`%PDF-1.7\n% ${name}\n`), filename: `${name}.pdf` });
+    await einliefernAusgang(actor, datei("GS-1"), { tokenName: "Webshop", angaben: { art: "gutschrift" } });
+    await einliefernAusgang(actor, datei("RE-1"), { tokenName: "Webshop", angaben: null });
+    await ablegenAusgang(actor, datei("RE-2"), { sender: "shop@example.com", subject: "Rechnung", receivedAt: null });
+    expect(Object.fromEntries((await listOutgoing()).map((row) => [row.filename, documentTypeOf(row)]))).toEqual({
+      "PG-2026-0815.pdf": "gutschrift",
+      "GS-1.pdf": "gutschrift",
+      "RE-1.pdf": null,
+      "RE-2.pdf": null,
+    });
+  });
+
   /** Vorschlag im Formular zum Übernehmen, mit den Angaben wie beim Öffnen (#3806) */
   async function vorschlag(documentId: string) {
     const { postfach } = (await gutschrift.einliefernGutschrift(actor, documentId)) as { postfach: string };

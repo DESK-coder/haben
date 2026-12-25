@@ -106,13 +106,22 @@ export function quoteFundstelle(pattern: string) {
 }
 
 /** Rechnungen, die nur über Positionen, Texte oder das übernommene Original-PDF passen, für die Rechnungsliste; Entwürfe nur mit `includeDrafts` */
-export async function invoiceIdsByText(query: string, { includeDrafts }: { includeDrafts: boolean }): Promise<string[]> {
+export async function invoiceIdsByText(
+  query: string,
+  { includeDrafts, onlyDrafts = false }: { includeDrafts: boolean; onlyDrafts?: boolean },
+): Promise<string[]> {
   const pattern = volltextMuster(query);
   if (pattern === null) return [];
   const rows = await db
     .select({ id: invoices.id })
     .from(invoices)
-    .where(and(includeDrafts ? undefined : ne(invoices.status, "draft"), inEinerVon(invoices.id, invoiceTextIds(pattern, query))));
+    .where(
+      and(
+        includeDrafts ? undefined : ne(invoices.status, "draft"),
+        onlyDrafts ? eq(invoices.status, "draft") : undefined,
+        inEinerVon(invoices.id, invoiceTextIds(pattern, query)),
+      ),
+    );
   return rows.map((row) => row.id);
 }
 

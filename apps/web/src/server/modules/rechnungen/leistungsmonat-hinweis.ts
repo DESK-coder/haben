@@ -25,7 +25,7 @@ export async function leistungsmonatHinweisFuer(invoice: typeof schema.invoices.
     .where(eq(schema.vatReturns.status, "sent"))
     .orderBy(schema.vatReturns.sentAt);
   if (!gesendet.length) return null;
-  return leistungsmonatHinweis(tag, gesendet, { net: await entgelt(invoice, q), tax: invoice.tax }, invoice.lockedAt);
+  return leistungsmonatHinweis(tag, gesendet, { net: await entgelt(invoice, q), tax: invoice.tax }, invoice.lockedAt, invoice.documentType);
 }
 
 /**

@@ -61,7 +61,7 @@ export function firmenListe(eintraege: { instanz: string; name: string; domain: 
 }
 
 /** Eintrag einer Instanz in der Liste: HABEN_FIRMENNAME, sonst ihr Name */
-const firmenname = (i: Instanz) => i.env.get("HABEN_FIRMENNAME") ?? i.name;
+export const firmenname = (i: Instanz) => i.env.get("HABEN_FIRMENNAME") ?? i.name;
 
 /** Gibt compose.yml HABEN_FIRMEN an die App weiter? Die Vorlage tut es erst seit #905 */
 async function reichtDurch(i: Instanz): Promise<boolean> {
@@ -69,7 +69,7 @@ async function reichtDurch(i: Instanz): Promise<boolean> {
 }
 
 /** Adressen in HABEN_FIRMEN, ohne Prüfung: Die Liste einer nicht gewählten Instanz kann von Hand stammen */
-function adressen(liste: string): string[] {
+export function adressen(liste: string): string[] {
   return liste.split(";").flatMap((e) => {
     const roh = e.split("|")[1]?.trim() ?? "";
     return URL.canParse(roh) ? [new URL(roh).origin] : [];
@@ -77,7 +77,7 @@ function adressen(liste: string): string[] {
 }
 
 /** Nicht gewählte Instanzen, deren Liste noch gewählte nennt, mit deren Namen; sie bleiben, wie sie sind */
-function veraltet(alle: Instanz[], gewaehlt: Instanz[], urls: string[]): [string, string[]][] {
+export function veraltet(alle: Instanz[], gewaehlt: Instanz[], urls: string[]): [string, string[]][] {
   return alle
     .filter((i) => !gewaehlt.includes(i))
     .map((i): [string, string[]] => {

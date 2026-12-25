@@ -1,6 +1,7 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import { EINLADBARE_ROLLEN } from "../../../lib/rollen.ts";
 import { invitationHash } from "../../anmeldung.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
@@ -8,7 +9,7 @@ import { UserError } from "../../errors.ts";
 import { ssoOnly } from "../../sso-policy.ts";
 
 /*
- * Einladungen für die Steuerberatung (Roadmap Platz 10, Stufe 1). Der Inhaber erzeugt einen Link, die Eingeladene legt
+ * Einladungen für die Steuerberatung und den Verkauf (Roadmap Platz 10, Stufe 1). Der Inhaber erzeugt einen Link, die Eingeladene legt
  * damit ihr Konto an. Einlösen prüft Better Auth über server/anmeldung.ts.
  */
 
@@ -23,6 +24,7 @@ export function requireLocalManagement(): void {
 }
 
 export const invitationInputSchema = z.object({
+  role: z.enum(EINLADBARE_ROLLEN).default("steuerberatung"),
   label: z.string().trim().min(1, "Bezeichnung fehlt").max(80, "Die Bezeichnung darf höchstens 80 Zeichen lang sein."),
 });
 
@@ -40,13 +42,13 @@ function statusOf(row: { acceptedAt: Date | null; revokedAt: Date | null; expire
  */
 export async function createInvitation(actor: string, input: z.input<typeof invitationInputSchema>, now = new Date()) {
   requireLocalManagement();
-  const { label } = invitationInputSchema.parse(input);
+  const { label, role } = invitationInputSchema.parse(input);
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(now.getTime() + EINLADUNG_GUELTIG_STUNDEN * 3_600_000);
   const [row] = await withActor(actor, (tx) =>
     tx
       .insert(schema.invitations)
-      .values({ tokenHash: invitationHash(token), role: "steuerberatung", label, createdBy: actor, expiresAt })
+      .values({ tokenHash: invitationHash(token), role, label, createdBy: actor, expiresAt })
       .returning({ id: schema.invitations.id }),
   );
   return { id: row!.id, token, expiresAt };

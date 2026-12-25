@@ -1,4 +1,4 @@
-import { TAX_RATES } from "@haben/core";
+import { belegartWorte, TAX_RATES } from "@haben/core";
 import { eq } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
@@ -59,10 +59,10 @@ export async function einliefernGutschrift(actor: string, documentId: string): P
   const { row } = await einliefernAusBeleg(actor, { bytes, filename: doc.filename }, { sender, angaben });
   if (row.status === "uebernommen") {
     // Nach dem Storno legte ein weiterer Klick den Beleg nur wieder ab und führte zur stornierten Rechnung (#3543)
-    const { rechnungId, rechnungStorniert } = await rechnungZurDatei(doc.sha256);
+    const { rechnungId, rechnungStorniert, rechnungDocumentType } = await rechnungZurDatei(doc.sha256);
     if (rechnungStorniert)
       throw new DocumentError(
-        "Die Rechnung aus dieser Datei ist storniert, ihre Nummer bleibt vergeben. Unter „Ausgangsrechnung hochladen“ nimmt Haben die Datei nur mit einer anderen Nummer noch einmal an.",
+        `Die ${belegartWorte(rechnungDocumentType).wort} aus dieser Datei ist storniert, ihre Nummer bleibt vergeben. Unter „Ausgangsrechnung hochladen“ nimmt Haben die Datei nur mit einer anderen Nummer noch einmal an.`,
       );
     await withActor(actor, (tx) => belegeDerDateiAblegen(tx, doc.sha256, GUTSCHRIFT_GRUND));
     // Der Eintrag kennt nur seine eigene Übernahme; nach Storno und neuer Übernahme gilt eine andere Rechnung
